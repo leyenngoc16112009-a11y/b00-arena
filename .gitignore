@@ -1,0 +1,20 @@
+# Dependencies & build output
+node_modules/
+build/
+dist/
+coverage/
+
+# Secrets
+.env
+.env*
+!.env.example
+
+# AI Studio artifacts
+.aistudio/
+
+# Prompt queue & logs
+logs/
+.queue-done.log
+*.log
+
+.DS_Store
