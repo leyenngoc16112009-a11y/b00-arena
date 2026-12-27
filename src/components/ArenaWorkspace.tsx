@@ -19,12 +19,22 @@ import {
 import { MathText } from './MathText';
 import type {
   ArenaQuestion,
-  ArenaQuestionFormat,
   B00Subject,
   ErrorLogEntry,
   FormulaFilter,
   PacingRecord,
 } from '../types/b00';
+import {
+  FORMAT_FILTERS,
+  FORMAT_LABELS,
+  MATCH_PAIR_STYLES,
+  PACING_WARN_SEC,
+  SUBJECT_FILTERS,
+  getSubjectCardTone,
+  type ArenaMode,
+  type FormatFilter,
+  type SubjectFilter,
+} from '../data/arenaPresets';
 import {
   GEMINI_PRO_APP_URL,
   MAX_EXAM_FILE_BYTES,
@@ -34,6 +44,7 @@ import {
   summarizeQuestionFormats,
   type FormatBreakdown,
 } from '../utils/aiCache';
+import { formatTimer, getDeterministicShuffleOrder } from '../utils/arenaHelpers';
 
 interface ArenaWorkspaceProps {
   questions: ArenaQuestion[];
@@ -45,60 +56,6 @@ interface ArenaWorkspaceProps {
   onRecordErrorLog: (entry: Omit<ErrorLogEntry, 'id' | 'date' | 'synced'>) => void;
   onAnswerRecorded?: (questionId: string, correct: boolean) => void;
   onNotify: (msg: string) => void;
-}
-
-type ArenaMode = 'practice' | 'exam';
-type SubjectFilter = 'Tất cả' | B00Subject;
-type FormatFilter = 'Tất cả' | ArenaQuestionFormat;
-
-const FORMAT_LABELS: Record<FormatFilter, string> = {
-  'Tất cả': 'Tất cả dạng',
-  mcq4: '4 chọn 1',
-  tf4: 'Đúng/Sai a–d',
-  match: 'Ghép nối VSAT',
-  short: 'Trả lời ngắn',
-};
-
-const PACING_WARN_SEC = 90;
-
-const MATCH_PAIR_STYLES = [
-  { bg: 'bg-[#BDDDFB]', text: 'text-[#1B2430]', label: 'Cặp 1' },
-  { bg: 'bg-[#FFD5B8]', text: 'text-[#1B2430]', label: 'Cặp 2' },
-  { bg: 'bg-[#B8F0A8]', text: 'text-[#1B2430]', label: 'Cặp 3' },
-  { bg: 'bg-[#FDE46B]', text: 'text-[#1B2430]', label: 'Cặp 4' },
-  { bg: 'bg-[#DDD6FE]', text: 'text-[#1B2430]', label: 'Cặp 5' },
-];
-
-function getSubjectCardTone(subject: B00Subject): string {
-  if (subject === 'Toán học') return 'nb-card-math';
-  if (subject === 'Hóa học') return 'nb-card-chem';
-  return 'nb-card-bio';
-}
-
-function formatTimer(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
-function getDeterministicShuffleOrder(q: ArenaQuestion): number[] {
-  const n = q.pairs?.length ?? 0;
-  const indices = Array.from({ length: n }, (_, i) => i);
-  if (n <= 1) return indices;
-  let seed = 0;
-  for (let i = 0; i < q.id.length; i++) {
-    seed = (seed * 31 + q.id.charCodeAt(i)) >>> 0;
-  }
-  for (let i = n - 1; i > 0; i--) {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    const j = seed % (i + 1);
-    [indices[i], indices[j]] = [indices[j], indices[i]];
-  }
-  if (indices.every((v, i) => v === i)) {
-    const first = indices.shift()!;
-    indices.push(first);
-  }
-  return indices;
 }
 
 function normalizeShortAnswer(raw: string): string {
@@ -609,7 +566,7 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
             MÔN THI B00
           </div>
           <div className="grid grid-cols-2 gap-2">
-            {(['Tất cả', 'Toán học', 'Hóa học', 'Sinh học'] as SubjectFilter[]).map(
+            {SUBJECT_FILTERS.map(
               (subj) => (
                 <button
                   key={subj}
@@ -632,7 +589,7 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
             ĐỊNH DẠNG CÂU HỎI
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {(['Tất cả', 'mcq4', 'tf4', 'match', 'short'] as FormatFilter[]).map(
+            {FORMAT_FILTERS.map(
               (fmt) => (
                 <button
                   key={fmt}

@@ -31,11 +31,14 @@ import type {
   PersistentConfig,
   YouTubeSearchVideo,
 } from '../types/b00';
+import { QUESTION_FORMAT_OPTIONS, SUBJECTS } from '../data/microVideosData';
 import {
   getCachedConceptLookup,
   normalizeShortAnswerValue,
   saveConceptLookupToCache,
 } from '../utils/aiCache';
+import { buildDefaultNote5FromLesson, mergeTwoNotes5 } from '../utils/lessonNotes';
+import { stripStrongAndTags } from '../utils/textHelpers';
 import {
   VISUAL_STYLE_OPTIONS,
   type VisualStyleFilter,
@@ -72,55 +75,6 @@ interface MicroVideoWorkspaceProps {
   onOpenSettings: () => void;
   onTriggerBackgroundSync: () => void;
   onNotify: (msg: string) => void;
-}
-
-const SUBJECTS: B00Subject[] = ['Toán học', 'Hóa học', 'Sinh học'];
-
-const QUESTION_FORMAT_OPTIONS: {
-  id: 'all' | ArenaQuestionFormat;
-  label: string;
-}[] = [
-  { id: 'all', label: 'Tất cả 4 dạng' },
-  { id: 'mcq4', label: 'Trắc nghiệm A–D' },
-  { id: 'tf4', label: 'Đúng/Sai 4 ý' },
-  { id: 'match', label: 'Ghép nối VSAT' },
-  { id: 'short', label: 'Trả lời ngắn' },
-];
-
-function buildDefaultNote5FromLesson(lesson: MicroLesson): MicroLessonNote5 {
-  return {
-    overview: lesson.essence,
-    mechanism: lesson.formulaCore,
-    problemTypes: lesson.quickExample,
-    examTraps: lesson.examTrap,
-    threeLineTakeaway: `• Hiểu gốc: ${lesson.topic} (${lesson.subject}).\n• Ghi nhớ trục chính: ${lesson.clozeKeywords.slice(0, 3).join(' · ')}.\n• Tránh mất điểm oan bằng cách rà soát lại hộp bẫy trước khi khoanh đáp án.`,
-  };
-}
-
-function mergeTwoNotes5(
-  current: MicroLessonNote5,
-  incoming: MicroLessonNote5
-): MicroLessonNote5 {
-  const joinBlock = (a: string, b: string) => {
-    const tA = a.trim();
-    const tB = b.trim();
-    if (!tA) return tB;
-    if (!tB) return tA;
-    return `${tA}\n\n— Bổ sung từ Video —\n${tB}`;
-  };
-  return {
-    overview: joinBlock(current.overview, incoming.overview),
-    mechanism: joinBlock(current.mechanism, incoming.mechanism),
-    problemTypes: joinBlock(current.problemTypes, incoming.problemTypes),
-    examTraps: joinBlock(current.examTraps, incoming.examTraps),
-    threeLineTakeaway: joinBlock(current.threeLineTakeaway, incoming.threeLineTakeaway),
-    videoTitle: incoming.videoTitle || current.videoTitle,
-    updatedAt: incoming.updatedAt || new Date().toLocaleString('vi-VN'),
-  };
-}
-
-function stripTagsPlain(text: string): string {
-  return text.replace(/<\/?strong>/gi, '').replace(/<[^>]+>/g, '');
 }
 
 export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
@@ -623,7 +577,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
       return segments.map((seg, idx) => {
         const match = seg.match(/^<strong>([\s\S]*?)<\/strong>$/i);
         if (match) {
-          const inner = stripTagsPlain(match[1]);
+          const inner = stripStrongAndTags(match[1]);
           const keyId = `${activeLesson.id}_${layerKey}_st_${idx}`;
           if (!blurMode) {
             return (
@@ -657,14 +611,14 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
         return (
           <MathText
             key={`${layerKey}_t_${idx}`}
-            text={stripTagsPlain(seg)}
+            text={stripStrongAndTags(seg)}
           />
         );
       });
     }
 
     // Fallback: use activeLesson.clozeKeywords for built-in notes without <strong>
-    const clean = stripTagsPlain(text);
+    const clean = stripStrongAndTags(text);
     const keywords = activeLesson.clozeKeywords;
     if (!blurMode || keywords.length === 0) {
       return <MathText text={clean} />;
@@ -734,9 +688,9 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
     setGenQLoading(true);
     try {
       const noteSummary = [
-        stripTagsPlain(activeNote5.overview),
-        stripTagsPlain(activeNote5.mechanism),
-        stripTagsPlain(activeNote5.examTraps),
+        stripStrongAndTags(activeNote5.overview),
+        stripStrongAndTags(activeNote5.mechanism),
+        stripStrongAndTags(activeNote5.examTraps),
       ]
         .join(' | ')
         .slice(0, 850);
@@ -1066,7 +1020,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                     </button>
                   </div>
                   <p className="text-[11px] text-[#596473] dark:text-[#A8B2C1] line-clamp-2">
-                    Xem trước tầng 1: {stripTagsPlain(pendingSummary.note5.overview)}
+                    Xem trước tầng 1: {stripStrongAndTags(pendingSummary.note5.overview)}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <button

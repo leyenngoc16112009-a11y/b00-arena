@@ -43,8 +43,14 @@ import type {
   XpsDriveAssetsBundle,
   XpsLessonItem,
   XpsPersistentState,
-  XpsSubjectCategory,
 } from '../types/b00';
+import {
+  FILTER_OPTIONS,
+  LESSON_PROGRESS_FILTERS,
+  subjectCardAccent,
+  type LessonProgressFilter,
+  type XpsFilterKey,
+} from '../data/xpsData';
 import { isValidAppsScriptUrl } from '../utils/appsScript';
 import {
   buildExamJsonExtractPrompt,
@@ -55,6 +61,7 @@ import {
   buildDrivePdfDocKey,
   formatPdfProgressBadge,
 } from '../utils/pdfStorage';
+import { copyTextSafe, normalizeSearchText, stripTagsPlain } from '../utils/textHelpers';
 import {
   XPS_APPS_SCRIPT_SNIPPET,
   extractShortTeacherName,
@@ -91,87 +98,10 @@ interface XpsCoursesWorkspaceProps {
   onNotify: (msg: string) => void;
 }
 
-type XpsFilterKey = 'B00' | 'Toán học' | 'Hóa học' | 'Sinh học' | 'Khác' | 'PINNED';
-type LessonProgressFilter = 'all' | 'todo' | 'done';
-
-const FILTER_OPTIONS: { key: XpsFilterKey; label: string }[] = [
-  { key: 'B00', label: 'B00 (Toán·Hóa·Sinh)' },
-  { key: 'Toán học', label: 'Toán' },
-  { key: 'Hóa học', label: 'Hoá' },
-  { key: 'Sinh học', label: 'Sinh' },
-  { key: 'Khác', label: 'Khác' },
-  { key: 'PINNED', label: '⭐ Đã ghim' },
-];
-
-const LESSON_PROGRESS_FILTERS: { key: LessonProgressFilter; label: string }[] = [
-  { key: 'all', label: 'Tất cả' },
-  { key: 'todo', label: 'Chưa học' },
-  { key: 'done', label: 'Đã xong' },
-];
-
 interface FolderStackEntry {
   url: string;
   title: string;
   bundle: XpsDriveAssetsBundle | null;
-}
-
-function normalizeSearchText(str: string): string {
-  return str
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .trim();
-}
-
-function stripTagsPlain(text: string): string {
-  return text.replace(/<\/?[^>]+>/g, '');
-}
-
-async function copyTextSafe(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-  }
-}
-
-function subjectCardAccent(subject: XpsSubjectCategory): {
-  cardClass: string;
-  badgeBg: string;
-  textColor: string;
-} {
-  if (subject === 'Toán học') {
-    return {
-      cardClass: 'nb-card-math',
-      badgeBg: 'bg-[#BDDDFB]/80 dark:bg-[#335C81]/40 text-[#1B2430] dark:text-[#BDDDFB]',
-      textColor: 'text-[#335C81] dark:text-[#BDDDFB]',
-    };
-  }
-  if (subject === 'Hóa học') {
-    return {
-      cardClass: 'nb-card-chem',
-      badgeBg: 'bg-[#FFD5B8]/80 dark:bg-[#8A4B2A]/40 text-[#1B2430] dark:text-[#FFD5B8]',
-      textColor: 'text-[#8A4B2A] dark:text-[#FFD5B8]',
-    };
-  }
-  if (subject === 'Sinh học') {
-    return {
-      cardClass: 'nb-card-bio',
-      badgeBg: 'bg-[#B8F0A8]/80 dark:bg-[#3F6A44]/40 text-[#1B2430] dark:text-[#B8F0A8]',
-      textColor: 'text-[#3F6A44] dark:text-[#B8F0A8]',
-    };
-  }
-  return {
-    cardClass: '',
-    badgeBg: 'bg-[#F3EEE2] dark:bg-[#2A3240] text-[#4A5568] dark:text-[#CBD5E1]',
-    textColor: 'text-[#4A5568] dark:text-[#CBD5E1]',
-  };
 }
 
 export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
