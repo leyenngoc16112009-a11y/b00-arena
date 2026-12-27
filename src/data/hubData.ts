@@ -20,8 +20,6 @@ export const HERO_TOPIC_BY_SUBJECT: Record<
   B00Subject,
   {
     cardClass: string;
-    labelColor: string;
-    pillActiveBg: string;
     eyebrow: string;
     title: string;
     summary: string;
@@ -31,36 +29,30 @@ export const HERO_TOPIC_BY_SUBJECT: Record<
 > = {
   'Hóa học': {
     cardClass: 'nb-card-chem',
-    labelColor: 'text-[#8A4B2A] dark:text-[#FFD5B8]',
-    pillActiveBg: 'bg-[#FFD5B8] text-[#1B2430]',
-    eyebrow: 'HÓA HỌC 12 • ~10 PHÚT • THPTQG',
+    eyebrow: 'Khoảng 10 phút, THPTQG',
     title: 'Pin điện hóa Daniell & Điện phân Faraday',
     summary:
       'Phân biệt cực Anode/Cathode giữa Pin và Bình điện phân, tính nhanh khối lượng m = AIt/nF.',
     targetTab: 'arena',
-    ctaLabel: 'Tiếp tục chuyên đề →',
+    ctaLabel: 'Tiếp tục chuyên đề',
   },
   'Toán học': {
     cardClass: 'nb-card-math',
-    labelColor: 'text-[#335C81] dark:text-[#BDDDFB]',
-    pillActiveBg: 'bg-[#BDDDFB] text-[#1B2430]',
-    eyebrow: 'TOÁN HỌC 12 • ~12 PHÚT • THPTQG × VSAT',
+    eyebrow: 'Khoảng 12 phút, THPTQG × VSAT',
     title: 'Tích phân ứng dụng & Xác suất Bayes',
     summary:
       'Rèn tốc độ bấm diện tích hình phẳng, thể tích khối tròn xoay và công thức xác suất toàn phần.',
     targetTab: 'arena',
-    ctaLabel: 'Tiếp tục chuyên đề →',
+    ctaLabel: 'Tiếp tục chuyên đề',
   },
   'Sinh học': {
     cardClass: 'nb-card-bio',
-    labelColor: 'text-[#3F6A44] dark:text-[#B8F0A8]',
-    pillActiveBg: 'bg-[#B8F0A8] text-[#1B2430]',
-    eyebrow: 'SINH HỌC 12 • ~10 PHÚT • THPTQG × VSAT',
+    eyebrow: 'Khoảng 10 phút, THPTQG × VSAT',
     title: 'Điều hòa Operon Lac & Hoán vị gen',
     summary:
       'Bắt gọn bẫy đề thi cơ chế điều hòa biểu hiện gen, tính nhanh tần số giao tử và cân bằng quần thể.',
     targetTab: 'arena',
-    ctaLabel: 'Tiếp tục chuyên đề →',
+    ctaLabel: 'Tiếp tục chuyên đề',
   },
 };
 

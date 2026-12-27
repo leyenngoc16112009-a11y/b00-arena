@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { SubjectBadge } from './SubjectBadge';
 import { BookmarkPlus, Check, Plus, Search, Trash2, X } from 'lucide-react';
 import type { B00Subject, MemoryHack } from '../types/b00';
 
@@ -51,14 +52,14 @@ export const MemoryHacksWorkspace: React.FC<MemoryHacksWorkspaceProps> = ({
 
   return (
     <div className="space-y-4">
-      <section className="nb-card-sm nb-card-bio p-4 sm:p-5 space-y-4">
+      <section className="nb-card-sm p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="nb-eyebrow mb-0.5">MẸO GHI NHỚ NHANH</div>
-            <h1 className="font-display font-extrabold text-base sm:text-lg tracking-tight">
-              🧠 <mark className="mark-yellow">Hack Nhớ</mark> Thần Tốc B00
+            <h1 className="font-display font-bold text-base sm:text-lg tracking-tight">
+              <mark className="mark-yellow">Hack Nhớ</mark> Thần Tốc B00
             </h1>
-            <p className="text-xs text-[#596473] dark:text-[#A8B2C1] mt-0.5 tabular-nums">
+            <p className="text-xs text-ink-muted mt-0.5 tabular-nums">
               {filtered.length} quy tắc nhớ nhanh chống bẫy mất điểm oan Toán – Hóa – Sinh 12
             </p>
           </div>
@@ -74,13 +75,13 @@ export const MemoryHacksWorkspace: React.FC<MemoryHacksWorkspaceProps> = ({
 
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#596473] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm mẹo nhớ: An-Ox, Oxyz, Operon, Biuret, Phả hệ 2/3..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+              className="w-full pl-9 pr-3 py-2 rounded-xl surface-soft border border-line text-xs"
             />
           </div>
 
@@ -89,9 +90,10 @@ export const MemoryHacksWorkspace: React.FC<MemoryHacksWorkspaceProps> = ({
               <button
                 key={flt}
                 type="button"
+                data-subject={flt}
                 onClick={() => setFilter(flt)}
                 className={`nb-btn px-3 py-1.5 text-xs ${
-                  filter === flt ? 'nb-btn-primary' : 'nb-btn-soft'
+                  filter === flt ? 'nb-btn-yellow' : 'nb-btn-soft'
                 }`}
               >
                 {flt}
@@ -101,19 +103,19 @@ export const MemoryHacksWorkspace: React.FC<MemoryHacksWorkspaceProps> = ({
         </div>
 
         {showAdd && (
-          <form onSubmit={handleSubmit} className="p-4 rounded-2xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-2.5">
+          <form onSubmit={handleSubmit} className="p-4 rounded-2xl surface-soft border border-line space-y-2.5">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Tiêu đề mẹo nhớ (vd: Thứ tự điện phân Cathode)"
-                className="sm:col-span-2 px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+                className="sm:col-span-2 px-3 py-2 rounded-xl surface-card border border-line text-xs"
               />
               <select
                 value={subject}
                 onChange={(e) => setSubject(e.target.value as B00Subject)}
-                className="px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs font-bold"
+                className="px-3 py-2 rounded-xl surface-card border border-line text-xs font-semibold"
               >
                 <option value="Toán học">Toán học</option>
                 <option value="Hóa học">Hóa học</option>
@@ -125,7 +127,7 @@ export const MemoryHacksWorkspace: React.FC<MemoryHacksWorkspaceProps> = ({
               value={rule}
               onChange={(e) => setRule(e.target.value)}
               placeholder="Câu thần chú / quy tắc ngắn gọn dễ thuộc..."
-              className="w-full px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+              className="w-full px-3 py-2 rounded-xl surface-card border border-line text-xs"
             />
             <div className="flex justify-end gap-2">
               <button
@@ -162,36 +164,36 @@ export const MemoryHacksWorkspace: React.FC<MemoryHacksWorkspaceProps> = ({
             >
               <div className="space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="nb-badge bg-[#F3EEE2] dark:bg-[#171B22] text-[#2F6F4E] dark:text-[#6EE7A8]">
-                    {hack.subject}
-                    {hack.custom ? ' · Tự thêm' : ''}
+                  <span className="inline-flex items-center gap-2 text-2xs text-ink-muted">
+                    <SubjectBadge subject={hack.subject} />
+                    {hack.custom ? 'Tự thêm' : ''}
                   </span>
                   {hack.custom && (
                     <button
                       type="button"
                       onClick={() => onDeleteCustomHack(hack.id)}
                       aria-label={`Xóa mẹo ${hack.title}`}
-                      className="p-1 rounded-lg text-[#596473] hover:text-[#E11D48] cursor-pointer"
+                      className="p-1 rounded-lg text-ink-muted hover:text-danger-ink cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
-                <h2 className="font-display font-extrabold text-sm sm:text-base leading-snug">
+                <h2 className="font-display font-bold text-sm sm:text-base leading-snug">
                   <mark className="mark-yellow">{hack.title}</mark>
                 </h2>
-                <p className="p-3 rounded-xl bg-[#FAF7F0] dark:bg-[#171B22] border border-[#1B2430]/15 dark:border-[#3E4A5E] text-xs sm:text-[13px] leading-relaxed">
+                <p className="p-3 rounded-xl bg-sunken border border-line text-xs sm:text-xs leading-relaxed">
                   {hack.rule}
                 </p>
               </div>
 
-              <div className="pt-2 border-t-2 border-dashed border-[#1B2430]/15 dark:border-[#3E4A5E] flex justify-end">
+              <div className="pt-2 border-t border-dashed border-line flex justify-end">
                 <button
                   type="button"
                   onClick={() => onSaveHackToAnki(hack)}
                   className={`nb-btn px-3 py-1.5 text-xs ${
                     isSaved
-                      ? 'bg-[#DCFCE7] dark:bg-emerald-950/40 text-[#166534] dark:text-emerald-300 border-[#16A34A]'
+                      ? 'bg-success-soft text-success-ink border-success'
                       : 'nb-btn-soft'
                   }`}
                 >
@@ -200,7 +202,7 @@ export const MemoryHacksWorkspace: React.FC<MemoryHacksWorkspaceProps> = ({
                   ) : (
                     <BookmarkPlus className="w-3.5 h-3.5" />
                   )}
-                  <span>{isSaved ? 'Đã lưu Anki' : '➕ Lưu Anki'}</span>
+                  <span>{isSaved ? 'Đã lưu Anki' : 'Lưu Anki'}</span>
                 </button>
               </div>
             </article>

@@ -32,19 +32,19 @@ interface FeynmanWorkspaceProps {
 const PERSONAS = [
   {
     id: 'trap_hunter',
-    label: '🎯 Thợ săn bẫy',
+    label: 'Thợ săn bẫy',
     buddy: 'Thợ săn bẫy B00',
     desc: 'Hỏi ngắn xoáy bản chất & bẫy đề thi',
   },
   {
     id: 'clueless',
-    label: '🐣 Bạn Ngáo Ngơ',
+    label: 'Bạn Ngáo Ngơ',
     buddy: 'Bạn Ngáo Ngơ (Feynman)',
     desc: 'Hỏi ngây thơ để bạn giảng thật dễ hiểu',
   },
   {
     id: 'exam_pro',
-    label: '⚡ Giám khảo VSAT',
+    label: 'Giám khảo VSAT',
     buddy: 'Giám khảo VSAT',
     desc: 'Chấm chặt câu chữ & điều kiện áp dụng',
   },
@@ -243,13 +243,13 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
       {/* Left Sidebar: Mode + Subject + Persona + Topic */}
-      <aside className="lg:col-span-4 lg:sticky lg:top-[76px] nb-card-sm nb-card-bio p-4 space-y-4">
+      <aside className="lg:col-span-4 lg:sticky lg:top-[76px] nb-card-sm p-4 space-y-4">
         <div>
           <div className="nb-eyebrow mb-0.5">ÔN SÂU BẢN CHẤT</div>
-          <h1 className="font-display font-extrabold text-base">
-            🐣 <mark className="mark-yellow">Feynman</mark> &amp; 🎯 Hỏi Đáp Trọng Tâm
+          <h1 className="font-display font-bold text-base">
+            <mark className="mark-yellow">Feynman</mark> &amp; 🎯 Hỏi Đáp Trọng Tâm
           </h1>
-          <p className="text-xs text-[#596473] dark:text-[#A8B2C1] mt-0.5">
+          <p className="text-xs text-ink-muted mt-0.5">
             Mặc định AI đặt từng câu hỏi ngắn xoáy bản chất &amp; bẫy đề; chuyển nhanh sang &ldquo;Bạn Ngáo Ngơ&rdquo; bất cứ lúc nào
           </p>
         </div>
@@ -266,7 +266,7 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
               mode === 'core_qa' ? 'nb-btn-primary' : 'nb-btn-soft'
             }`}
           >
-            🎯 Hỏi Đáp Trọng Tâm
+            Hỏi Đáp Trọng Tâm
           </button>
           <button
             type="button"
@@ -279,7 +279,7 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
               mode === 'feynman' ? 'nb-btn-primary' : 'nb-btn-soft'
             }`}
           >
-            🐣 Feynman (&ldquo;Bạn Ngáo Ngơ&rdquo;)
+            Feynman (&ldquo;Bạn Ngáo Ngơ&rdquo;)
           </button>
         </div>
 
@@ -288,6 +288,7 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
             <button
               key={subj}
               type="button"
+              data-subject={subj}
               onClick={() => {
                 setSubject(subj);
                 const firstTopic = FEYNMAN_TOPICS_BY_SUBJECT[subj][0];
@@ -312,18 +313,18 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
                 key={p.id}
                 type="button"
                 onClick={() => setPersonaId(p.id)}
-                className={`p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                   active
                     ? isTrap
-                      ? 'bg-[#FFE4E6] dark:bg-rose-950/55 text-[#9F1239] dark:text-rose-200 border-[#E11D48] shadow-[2px_2px_0_#E11D48]'
-                      : 'bg-[#2F6F4E] text-white border-[#1B2430] shadow-[2px_2px_0_#1B2430]'
-                    : 'surface-soft border-[#1B2430]/25 dark:border-[#3E4A5E] hover:border-[#1B2430]'
+                      ? 'bg-danger-soft text-danger-ink border-danger'
+                      : 'bg-primary text-white border-line'
+                    : 'surface-soft border-line hover:border-line-strong'
                 }`}
               >
-                <div className="text-xs font-extrabold">{p.label}</div>
+                <div className="text-xs font-bold">{p.label}</div>
                 <div
-                  className={`text-[10px] mt-0.5 line-clamp-1 ${
-                    active ? 'opacity-85' : 'text-[#596473] dark:text-[#A8B2C1]'
+                  className={`text-2xs mt-0.5 line-clamp-1 ${
+                    active ? 'opacity-85' : 'text-ink-muted'
                   }`}
                 >
                   {p.desc}
@@ -334,7 +335,7 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
         </div>
 
         <div className="space-y-1.5">
-          <div className="text-xs font-bold text-[#596473] dark:text-[#A8B2C1]">
+          <div className="text-xs font-semibold text-ink-muted">
             Chọn chuyên đề B00 ({topicsList.length})
           </div>
           <div className="space-y-1 max-h-48 overflow-y-auto pr-0.5">
@@ -346,10 +347,10 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
                   setTopic(tp);
                   resetThread(mode, subject, tp);
                 }}
-                className={`w-full text-left px-3 py-1.5 rounded-xl border-2 text-xs font-bold transition-all cursor-pointer ${
+                className={`w-full text-left px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
                   topic === tp
-                    ? 'bg-[#FDE46B]/55 dark:bg-[#2F6F4E]/35 border-[#1B2430] dark:border-[#E5C54A] text-[#1B2430] dark:text-[#F1EFE9]'
-                    : 'surface-soft border-[#1B2430]/20 dark:border-[#3E4A5E] hover:border-[#1B2430]'
+                    ? 'bg-selected border-primary text-ink'
+                    : 'surface-soft border-line hover:border-line-strong'
                 }`}
               >
                 {tp}
@@ -372,7 +373,7 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
               value={customTopic}
               onChange={(e) => setCustomTopic(e.target.value)}
               placeholder="+ Gõ chuyên đề khác rồi Enter..."
-              className="flex-1 px-3 py-1.5 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+              className="flex-1 px-3 py-1.5 rounded-xl surface-soft border border-line text-xs"
             />
           </form>
         </div>
@@ -380,17 +381,17 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
 
       {/* Right Chat Workspace */}
       <section className="lg:col-span-8 nb-card-sm p-4 sm:p-5 flex flex-col gap-4 min-h-[68vh]">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-dashed border-[#1B2430]/20 dark:border-[#3E4A5E]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-dashed border-line">
           <div>
-            <div className="text-xs font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+            <div className="text-xs font-bold text-primary-ink">
               {mode === 'feynman'
-                ? '🐣 Feynman ("Bạn Ngáo Ngơ")'
-                : '🎯 Hỏi Đáp Trọng Tâm'}{' '}
+                ? 'Feynman ("Bạn Ngáo Ngơ")'
+                : 'Hỏi Đáp Trọng Tâm'}{' '}
               · {curPersona.label}
             </div>
-            <div className="text-xs text-[#596473] dark:text-[#A8B2C1]">
+            <div className="text-xs text-ink-muted">
               Chuyên đề:{' '}
-              <strong className="text-[#1B2430] dark:text-[#F1EFE9]">{topic}</strong>
+              <strong className="text-ink">{topic}</strong>
             </div>
           </div>
 
@@ -400,7 +401,7 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
               onClick={() => onOpenFormulaForSubject(subject, '')}
               className="nb-btn nb-btn-yellow px-2.5 py-1.5 text-xs"
             >
-              📐 Tra công thức
+              Tra công thức
             </button>
             <button
               type="button"
@@ -409,7 +410,7 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
             >
               {copiedMd ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               <span>
-                {copiedMd ? 'Đã copy Markdown!' : '📋 Copy Markdown'}
+                {copiedMd ? 'Đã copy Markdown!' : 'Copy Markdown'}
               </span>
             </button>
             <button
@@ -417,8 +418,8 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
               onClick={() => handleOpenGapAnkiSaver()}
               className="nb-btn nb-btn-soft px-2.5 py-1.5 text-xs"
             >
-              <BookmarkPlus className="w-3.5 h-3.5 text-[#2F6F4E] dark:text-[#6EE7A8]" />
-              <span>➕ Lưu điểm hổng Anki</span>
+              <BookmarkPlus className="w-3.5 h-3.5 text-primary-ink" />
+              <span>Lưu điểm hổng Anki</span>
             </button>
             <button
               type="button"
@@ -429,7 +430,7 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
                   true
                 )
               }
-              className="nb-btn bg-[#FFE4E6] dark:bg-rose-950/45 text-[#E11D48] dark:text-rose-300 border-[#E11D48] px-2.5 py-1.5 text-xs"
+              className="nb-btn bg-danger-soft text-danger-ink border-danger px-2.5 py-1.5 text-xs"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Hỏi câu bẫy mới</span>
@@ -454,11 +455,11 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
         {showGapAnkiForm && (
           <form
             onSubmit={handleConfirmSaveGapAnki}
-            className="p-3.5 rounded-2xl bg-[#FDE46B]/30 dark:bg-amber-950/25 border-2 border-[#1B2430] dark:border-[#E5C54A] space-y-2.5 text-xs"
+            className="p-3.5 rounded-2xl bg-selected border border-primary space-y-2.5 text-xs"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-extrabold">
-                ➕ Lưu điểm hổng kiến thức thành thẻ Anki ({subject} · {topic})
+              <span className="font-bold">
+                Lưu điểm hổng kiến thức thành thẻ Anki ({subject} · {topic})
               </span>
               <button
                 type="button"
@@ -474,14 +475,14 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
               value={gapFront}
               onChange={(e) => setGapFront(e.target.value)}
               placeholder="Mặt trước: Câu hỏi / Điểm hổng dễ nhầm..."
-              className="w-full px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs font-semibold"
+              className="w-full px-3 py-2 rounded-xl surface-card border border-line text-xs font-semibold"
             />
             <textarea
               rows={3}
               value={gapBack}
               onChange={(e) => setGapBack(e.target.value)}
               placeholder="Mặt sau: Bản chất đúng & Key Rule chống bẫy..."
-              className="w-full px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs leading-relaxed resize-y"
+              className="w-full px-3 py-2 rounded-xl surface-card border border-line text-xs leading-relaxed resize-y"
             />
             <div className="flex justify-end gap-2">
               <button
@@ -509,23 +510,23 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
               className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
             >
               <div
-                className={`max-w-[85%] p-3.5 rounded-2xl text-xs sm:text-sm whitespace-pre-line leading-relaxed space-y-2 border-2 ${
+                className={`max-w-[85%] p-3.5 rounded-2xl text-xs sm:text-sm whitespace-pre-line leading-relaxed space-y-2 border ${
                   m.role === 'user'
-                    ? 'bg-[#2F6F4E] text-white border-[#1B2430] shadow-[3px_3px_0_#1B2430]'
-                    : 'bg-[#FAF7F0] dark:bg-[#171B22] border-[#1B2430]/25 dark:border-[#3E4A5E] text-[#1B2430] dark:text-[#F1EFE9]'
+                    ? 'bg-primary text-white border-line'
+                    : 'bg-sunken border-line text-ink'
                 }`}
               >
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[10px] font-extrabold opacity-75">
+                  <span className="text-2xs font-bold opacity-75">
                     {m.role === 'user' ? 'Bạn' : curPersona.buddy}
                   </span>
                   {m.role === 'assistant' && m.id !== 'init_0' && (
                     <button
                       type="button"
                       onClick={() => handleOpenGapAnkiSaver(m.text)}
-                      className="text-[10px] font-bold text-[#2F6F4E] dark:text-[#6EE7A8] hover:underline cursor-pointer"
+                      className="text-2xs font-semibold text-primary-ink hover:underline cursor-pointer"
                     >
-                      ➕ Lưu thành Anki
+                      Lưu thành Anki
                     </button>
                   )}
                 </div>
@@ -536,7 +537,7 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
             </div>
           ))}
           {loading && (
-            <div className="inline-flex items-center gap-2 text-xs text-[#596473] italic">
+            <div className="inline-flex items-center gap-2 text-xs text-ink-muted italic">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               <span>{curPersona.buddy} đang phản hồi...</span>
             </div>
@@ -549,7 +550,7 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
             e.preventDefault();
             void sendMessageToAi(input);
           }}
-          className="flex gap-2 pt-2 border-t-2 border-dashed border-[#1B2430]/20 dark:border-[#3E4A5E]"
+          className="flex gap-2 pt-2 border-t border-dashed border-line"
         >
           <input
             type="text"
@@ -560,7 +561,7 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
                 ? 'Giảng ngắn gọn cho "Bạn Ngáo Ngơ" dễ hiểu nhất rồi nhấn Enter...'
                 : 'Trả lời ngắn đúng trọng tâm / bẫy đề rồi nhấn Enter...'
             }
-            className="flex-1 min-w-0 px-4 py-2.5 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs sm:text-sm focus:border-[#2F6F4E]"
+            className="flex-1 min-w-0 px-4 py-2.5 rounded-xl surface-soft border border-line text-xs sm:text-sm focus:border-primary"
           />
           <button
             type="submit"

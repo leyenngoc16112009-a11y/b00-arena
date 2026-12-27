@@ -1,4 +1,5 @@
 import React from 'react';
+import { SubjectBadge } from './SubjectBadge';
 import {
   Play,
   Pause,
@@ -68,10 +69,10 @@ export const SimulatorPlayer: React.FC<SimulatorPlayerProps> = ({
         : 'nb-card-bio';
 
   const toneClasses: Record<NonNullable<SimMetric['tone']>, string> = {
-    default: 'text-[#1B2430] dark:text-[#F1EFE9]',
-    teal: 'text-[#2F6F4E] dark:text-[#6EE7A8]',
-    rose: 'text-[#E11D48] dark:text-rose-400',
-    amber: 'text-[#B45309] dark:text-[#E5C54A]',
+    default: 'text-ink',
+    teal: 'text-primary-ink',
+    rose: 'text-danger-ink',
+    amber: 'text-warn-ink',
   };
 
   return (
@@ -80,30 +81,28 @@ export const SimulatorPlayer: React.FC<SimulatorPlayerProps> = ({
       <div
         className={`nb-card-sm ${subjectShadowClass} p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3`}
       >
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#556173] dark:text-[#A3B0C2]">
-            <span className="nb-badge bg-[#FDE46B]/80 dark:bg-[#E5C54A]/25 text-[#1B2430] dark:text-[#FDE46B]">
-              {subject}
-            </span>
+        <div className="min-w-0 max-w-full space-y-1">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+            <SubjectBadge subject={subject} />
             <span className="font-mono font-semibold tabular-nums">
               Bước {stepIndex + 1}/{totalSteps}
             </span>
             {equation && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono text-[#1B2430] dark:text-[#F1EFE9] truncate">
+                <span className="font-mono text-ink min-w-0 break-words">
                   {equation}
                 </span>
               </>
             )}
           </div>
-          <h2 className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-[#1B2430] dark:text-[#F1EFE9]">
+          <h2 className="font-display font-bold text-lg sm:text-xl tracking-tight text-ink">
             {title}
           </h2>
         </div>
 
         {/* Playback Controls */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onTogglePlay}
@@ -168,27 +167,27 @@ export const SimulatorPlayer: React.FC<SimulatorPlayerProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Interactive Visual Stage */}
         <div className="lg:col-span-7 xl:col-span-8 nb-card-sm p-4 sm:p-5 space-y-4">
-          <div className="rounded-xl surface-soft border border-[#E6DFCF] dark:border-[#3E4A5E] overflow-hidden p-3 sm:p-4">
+          <div className="rounded-xl surface-soft border border-line overflow-hidden p-3 sm:p-4">
             {children}
           </div>
 
           {/* Stage Narration & Progress Bar */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-bold text-[#2F6F4E] dark:text-[#6EE7A8]">
+              <span className="font-semibold text-primary-ink">
                 {stepLabel}
               </span>
-              <span className="font-mono font-semibold tabular-nums text-[#556173] dark:text-[#A3B0C2]">
+              <span className="font-mono font-semibold tabular-nums text-ink-muted">
                 {progressPct}%
               </span>
             </div>
-            <div className="w-full h-2 rounded-full surface-soft border border-[#1B2430]/20 dark:border-[#3E4A5E] overflow-hidden">
+            <div data-subject={subject} className="w-full h-2 rounded-full surface-soft border border-line overflow-hidden">
               <div
-                className="h-full bg-[#2F6F4E] dark:bg-[#4FA678] transition-all duration-200"
+                className="h-full bg-subject transition-all duration-200"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
-            <p className="text-xs sm:text-sm leading-relaxed text-[#334155] dark:text-[#CBD5E1]">
+            <p className="text-xs sm:text-sm leading-relaxed text-ink-muted">
               {stepDescription}
             </p>
           </div>
@@ -209,13 +208,13 @@ export const SimulatorPlayer: React.FC<SimulatorPlayerProps> = ({
               {metrics.map((m) => (
                 <div
                   key={m.label}
-                  className="p-3 rounded-xl surface-soft border border-[#E6DFCF] dark:border-[#3E4A5E] space-y-1"
+                  className="p-3 rounded-xl surface-soft border border-line space-y-1"
                 >
-                  <div className="text-[11px] text-[#556173] dark:text-[#A3B0C2] truncate">
+                  <div className="text-2xs text-ink-muted truncate">
                     {m.label}
                   </div>
                   <div
-                    className={`font-mono text-xs sm:text-sm font-bold tabular-nums ${
+                    className={`font-mono text-xs sm:text-sm font-semibold tabular-nums ${
                       toneClasses[m.tone ?? 'default']
                     }`}
                   >
@@ -228,10 +227,10 @@ export const SimulatorPlayer: React.FC<SimulatorPlayerProps> = ({
 
           {/* Exam Trap Callout Box */}
           <div className="nb-trap-box space-y-1.5">
-            <div className="text-xs font-extrabold text-[#E11D48] dark:text-rose-400">
+            <div className="text-xs font-bold text-danger-ink">
               ⚠️ Bẫy đề thi THPTQG &amp; VSAT
             </div>
-            <p className="text-xs leading-relaxed text-[#4C0519] dark:text-rose-100">
+            <p className="text-xs leading-relaxed text-danger-ink">
               <MathText text={examTrap} />
             </p>
           </div>

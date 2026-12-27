@@ -123,7 +123,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
         <div className="space-y-4">
           {/* Polarity Flip Toggle */}
           <div className="space-y-2">
-            <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <div className="text-xs font-semibold text-ink-muted">
               Nút gạt đảo chế độ &amp; đảo dấu điện cực
             </div>
             <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl surface-soft border">
@@ -136,8 +136,8 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
                 }}
                 className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   isDaniell
-                    ? 'bg-[#0F766E] text-white'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/5'
+                    ? 'bg-primary text-white'
+                    : 'text-ink-muted hover:bg-black/5'
                 }`}
               >
                 Pin Daniell Zn–Cu
@@ -151,8 +151,8 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
                 }}
                 className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   !isDaniell
-                    ? 'bg-[#E11D48] text-white'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/5'
+                    ? 'bg-danger text-white'
+                    : 'text-ink-muted hover:bg-black/5'
                 }`}
               >
                 Điện phân CuSO₄
@@ -164,9 +164,9 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
                 setMode((m) => (m === 'daniell' ? 'electrolysis' : 'daniell'));
                 setStep(1);
               }}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl surface-soft border hover:border-[#0F766E] text-xs font-semibold transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl surface-soft border hover:border-primary text-xs font-semibold transition-colors cursor-pointer"
             >
-              <ArrowLeftRight className="w-3.5 h-3.5 text-[#0F766E] dark:text-teal-400" />
+              <ArrowLeftRight className="w-3.5 h-3.5 text-primary-ink" />
               <span>
                 Đảo dấu điện cực ngay ({isDaniell ? 'Anode − → Anode +' : 'Anode + → Anode −'})
               </span>
@@ -175,11 +175,11 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
 
           {/* Faraday Sliders for Electrolysis */}
           {!isDaniell && (
-            <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div className="space-y-3 pt-2 border-t border-line">
               <label className="block space-y-1.5">
                 <div className="flex justify-between text-xs">
                   <span className="font-medium">Cường độ dòng điện (I)</span>
-                  <span className="font-mono font-bold tabular-nums text-[#0F766E] dark:text-teal-300">
+                  <span className="font-mono font-semibold tabular-nums text-primary-ink">
                     {currentA.toFixed(1)} A
                   </span>
                 </div>
@@ -190,14 +190,14 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
                   step={0.5}
                   value={currentA}
                   onChange={(e) => setCurrentA(Number(e.target.value))}
-                  className="w-full accent-[#0F766E]"
+                  className="w-full accent-primary"
                 />
               </label>
 
               <label className="block space-y-1.5">
                 <div className="flex justify-between text-xs">
                   <span className="font-medium">Thời gian điện phân (t)</span>
-                  <span className="font-mono font-bold tabular-nums text-[#0F766E] dark:text-teal-300">
+                  <span className="font-mono font-semibold tabular-nums text-primary-ink">
                     {timeSec} giây ({(timeSec / 60).toFixed(1)} phút)
                   </span>
                 </div>
@@ -208,7 +208,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
                   step={193}
                   value={timeSec}
                   onChange={(e) => setTimeSec(Number(e.target.value))}
-                  className="w-full accent-[#0F766E]"
+                  className="w-full accent-primary"
                 />
               </label>
             </div>
@@ -216,18 +216,18 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
 
           {/* Polarity Comparison Table */}
           <div className="rounded-xl surface-soft border p-3 text-xs space-y-1.5">
-            <div className="font-semibold text-slate-800 dark:text-slate-200">
+            <div className="font-semibold text-ink-muted">
               So sánh nhanh tại 2 điện cực:
             </div>
-            <div className="flex justify-between font-mono text-[11px]">
+            <div className="flex justify-between font-mono text-2xs">
               <span>Anode (Oxi hóa):</span>
-              <span className="font-bold text-[#0F766E] dark:text-teal-300">
+              <span className="font-semibold text-primary-ink">
                 {isDaniell ? 'Cực ÂM (−) · Zn tan' : 'Cực DƯƠNG (+) · O₂↑ + H⁺'}
               </span>
             </div>
-            <div className="flex justify-between font-mono text-[11px]">
+            <div className="flex justify-between font-mono text-2xs">
               <span>Cathode (Khử):</span>
-              <span className="font-bold text-amber-700 dark:text-amber-300">
+              <span className="font-semibold text-warn-ink">
                 {isDaniell ? 'Cực DƯƠNG (+) · Cu bám' : 'Cực ÂM (−) · Cu bám'}
               </span>
             </div>
@@ -281,7 +281,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
           x="320"
           y="44"
           textAnchor="middle"
-          className="fill-slate-500 dark:fill-slate-400 text-[11px] font-semibold"
+          className="fill-slate-500 dark:fill-slate-400 text-2xs font-semibold"
         >
           {isDaniell ? 'VÔN KẾ (E°pin)' : 'NGUỒN ĐIỆN DC'}
         </text>
@@ -289,7 +289,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
           x="320"
           y="64"
           textAnchor="middle"
-          className={`font-mono font-bold text-[14px] ${
+          className={`font-mono font-semibold text-sm ${
             isDaniell
               ? 'fill-[#0F766E] dark:fill-teal-300'
               : 'fill-[#E11D48] dark:fill-rose-400'
@@ -303,7 +303,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
           x="212"
           y="36"
           textAnchor="middle"
-          className="fill-slate-700 dark:fill-slate-200 font-mono text-[11px] font-bold"
+          className="fill-slate-700 dark:fill-slate-200 font-mono text-2xs font-semibold"
         >
           {isDaniell ? 'e⁻ ──►' : '◄── e⁻'}
         </text>
@@ -311,7 +311,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
           x="428"
           y="36"
           textAnchor="middle"
-          className="fill-slate-700 dark:fill-slate-200 font-mono text-[11px] font-bold"
+          className="fill-slate-700 dark:fill-slate-200 font-mono text-2xs font-semibold"
         >
           {isDaniell ? 'e⁻ ──►' : '◄── e⁻'}
         </text>
@@ -353,7 +353,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
               x="155"
               y="100"
               textAnchor="middle"
-              className="fill-[#0F766E] dark:fill-teal-300 font-mono text-[12px] font-bold"
+              className="fill-[#0F766E] dark:fill-teal-300 font-mono text-xs font-semibold"
             >
               Anode (−) Zn
             </text>
@@ -361,7 +361,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
               x="155"
               y="286"
               textAnchor="middle"
-              className="fill-slate-700 dark:fill-slate-200 font-mono text-[11px] font-semibold"
+              className="fill-slate-700 dark:fill-slate-200 font-mono text-2xs font-semibold"
             >
               Zn → Zn²⁺ + 2e (Tan)
             </text>
@@ -401,7 +401,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
               x="485"
               y="100"
               textAnchor="middle"
-              className="fill-amber-700 dark:fill-amber-300 font-mono text-[12px] font-bold"
+              className="fill-amber-700 dark:fill-amber-300 font-mono text-xs font-semibold"
             >
               Cathode (+) Cu
             </text>
@@ -409,7 +409,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
               x="485"
               y="286"
               textAnchor="middle"
-              className="fill-slate-700 dark:fill-slate-200 font-mono text-[11px] font-semibold"
+              className="fill-slate-700 dark:fill-slate-200 font-mono text-2xs font-semibold"
             >
               Cu²⁺ + 2e → Cu↓ (Bám)
             </text>
@@ -427,7 +427,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
               x="320"
               y="134"
               textAnchor="middle"
-              className="fill-slate-800 dark:fill-slate-100 font-mono text-[11px] font-bold"
+              className="fill-slate-800 dark:fill-slate-100 font-mono text-2xs font-semibold"
             >
               Cầu muối KCl
             </text>
@@ -435,7 +435,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
               x="265"
               y="165"
               textAnchor="middle"
-              className="fill-[#0F766E] dark:fill-teal-300 font-mono text-[11px] font-bold"
+              className="fill-[#0F766E] dark:fill-teal-300 font-mono text-2xs font-semibold"
             >
               ◄ Cl⁻
             </text>
@@ -443,7 +443,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
               x="375"
               y="165"
               textAnchor="middle"
-              className="fill-amber-700 dark:fill-amber-300 font-mono text-[11px] font-bold"
+              className="fill-amber-700 dark:fill-amber-300 font-mono text-2xs font-semibold"
             >
               K⁺ ►
             </text>
@@ -497,7 +497,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
               x="155"
               y="100"
               textAnchor="middle"
-              className="fill-amber-700 dark:fill-amber-300 font-mono text-[12px] font-bold"
+              className="fill-amber-700 dark:fill-amber-300 font-mono text-xs font-semibold"
             >
               Cathode (−) · Khử
             </text>
@@ -505,7 +505,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
               x="185"
               y="292"
               textAnchor="middle"
-              className="fill-slate-800 dark:fill-slate-100 font-mono text-[11px] font-semibold"
+              className="fill-slate-800 dark:fill-slate-100 font-mono text-2xs font-semibold"
             >
               Cu²⁺ + 2e → Cu↓
             </text>
@@ -531,7 +531,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
               x="485"
               y="100"
               textAnchor="middle"
-              className="fill-[#E11D48] dark:fill-rose-400 font-mono text-[12px] font-bold"
+              className="fill-[#E11D48] dark:fill-rose-400 font-mono text-xs font-semibold"
             >
               Anode (+) Trơ · Oxi hóa
             </text>
@@ -539,7 +539,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
               x="455"
               y="292"
               textAnchor="middle"
-              className="fill-slate-800 dark:fill-slate-100 font-mono text-[11px] font-semibold"
+              className="fill-slate-800 dark:fill-slate-100 font-mono text-2xs font-semibold"
             >
               2H₂O → O₂↑ + 4H⁺ + 4e
             </text>
@@ -549,7 +549,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
               x="320"
               y="214"
               textAnchor="middle"
-              className="fill-slate-800 dark:fill-slate-100 font-mono text-[12px] font-bold"
+              className="fill-slate-800 dark:fill-slate-100 font-mono text-xs font-semibold"
             >
               Dung dịch CuSO₄ ({step >= 3 ? 'Nhạt màu · Sinh H₂SO₄' : 'Xanh lam'})
             </text>
@@ -557,7 +557,7 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
               x="320"
               y="238"
               textAnchor="middle"
-              className="fill-slate-700 dark:fill-slate-300 font-mono text-[11px]"
+              className="fill-slate-700 dark:fill-slate-300 font-mono text-2xs"
             >
               ◄ Cu²⁺ chạy về Cathode (−) · SO₄²⁻ không bị oxi hóa
             </text>

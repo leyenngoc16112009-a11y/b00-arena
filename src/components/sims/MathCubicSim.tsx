@@ -177,8 +177,8 @@ export const MathCubicSim: React.FC<MathCubicSimProps> = ({
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                   coeffA === 1
-                    ? 'bg-[#0F766E] text-white'
-                    : 'text-slate-700 dark:text-slate-300'
+                    ? 'bg-primary text-white'
+                    : 'text-ink-muted'
                 }`}
               >
                 a = +1 (Nhánh cuối đi lên)
@@ -191,8 +191,8 @@ export const MathCubicSim: React.FC<MathCubicSimProps> = ({
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                   coeffA === -1
-                    ? 'bg-[#E11D48] text-white'
-                    : 'text-slate-700 dark:text-slate-300'
+                    ? 'bg-danger text-white'
+                    : 'text-ink-muted'
                 }`}
               >
                 a = −1 (Nhánh cuối đi xuống)
@@ -204,7 +204,7 @@ export const MathCubicSim: React.FC<MathCubicSimProps> = ({
           <label className="block space-y-1.5">
             <div className="flex justify-between text-xs">
               <span className="font-medium">Tham số c (thử c = 0 để xem nghiệm kép)</span>
-              <span className="font-mono font-bold tabular-nums text-[#0F766E] dark:text-teal-300">
+              <span className="font-mono font-semibold tabular-nums text-primary-ink">
                 c = {coeffC}
               </span>
             </div>
@@ -215,7 +215,7 @@ export const MathCubicSim: React.FC<MathCubicSimProps> = ({
               step={1}
               value={coeffC}
               onChange={(e) => setCoeffC(Number(e.target.value))}
-              className="w-full accent-[#0F766E]"
+              className="w-full accent-primary"
             />
           </label>
 
@@ -223,7 +223,7 @@ export const MathCubicSim: React.FC<MathCubicSimProps> = ({
           <label className="block space-y-1.5">
             <div className="flex justify-between text-xs">
               <span className="font-medium">Hoành độ tiếp điểm (x₀)</span>
-              <span className="font-mono font-bold tabular-nums text-[#0F766E] dark:text-teal-300">
+              <span className="font-mono font-semibold tabular-nums text-primary-ink">
                 x₀ = {x0.toFixed(2)}
               </span>
             </div>
@@ -237,23 +237,23 @@ export const MathCubicSim: React.FC<MathCubicSimProps> = ({
                 setIsPlaying(false);
                 setX0(Number(e.target.value));
               }}
-              className="w-full accent-[#0F766E]"
+              className="w-full accent-primary"
             />
           </label>
 
           {/* Mini Variation Sign Legend */}
           <div className="p-3 rounded-xl surface-soft border text-xs space-y-1.5">
             <div className="font-semibold">Mã màu tiếp tuyến theo dấu đạo hàm:</div>
-            <div className="flex items-center justify-between font-mono text-[11px]">
-              <span className="text-[#0F766E] dark:text-teal-300 font-bold">▲ Xanh Teal</span>
+            <div className="flex items-center justify-between font-mono text-2xs">
+              <span className="text-primary-ink font-semibold">▲ Xanh Teal</span>
               <span>f′(x₀) &gt; 0 (Đồng biến)</span>
             </div>
-            <div className="flex items-center justify-between font-mono text-[11px]">
-              <span className="text-[#E11D48] dark:text-rose-400 font-bold">▼ Đỏ Rose</span>
+            <div className="flex items-center justify-between font-mono text-2xs">
+              <span className="text-danger-ink font-semibold">▼ Đỏ Rose</span>
               <span>f′(x₀) &lt; 0 (Nghịch biến)</span>
             </div>
-            <div className="flex items-center justify-between font-mono text-[11px]">
-              <span className="text-amber-700 dark:text-amber-300 font-bold">● Hổ phách</span>
+            <div className="flex items-center justify-between font-mono text-2xs">
+              <span className="text-warn-ink font-semibold">● Hổ phách</span>
               <span>f′(x₀) = 0 (Tiếp tuyến ngang)</span>
             </div>
           </div>
@@ -281,7 +281,7 @@ export const MathCubicSim: React.FC<MathCubicSimProps> = ({
               x={toSvgX(gx)}
               y="176"
               textAnchor="middle"
-              className="fill-slate-500 dark:fill-slate-400 font-mono text-[10px]"
+              className="fill-slate-500 dark:fill-slate-400 font-mono text-2xs"
             >
               {gx}
             </text>
@@ -301,7 +301,7 @@ export const MathCubicSim: React.FC<MathCubicSimProps> = ({
               x="312"
               y={toSvgY(gy) + 4}
               textAnchor="end"
-              className="fill-slate-500 dark:fill-slate-400 font-mono text-[10px]"
+              className="fill-slate-500 dark:fill-slate-400 font-mono text-2xs"
             >
               {gy}
             </text>
@@ -311,10 +311,10 @@ export const MathCubicSim: React.FC<MathCubicSimProps> = ({
         {/* Axes Ox, Oy */}
         <line x1="24" y1="160" x2="616" y2="160" stroke="currentColor" strokeOpacity={0.45} strokeWidth="1.5" />
         <line x1="320" y1="14" x2="320" y2="306" stroke="currentColor" strokeOpacity={0.45} strokeWidth="1.5" />
-        <text x="608" y="152" className="fill-slate-600 dark:fill-slate-300 font-mono text-[11px] font-bold">
+        <text x="608" y="152" className="fill-slate-600 dark:fill-slate-300 font-mono text-2xs font-semibold">
           x
         </text>
-        <text x="328" y="24" className="fill-slate-600 dark:fill-slate-300 font-mono text-[11px] font-bold">
+        <text x="328" y="24" className="fill-slate-600 dark:fill-slate-300 font-mono text-2xs font-semibold">
           y
         </text>
 
@@ -355,7 +355,7 @@ export const MathCubicSim: React.FC<MathCubicSimProps> = ({
                     x={toSvgX(cx)}
                     y={toSvgY(cy) + (isMax ? -11 : 18)}
                     textAnchor="middle"
-                    className="fill-amber-700 dark:fill-amber-300 font-mono text-[10px] font-bold"
+                    className="fill-amber-700 dark:fill-amber-300 font-mono text-2xs font-semibold"
                   >
                     {isMax ? 'CĐ' : 'CT'} ({cx.toFixed(1)}; {cy.toFixed(1)})
                   </text>
@@ -409,14 +409,14 @@ export const MathCubicSim: React.FC<MathCubicSimProps> = ({
           x="34"
           y="36"
           fill={slopeState.color}
-          className="font-mono text-[11px] font-bold"
+          className="font-mono text-2xs font-semibold"
         >
           {slopeState.tag}
         </text>
         <text
           x="34"
           y="54"
-          className="fill-slate-700 dark:fill-slate-300 font-mono text-[11px]"
+          className="fill-slate-700 dark:fill-slate-300 font-mono text-2xs"
         >
           f′({x0.toFixed(2)}) = {slope >= 0 ? '+' : ''}{slope.toFixed(2)} · f(x) nét liền, f′(x) nét đứt
         </text>

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { SubjectBadge } from './SubjectBadge';
 import {
   Search,
   Pin,
@@ -180,16 +181,16 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
   return (
     <div className="space-y-5">
       {/* Search, Filter & Custom Formula Bar */}
-      <div className="nb-card-sm nb-card-math p-4 sm:p-5 space-y-4">
+      <div className="nb-card-sm p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="nb-eyebrow text-[#335C81] dark:text-[#BDDDFB]">
+            <div className="nb-eyebrow text-ink-muted">
               TRA CỨU 0MS • KATEX CHUẨN SÁCH GIÁO KHOA
             </div>
-            <h2 className="font-display font-extrabold text-base sm:text-lg tracking-tight text-[#1B2430] dark:text-[#F1EFE9]">
+            <h2 className="font-display font-bold text-base sm:text-lg tracking-tight text-ink">
               Bảng Tra Công Thức &amp; Chỉ Số Nhanh B00
             </h2>
-            <p className="text-xs text-[#4A5568] dark:text-[#AEB7C4] mt-0.5 tabular-nums">
+            <p className="text-xs text-ink-muted mt-0.5 tabular-nums">
               {filtered.length} / {formulas.length} công thức cốt lõi lớp 12
             </p>
           </div>
@@ -199,29 +200,29 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
               setShowAddForm((prev) => !prev);
               setFormError('');
             }}
-            className="nb-btn nb-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs font-display font-bold whitespace-nowrap shrink-0"
+            className="nb-btn nb-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs font-display font-semibold whitespace-nowrap shrink-0"
           >
             {showAddForm && <X className="w-3.5 h-3.5" />}
-            <span>{showAddForm ? 'Đóng biểu mẫu' : '➕ Tự thêm công thức riêng'}</span>
+            <span>{showAddForm ? 'Đóng biểu mẫu' : 'Tự thêm công thức riêng'}</span>
           </button>
         </div>
 
         {/* 0ms Search Input */}
         <div className="relative">
-          <Search className="w-4 h-4 text-[#4A5568] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             ref={searchInputRef}
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Tìm nhanh: Đạo hàm, Tích phân, Oxyz, Bayes, pH, đệm, Faraday, Este, Peptit, Operon, Hoán vị, Hardy–Weinberg..."
-            className="w-full pl-10 pr-16 py-2.5 rounded-[14px] bg-[#FCF9F2] dark:bg-[#171B22] border-2 border-[#1B2430] dark:border-[#3E4A5E] text-sm placeholder:text-[#4A5568] dark:placeholder:text-[#AEB7C4]"
+            className="w-full pl-10 pr-16 py-2.5 rounded-lg bg-canvas border border-line text-sm placeholder:text-ink-muted"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-xs font-bold text-[#4A5568] hover:text-[#1B2430] dark:hover:text-[#F1EFE9] cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer"
             >
               Xóa
             </button>
@@ -242,10 +243,11 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
               <button
                 key={flt}
                 type="button"
+                data-subject={flt}
                 role="tab"
                 aria-selected={active}
                 onClick={() => onFilterChange(flt)}
-                className={`nb-btn px-3 py-1.5 text-xs font-display font-bold whitespace-nowrap shrink-0 ${
+                className={`nb-btn px-3 py-1.5 text-xs font-display font-semibold whitespace-nowrap shrink-0 ${
                   active ? 'nb-btn-yellow' : 'nb-btn-soft'
                 }`}
               >
@@ -260,19 +262,19 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
         {showAddForm && (
           <form
             onSubmit={handleSubmitCustom}
-            className="p-4 rounded-[14px] bg-[#FCF9F2] dark:bg-[#171B22] border-2 border-[#1B2430]/35 dark:border-[#3E4A5E] space-y-3"
+            className="p-4 rounded-lg bg-canvas border border-line space-y-3"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-display font-extrabold text-[#2F6F4E] dark:text-[#B8F0A8]">
+              <h3 className="text-xs font-display font-bold text-primary-ink">
                 Thêm công thức / chỉ số riêng của bạn
               </h3>
-              <span className="text-xs text-[#4A5568] dark:text-[#AEB7C4]">
+              <span className="text-xs text-ink-muted">
                 Hỗ trợ LaTeX &amp; tự chuyển x^2, H_2O
               </span>
             </div>
 
             {formError && (
-              <p className="text-xs font-bold text-[#E11D48] dark:text-rose-400">
+              <p className="text-xs font-semibold text-danger-ink">
                 {formError}
               </p>
             )}
@@ -283,12 +285,12 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Tên công thức (vd: Thể tích tứ diện vuông)"
-                className="sm:col-span-2 px-3 py-2 rounded-[10px] bg-white dark:bg-[#212731] border-2 border-[#1B2430]/35 dark:border-[#3E4A5E] text-xs"
+                className="sm:col-span-2 px-3 py-2 rounded-lg bg-surface border border-line text-xs"
               />
               <select
                 value={newSubject}
                 onChange={(e) => setNewSubject(e.target.value as B00Subject)}
-                className="px-3 py-2 rounded-[10px] bg-white dark:bg-[#212731] border-2 border-[#1B2430]/35 dark:border-[#3E4A5E] text-xs font-bold"
+                className="px-3 py-2 rounded-lg bg-surface border border-line text-xs font-semibold"
               >
                 <option value="Toán học">Toán học</option>
                 <option value="Hóa học">Hóa học</option>
@@ -301,7 +303,7 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
               value={newTopic}
               onChange={(e) => setNewTopic(e.target.value)}
               placeholder="Chuyên đề (vd: Hình học không gian 12)"
-              className="w-full px-3 py-2 rounded-[10px] bg-white dark:bg-[#212731] border-2 border-[#1B2430]/35 dark:border-[#3E4A5E] text-xs"
+              className="w-full px-3 py-2 rounded-lg bg-surface border border-line text-xs"
             />
 
             <textarea
@@ -309,7 +311,7 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
               value={newFormula}
               onChange={(e) => setNewFormula(e.target.value)}
               placeholder={'Mỗi dòng gồm Nhãn: Công thức (hỗ trợ LaTeX)\nVí dụ:\nThể tích tứ diện vuông: $$V = \\frac{1}{6}abc$$'}
-              className="w-full px-3 py-2 rounded-[10px] bg-white dark:bg-[#212731] border-2 border-[#1B2430]/35 dark:border-[#3E4A5E] font-mono text-xs"
+              className="w-full px-3 py-2 rounded-lg bg-surface border border-line font-mono text-xs"
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -318,14 +320,14 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
                 value={newUnits}
                 onChange={(e) => setNewUnits(e.target.value)}
                 placeholder="Chú thích đại lượng & đơn vị..."
-                className="px-3 py-2 rounded-[10px] bg-white dark:bg-[#212731] border-2 border-[#1B2430]/35 dark:border-[#3E4A5E] text-xs"
+                className="px-3 py-2 rounded-lg bg-surface border border-line text-xs"
               />
               <input
                 type="text"
                 value={newTrap}
                 onChange={(e) => setNewTrap(e.target.value)}
                 placeholder="Bẫy đề thi hay sai..."
-                className="px-3 py-2 rounded-[10px] bg-white dark:bg-[#212731] border-2 border-[#1B2430]/35 dark:border-[#3E4A5E] text-xs"
+                className="px-3 py-2 rounded-lg bg-surface border border-line text-xs"
               />
             </div>
 
@@ -333,13 +335,13 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAddForm(false)}
-                className="nb-btn nb-btn-soft px-3.5 py-2 text-xs font-display font-bold"
+                className="nb-btn nb-btn-soft px-3.5 py-2 text-xs font-display font-semibold"
               >
                 Hủy
               </button>
               <button
                 type="submit"
-                className="nb-btn nb-btn-primary px-4 py-2 text-xs font-display font-bold"
+                className="nb-btn nb-btn-primary px-4 py-2 text-xs font-display font-semibold"
               >
                 Lưu công thức
               </button>
@@ -351,8 +353,8 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
       {/* Formula Cards List — Clean paper reading cards */}
       {filtered.length === 0 ? (
         <div className="nb-card-sm p-10 text-center space-y-2">
-          <p className="text-sm font-display font-bold">Không tìm thấy công thức phù hợp</p>
-          <p className="text-xs text-[#4A5568] dark:text-[#AEB7C4]">
+          <p className="text-sm font-display font-semibold">Không tìm thấy công thức phù hợp</p>
+          <p className="text-xs text-ink-muted">
             Thử đổi từ khóa tìm kiếm, chọn tab Tất cả hoặc tự thêm công thức riêng của bạn.
           </p>
         </div>
@@ -382,22 +384,20 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
                   {/* Eyebrow + Yellow Highlighted Main Formula Title */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-1.5 nb-eyebrow text-[#4A5568] dark:text-[#AEB7C4]">
-                        <span className="text-[#2F6F4E] dark:text-[#B8F0A8]">
-                          {item.subject}
-                        </span>
+                      <div className="flex items-center gap-1.5 nb-eyebrow text-ink-muted">
+                        <SubjectBadge subject={item.subject} />
                         <span aria-hidden="true">•</span>
                         <span className="truncate">{item.topic}</span>
                         {item.custom && (
                           <>
                             <span aria-hidden="true">•</span>
-                            <span className="text-[#8A4B2A] dark:text-[#FFD5B8]">
+                            <span className="text-ink-muted">
                               Tự thêm
                             </span>
                           </>
                         )}
                       </div>
-                      <h3 className="font-display font-extrabold text-[16px] sm:text-[17px] leading-snug text-[#1B2430] dark:text-[#F1EFE9]">
+                      <h3 className="font-display font-bold text-[16px] sm:text-[17px] leading-snug text-ink">
                         <mark className="mark-yellow">{item.name}</mark>
                       </h3>
                     </div>
@@ -408,7 +408,7 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
                         onClick={() => onDeleteCustomFormula(item.id)}
                         title="Xóa công thức riêng"
                         aria-label={`Xóa công thức ${item.name}`}
-                        className="p-1.5 rounded-lg text-[#4A5568] hover:text-[#E11D48] hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
+                        className="p-1.5 rounded-lg text-ink-muted hover:text-danger-ink hover:bg-danger-soft transition-colors shrink-0 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -416,23 +416,23 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
                   </div>
 
                   {/* Clean Paper KaTeX Formula Box */}
-                  <div className="formula-math-box border-2 rounded-[14px] p-4 space-y-3.5">
+                  <div className="formula-math-box border rounded-lg p-4 space-y-3.5">
                     {item.entries && item.entries.length > 0 ? (
                       item.entries.map((entry, idx) => (
                         <div
                           key={idx}
                           className={
                             idx > 0
-                              ? 'pt-3 border-t border-dashed border-[#1B2430]/20 dark:border-[#3E4A5E] space-y-1.5'
+                              ? 'pt-3 border-t border-dashed border-line space-y-1.5'
                               : 'space-y-1.5'
                           }
                         >
                           {entry.label && (
-                            <div className="text-xs sm:text-[13px] font-semibold leading-snug text-[#4A5568] dark:text-[#AEB7C4]">
+                            <div className="text-xs sm:text-xs font-semibold leading-snug text-ink-muted">
                               <MathText text={entry.label} />
                             </div>
                           )}
-                          <div className="formula-math-scroll text-[17px] sm:text-[18px] leading-[1.8] text-[#1B2430] dark:text-[#F1EFE9] py-0.5">
+                          <div className="formula-math-scroll text-[17px] sm:text-[18px] leading-[1.8] text-ink py-0.5">
                             <KatexNode tex={entry.latex} displayMode={true} />
                           </div>
                         </div>
@@ -443,16 +443,16 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
                           key={idx}
                           className={
                             idx > 0
-                              ? 'pt-3 border-t border-dashed border-[#1B2430]/20 dark:border-[#3E4A5E] space-y-1.5'
+                              ? 'pt-3 border-t border-dashed border-line space-y-1.5'
                               : 'space-y-1.5'
                           }
                         >
                           {row.label && (
-                            <div className="text-xs sm:text-[13px] font-semibold leading-snug text-[#4A5568] dark:text-[#AEB7C4]">
+                            <div className="text-xs sm:text-xs font-semibold leading-snug text-ink-muted">
                               <MathText text={row.label} />
                             </div>
                           )}
-                          <div className="formula-math-scroll text-[17px] sm:text-[18px] leading-[1.8] text-[#1B2430] dark:text-[#F1EFE9] py-0.5">
+                          <div className="formula-math-scroll text-[17px] sm:text-[18px] leading-[1.8] text-ink py-0.5">
                             {row.isPureLatex ? (
                               <KatexNode tex={row.rawExpr} displayMode={true} />
                             ) : (
@@ -465,16 +465,16 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
                   </div>
 
                   {/* Units & Variable Notes */}
-                  <div className="text-[13px] leading-[1.6] text-[#4A5568] dark:text-[#AEB7C4]">
-                    <strong className="text-[#1B2430] dark:text-[#F1EFE9]">
+                  <div className="text-xs leading-[1.6] text-ink-muted">
+                    <strong className="text-ink">
                       Chú thích đơn vị:{' '}
                     </strong>
                     <MathText text={item.units} />
                   </div>
 
                   {/* Exam Trap Callout Box — Crimson Dashed Notebook Border */}
-                  <div className="nb-trap-box p-3 text-[13px] leading-relaxed text-[#9F1239] dark:text-rose-100">
-                    <span className="font-display font-extrabold text-[#E11D48] dark:text-rose-400">
+                  <div className="nb-trap-box p-3 text-xs leading-relaxed text-danger-ink">
+                    <span className="font-display font-bold text-danger-ink">
                       ⚠️ Bẫy đề thi:{' '}
                     </span>
                     <MathText text={item.trap} />
@@ -482,13 +482,13 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
 
                   {/* AI Explanation Output */}
                   {aiInfo && (
-                    <div className="p-3.5 rounded-[14px] bg-[#DCFCE7]/55 dark:bg-emerald-950/30 border-2 border-[#16A34A]/50 text-[13.5px] leading-relaxed space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono font-bold text-[#2F6F4E] dark:text-[#B8F0A8]">
+                    <div className="p-3.5 rounded-lg bg-success-soft border border-success text-xs leading-relaxed space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-2xs font-mono font-semibold text-primary-ink">
                         <span>
-                          ✨ AI giải thích bản chất · {aiInfo.cached ? 'Bộ nhớ đệm 0ms' : aiInfo.model}
+                          AI giải thích bản chất · {aiInfo.cached ? 'Bộ nhớ đệm 0ms' : aiInfo.model}
                         </span>
                       </div>
-                      <div className="whitespace-pre-line text-[#1B2430] dark:text-[#F1EFE9]">
+                      <div className="whitespace-pre-line text-ink">
                         <MathText text={aiInfo.text} />
                       </div>
                     </div>
@@ -496,23 +496,23 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
                 </div>
 
                 {/* Card Action Footer */}
-                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-dashed border-[#1B2430]/20 dark:border-[#3E4A5E]">
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-dashed border-line">
                   <button
                     type="button"
                     onClick={() => onTogglePin(item.id)}
-                    className={`nb-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-bold whitespace-nowrap shrink-0 ${
+                    className={`nb-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-semibold whitespace-nowrap shrink-0 ${
                       isPinned ? 'nb-btn-yellow' : 'nb-btn-soft'
                     }`}
                   >
                     <Pin className="w-3.5 h-3.5" />
-                    <span>{isPinned ? '📌 Đã ghim' : '📌 Ghim'}</span>
+                    <span>{isPinned ? 'Đã ghim' : 'Ghim'}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => onSaveToAnki(item)}
-                    className={`nb-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-bold whitespace-nowrap shrink-0 ${
-                      isSaved ? '!bg-[#DCFCE7] !text-[#14532D]' : 'nb-btn-soft'
+                    className={`nb-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-semibold whitespace-nowrap shrink-0 ${
+                      isSaved ? '!bg-success-soft !text-success-ink' : 'nb-btn-soft'
                     }`}
                   >
                     {isSaved ? (
@@ -520,14 +520,14 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
                     ) : (
                       <BookmarkPlus className="w-3.5 h-3.5" />
                     )}
-                    <span>{isSaved ? 'Đã lưu Anki' : '➕ Lưu Anki'}</span>
+                    <span>{isSaved ? 'Đã lưu Anki' : 'Lưu Anki'}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => onExplainWithAi(item)}
                     disabled={isLoadingAi}
-                    className="nb-btn nb-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-bold whitespace-nowrap shrink-0 disabled:opacity-60"
+                    className="nb-btn nb-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-semibold whitespace-nowrap shrink-0 disabled:opacity-60"
                   >
                     {isLoadingAi ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -537,7 +537,7 @@ export const FormulaWorkspace: React.FC<FormulaWorkspaceProps> = ({
                     <span>
                       {isLoadingAi
                         ? 'Đang giải thích...'
-                        : '✨ AI giải thích bản chất'}
+                        : 'AI giải thích bản chất'}
                     </span>
                   </button>
                 </div>

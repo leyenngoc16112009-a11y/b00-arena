@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { SubjectBadge } from './SubjectBadge';
 import {
   Sparkles,
   Loader2,
@@ -207,18 +208,18 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
   return (
     <div className="space-y-4">
       {/* Control Header */}
-      <section className="nb-card-sm nb-card-chem p-4 sm:p-5 space-y-4">
+      <section className="nb-card-sm p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="nb-eyebrow text-[#8A4B2A] dark:text-[#FFD5B8]">
+            <div className="nb-eyebrow text-ink-muted">
               HỒ SƠ TÌNH HUỐNG THỰC TIỄN • SPLIT-PANE 2 CỘT
             </div>
-            <h1 className="font-display font-extrabold text-base sm:text-lg tracking-tight text-[#1B2430] dark:text-[#F1EFE9]">
-              🕵️ <mark className="mark-yellow">Phá Án B00</mark>
+            <h1 className="font-display font-bold text-base sm:text-lg tracking-tight text-ink">
+              <mark className="mark-yellow">Phá Án B00</mark>
             </h1>
-            <p className="text-xs text-[#4A5568] dark:text-[#AEB7C4] mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               Rèn suy luận liên kết dữ kiện · Câu sai tự động ghi vào{' '}
-              <span className="font-mono font-bold">Error_Log</span>
+              <span className="font-mono font-semibold">Error_Log</span>
             </p>
           </div>
 
@@ -233,10 +234,11 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
                 <button
                   key={subj}
                   type="button"
+                  data-subject={subj}
                   role="tab"
                   aria-selected={active}
                   onClick={() => handleSelectSubject(subj)}
-                  className={`nb-btn px-3.5 py-1.5 text-xs font-display font-bold whitespace-nowrap shrink-0 ${
+                  className={`nb-btn px-3.5 py-1.5 text-xs font-display font-semibold whitespace-nowrap shrink-0 ${
                     active ? 'nb-btn-yellow' : 'nb-btn-soft'
                   }`}
                 >
@@ -257,12 +259,12 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
             value={topicPrompt}
             onChange={(e) => setTopicPrompt(e.target.value)}
             placeholder={`Chủ đề muốn phá án (${SUBJECT_HINTS[selectedSubject]})...`}
-            className="flex-1 min-h-[44px] px-3.5 py-2.5 rounded-[14px] bg-[#FCF9F2] dark:bg-[#171B22] border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs sm:text-sm"
+            className="flex-1 min-h-[44px] px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-xs sm:text-sm"
           />
           <button
             type="submit"
             disabled={generating}
-            className="nb-btn nb-btn-primary min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 disabled:opacity-60 text-xs sm:text-sm font-display font-bold whitespace-nowrap shrink-0"
+            className="nb-btn nb-btn-primary min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 disabled:opacity-60 text-xs sm:text-sm font-display font-semibold whitespace-nowrap shrink-0"
           >
             {generating ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -270,7 +272,7 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
               <Sparkles className="w-4 h-4" />
             )}
             <span>
-              {generating ? 'Đang lập hồ sơ AI...' : '🕵️ Tạo hồ sơ phá án mới'}
+              {generating ? 'Đang lập hồ sơ AI...' : 'Tạo hồ sơ phá án mới'}
             </span>
           </button>
         </form>
@@ -287,7 +289,7 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
                   setActiveCaseId(cs.id);
                   setConceptResult(null);
                 }}
-                className={`nb-btn min-h-[40px] px-3.5 py-1.5 text-xs font-display font-bold text-left ${
+                className={`nb-btn min-h-[44px] px-3.5 py-1.5 text-xs font-display font-semibold text-left ${
                   active ? 'nb-btn-yellow' : 'nb-btn-soft'
                 }`}
               >
@@ -302,35 +304,35 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
       {activeCase && (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
           {/* Left Column (Clean Paper Sticky Dossier) */}
-          <aside className="md:col-span-5 md:sticky md:top-[70px] md:max-h-[calc(100vh-86px)] md:overflow-y-auto nb-card-sm nb-card-bio p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-dashed border-[#1B2430]/20 dark:border-[#3E4A5E]">
-              <div className="nb-eyebrow text-[#2F6F4E] dark:text-[#B8F0A8]">
-                {activeCase.subject} • {activeCase.topicTag}
+          <aside className="md:col-span-5 md:sticky md:top-[70px] md:max-h-[calc(100vh-86px)] md:overflow-y-auto nb-card-sm p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-dashed border-line">
+              <div className="nb-eyebrow text-primary-ink">
+                <SubjectBadge subject={activeCase.subject} /> {activeCase.topicTag}
               </div>
 
               <button
                 type="button"
                 onClick={() => onOpenFormulaForSubject(activeCase.subject, '')}
-                className="nb-btn nb-btn-yellow min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1 text-xs font-display font-bold whitespace-nowrap shrink-0"
+                className="nb-btn nb-btn-yellow min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1 text-xs font-display font-semibold whitespace-nowrap shrink-0"
               >
-                <span>📐 Tra công thức ({activeCase.subject})</span>
+                <span>Tra công thức ({activeCase.subject})</span>
               </button>
             </div>
 
             <div className="space-y-2.5 nb-reading-zone">
-              <h2 className="font-display font-extrabold text-base sm:text-lg leading-snug text-[#1B2430] dark:text-[#F1EFE9]">
+              <h2 className="font-display font-bold text-base sm:text-lg leading-snug text-ink">
                 <MathText text={activeCase.title} />
               </h2>
-              <p className="text-[15px] leading-[1.68] text-[#1B2430] dark:text-[#F1EFE9]">
+              <p className="text-sm leading-[1.68] text-ink">
                 <MathText text={activeCase.story} />
               </p>
             </div>
 
-            <div className="p-4 rounded-[14px] bg-[#FCF9F2] dark:bg-[#171B22] border border-[#1B2430]/25 dark:border-[#3E4A5E] space-y-2 nb-reading-zone">
-              <div className="nb-eyebrow text-[#2F6F4E] dark:text-[#B8F0A8]">
+            <div className="p-4 rounded-lg bg-canvas border border-line space-y-2 nb-reading-zone">
+              <div className="nb-eyebrow text-primary-ink">
                 HỒ SƠ DỮ KIỆN &amp; KẾT QUẢ ĐO ĐẠC
               </div>
-              <ul className="space-y-1.5 text-[14px] leading-[1.65] text-[#1B2430] dark:text-[#F1EFE9] list-disc pl-4">
+              <ul className="space-y-1.5 text-sm leading-[1.65] text-ink list-disc pl-4">
                 {activeCase.clues.map((clue, idx) => (
                   <li key={idx}>
                     <MathText text={clue} />
@@ -341,7 +343,7 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
 
             {activeCase.keywords.length > 0 && (
               <div className="space-y-2 pt-1">
-                <div className="text-xs font-display font-bold text-[#4A5568] dark:text-[#AEB7C4]">
+                <div className="text-xs font-display font-semibold text-ink-muted">
                   Bấm khái niệm để tra nhanh &amp; nạp Anki:
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -350,9 +352,9 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
                       key={kw}
                       type="button"
                       onClick={() => handleLookupConcept(kw)}
-                      className="nb-btn nb-btn-soft min-h-[36px] px-3 py-1 text-xs font-display font-bold"
+                      className="nb-btn nb-btn-soft min-h-[44px] px-3 py-1 text-xs font-display font-semibold"
                     >
-                      🔍 {kw}
+                      {kw}
                     </button>
                   ))}
                 </div>
@@ -363,13 +365,13 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
           {/* Right Column: Deduction Steps + Concept Lookup & 1-Tap Anki */}
           <div className="md:col-span-7 space-y-4">
             {/* Deduction Questions Card */}
-            <section className="nb-card-sm nb-card-math p-5 space-y-4">
+            <section className="nb-card-sm p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-display font-extrabold text-sm sm:text-base text-[#1B2430] dark:text-[#F1EFE9]">
+                  <h3 className="font-display font-bold text-sm sm:text-base text-ink">
                     Chuỗi câu hỏi suy luận phá án
                   </h3>
-                  <p className="text-xs text-[#4A5568] dark:text-[#AEB7C4] tabular-nums">
+                  <p className="text-xs text-ink-muted tabular-nums">
                     Tiến độ: {answeredCount}/{activeCase.steps.length} bước
                   </p>
                 </div>
@@ -377,7 +379,7 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={handleResetCase}
-                    className="nb-btn nb-btn-soft inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-bold"
+                    className="nb-btn nb-btn-soft inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-semibold"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Làm lại hồ sơ</span>
@@ -394,26 +396,26 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
                   return (
                     <div
                       key={si}
-                      className="p-4 rounded-[16px] bg-[#FCF9F2] dark:bg-[#171B22] border-2 border-[#1B2430]/25 dark:border-[#3E4A5E] space-y-3"
+                      className="p-4 rounded-lg bg-canvas border border-line space-y-3"
                     >
-                      <div className="font-display font-bold text-[15px] leading-snug text-[#1B2430] dark:text-[#F1EFE9]">
+                      <div className="font-display font-semibold text-sm leading-snug text-ink">
                         <MathText text={step.q} />
                       </div>
 
                       <div className="space-y-2.5">
                         {step.options.map((opt, oi) => {
                           let stateCls =
-                            'bg-white dark:bg-[#212731] border-2 border-[#1B2430] dark:border-[#3E4A5E] hover:bg-[#F3EEE2] dark:hover:bg-[#28303D] text-[#1B2430] dark:text-[#F1EFE9]';
+                            'bg-surface border border-line hover:bg-sunken text-ink';
                           if (isAnswered) {
                             if (oi === step.answer) {
                               stateCls =
-                                'bg-[#DCFCE7] dark:bg-emerald-950/50 border-2 border-[#16A34A] text-[#14532D] dark:text-emerald-200 font-bold';
+                                'bg-success-soft border border-success text-success-ink font-semibold';
                             } else if (oi === chosen) {
                               stateCls =
-                                'bg-[#FFE4E6] dark:bg-rose-950/50 border-2 border-[#E11D48] text-[#9F1239] dark:text-rose-200 font-bold';
+                                'bg-danger-soft border border-danger text-danger-ink font-semibold';
                             } else {
                               stateCls =
-                                'bg-white/60 dark:bg-[#212731]/60 border-2 border-[#1B2430]/20 dark:border-[#3E4A5E]/50 opacity-65';
+                                'bg-surface/60 border border-line opacity-65';
                             }
                           }
                           const letter = String.fromCharCode(65 + oi);
@@ -423,11 +425,11 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
                               type="button"
                               disabled={isAnswered}
                               onClick={() => handleAnswerStep(si, oi)}
-                              className={`w-full min-h-[48px] text-left p-3.5 rounded-[14px] text-[14.5px] flex items-start gap-2.5 transition-colors ${
+                              className={`w-full min-h-[48px] text-left p-3.5 rounded-lg text-sm flex items-start gap-2.5 transition-colors ${
                                 isAnswered ? 'cursor-default' : 'cursor-pointer'
                               } ${stateCls}`}
                             >
-                              <span className="font-mono font-extrabold text-xs shrink-0 mt-0.5">
+                              <span className="font-mono font-bold text-xs shrink-0 mt-0.5">
                                 {letter}.
                               </span>
                               <span>
@@ -440,20 +442,20 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
 
                       {isAnswered && (
                         <div className="space-y-2 pt-1">
-                          <div className="p-3 rounded-[12px] bg-[#DCFCE7]/65 dark:bg-emerald-950/30 border-2 border-[#16A34A]/60 text-[13.5px] leading-relaxed text-[#1B2430] dark:text-[#F1EFE9]">
-                            <span className="font-display font-extrabold text-[#14532D] dark:text-emerald-300">
+                          <div className="p-3 rounded-lg bg-success-soft border border-success text-xs leading-relaxed text-ink">
+                            <span className="font-display font-bold text-success-ink">
                               {isCorrect ? '✓ Suy luận chính xác: ' : '✕ Đáp án chuẩn: '}
                             </span>
                             <MathText text={step.explain} />
                           </div>
 
-                          <div className="nb-trap-box p-3 text-[13px] leading-relaxed text-[#9F1239] dark:text-rose-100">
-                            <span className="font-display font-extrabold text-[#E11D48] dark:text-rose-400">
+                          <div className="nb-trap-box p-3 text-xs leading-relaxed text-danger-ink">
+                            <span className="font-display font-bold text-danger-ink">
                               ⚠️ Bẫy đề thi:{' '}
                             </span>
                             <MathText text={step.trap} />
                             {!isCorrect && (
-                              <span className="block mt-1 font-mono text-[11px] font-bold text-[#E11D48] dark:text-rose-300">
+                              <span className="block mt-1 font-mono text-2xs font-semibold text-danger-ink">
                                 Đã tự động đẩy câu sai này vào Error_Log.
                               </span>
                             )}
@@ -467,12 +469,12 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
             </section>
 
             {/* Concept Lookup & 1-Tap Anki Panel */}
-            <section className="nb-card-sm nb-card-bio p-5 space-y-3.5">
+            <section className="nb-card-sm p-5 space-y-3.5">
               <div>
-                <h3 className="font-display font-extrabold text-sm sm:text-base text-[#1B2430] dark:text-[#F1EFE9]">
-                  🔍 Tra khái niệm &amp; Nạp 1 chạm vào Anki
+                <h3 className="font-display font-bold text-sm sm:text-base text-ink">
+                  Tra khái niệm &amp; Nạp 1 chạm vào Anki
                 </h3>
-                <p className="text-xs text-[#4A5568] dark:text-[#AEB7C4] mt-0.5">
+                <p className="text-xs text-ink-muted mt-0.5">
                   Gặp thuật ngữ lạ trong ca phá án? Tra nghĩa bản chất ngay tại đây và lưu 1 chạm sang Bộ thẻ Anki.
                 </p>
               </div>
@@ -485,19 +487,19 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
                 className="flex flex-col sm:flex-row gap-2"
               >
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-[#4A5568] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={conceptQuery}
                     onChange={(e) => setConceptQuery(e.target.value)}
                     placeholder={`Nhập khái niệm ${activeCase.subject} cần tra (vd: Allolactose, Ester phenol, Độ đặc hiệu)...`}
-                    className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-[14px] bg-[#FCF9F2] dark:bg-[#171B22] border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs sm:text-sm"
+                    className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-lg bg-canvas border border-line text-xs sm:text-sm"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={conceptLoading}
-                  className="nb-btn nb-btn-primary min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 disabled:opacity-60 text-xs font-display font-bold whitespace-nowrap shrink-0"
+                  className="nb-btn nb-btn-primary min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 disabled:opacity-60 text-xs font-display font-semibold whitespace-nowrap shrink-0"
                 >
                   {conceptLoading ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -509,19 +511,19 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
               </form>
 
               {conceptError && (
-                <p className="text-xs font-bold text-[#E11D48] dark:text-rose-400">
+                <p className="text-xs font-semibold text-danger-ink">
                   {conceptError}
                 </p>
               )}
 
               {conceptResult && (
-                <div className="p-4 rounded-[14px] bg-[#FCF9F2] dark:bg-[#171B22] border-2 border-[#1B2430]/30 dark:border-[#3E4A5E] space-y-3 nb-reading-zone">
+                <div className="p-4 rounded-lg bg-canvas border border-line space-y-3 nb-reading-zone">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <div className="nb-eyebrow text-[#2F6F4E] dark:text-[#B8F0A8]">
-                        {conceptResult.subject} • TRA CỨU NHANH AI
+                      <div className="nb-eyebrow text-primary-ink">
+                        <SubjectBadge subject={conceptResult.subject} /> Tra cứu nhanh AI
                       </div>
-                      <h4 className="font-display font-extrabold text-sm sm:text-base text-[#1B2430] dark:text-[#F1EFE9]">
+                      <h4 className="font-display font-bold text-sm sm:text-base text-ink">
                         <mark className="mark-yellow">{conceptResult.term}</mark>
                       </h4>
                     </div>
@@ -529,8 +531,8 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => onSaveConceptToAnki(conceptResult)}
-                      className={`nb-btn inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-display font-bold whitespace-nowrap shrink-0 ${
-                        isConceptSaved ? '!bg-[#DCFCE7] !text-[#14532D]' : 'nb-btn-primary'
+                      className={`nb-btn inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-display font-semibold whitespace-nowrap shrink-0 ${
+                        isConceptSaved ? '!bg-success-soft !text-success-ink' : 'nb-btn-primary'
                       }`}
                     >
                       {isConceptSaved ? (
@@ -539,21 +541,21 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
                         <BookmarkPlus className="w-3.5 h-3.5" />
                       )}
                       <span>
-                        {isConceptSaved ? 'Đã nạp vào Anki' : '➕ Nạp 1 chạm vào Anki'}
+                        {isConceptSaved ? 'Đã nạp vào Anki' : 'Nạp 1 chạm vào Anki'}
                       </span>
                     </button>
                   </div>
 
-                  <p className="text-[14.5px] leading-[1.65] text-[#1B2430] dark:text-[#F1EFE9]">
+                  <p className="text-sm leading-[1.65] text-ink">
                     <MathText text={conceptResult.definition} />
                   </p>
 
-                  <div className="formula-math-box border-2 rounded-[12px] p-3.5 text-[15px] sm:text-base leading-[1.7] formula-math-scroll">
+                  <div className="formula-math-box border rounded-lg p-3.5 text-sm sm:text-base leading-[1.7] formula-math-scroll">
                     <MathText text={conceptResult.mechanism} />
                   </div>
 
-                  <div className="nb-trap-box p-3 text-xs text-[#9F1239] dark:text-rose-100">
-                    <span className="font-display font-extrabold text-[#E11D48] dark:text-rose-400">
+                  <div className="nb-trap-box p-3 text-xs text-danger-ink">
+                    <span className="font-display font-bold text-danger-ink">
                       ⚠️ Bẫy đề thi:{' '}
                     </span>
                     <MathText text={conceptResult.examTrap} />

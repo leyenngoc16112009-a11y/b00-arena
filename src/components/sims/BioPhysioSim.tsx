@@ -158,8 +158,8 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
                 }}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                   subMode === 'synapse'
-                    ? 'bg-[#0F766E] text-white'
-                    : 'text-slate-700 dark:text-slate-300'
+                    ? 'bg-primary text-white'
+                    : 'text-ink-muted'
                 }`}
               >
                 Synapse &amp; Điện thế
@@ -172,8 +172,8 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
                 }}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                   subMode === 'nephron'
-                    ? 'bg-[#0F766E] text-white'
-                    : 'text-slate-700 dark:text-slate-300'
+                    ? 'bg-primary text-white'
+                    : 'text-ink-muted'
                 }`}
               >
                 Nephron Thận
@@ -198,10 +198,10 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
                       setIsPlaying(false);
                       setStep(i);
                     }}
-                    className={`px-2.5 py-2 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                    className={`px-2.5 py-2 rounded-lg border text-2xs font-semibold cursor-pointer transition-colors ${
                       step === i
-                        ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                        : 'surface-soft hover:border-[#0F766E]'
+                        ? 'bg-primary text-white border-primary'
+                        : 'surface-soft hover:border-primary'
                     }`}
                   >
                     {lbl}
@@ -222,8 +222,8 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
                     }}
                     className={`px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
                       highAdh
-                        ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                        : 'surface-soft hover:border-[#0F766E]'
+                        ? 'bg-primary text-white border-primary'
+                        : 'surface-soft hover:border-primary'
                     }`}
                   >
                     ADH Cao (Thiếu nước)
@@ -236,15 +236,15 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
                     }}
                     className={`px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
                       !highAdh
-                        ? 'bg-amber-600 text-white border-amber-600'
-                        : 'surface-soft hover:border-[#0F766E]'
+                        ? 'bg-warn text-white border-warn'
+                        : 'surface-soft hover:border-primary'
                     }`}
                   >
                     ADH Thấp (Dư nước)
                   </button>
                 </div>
               </div>
-              <div className="p-3 rounded-xl surface-soft border text-xs text-slate-600 dark:text-slate-300">
+              <div className="p-3 rounded-xl surface-soft border text-xs text-ink-muted">
                 {highAdh
                   ? 'ADH cao mở nhiều kênh nước Aquaporin tại ống góp → tái hấp thu mạnh H₂O vào máu, nước tiểu cô đặc (~1,3 L/ngày).'
                   : 'ADH thấp giảm tính thấm nước ở ống góp → nước thải ra ngoài nhiều, nước tiểu loãng.'}
@@ -263,7 +263,7 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
         >
           {/* TOP HALF: Chemical Synapse */}
           <g>
-            <text x="20" y="22" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-[11px] font-bold">
+            <text x="20" y="22" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-2xs font-semibold">
               SYNAPSE HÓA HỌC (Truyền xung 1 chiều: Màng trước → Khe → Màng sau)
             </text>
             {/* Presynaptic Knob */}
@@ -274,10 +274,10 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
               stroke="#0F766E"
               strokeWidth="2"
             />
-            <text x="118" y="72" textAnchor="middle" className="fill-slate-800 dark:fill-slate-100 text-[11px] font-bold">
+            <text x="118" y="72" textAnchor="middle" className="fill-slate-800 dark:fill-slate-100 text-2xs font-semibold">
               Chùy Synapse (Màng trước)
             </text>
-            <text x="118" y="90" textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 font-mono text-[10px]">
+            <text x="118" y="90" textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 font-mono text-2xs">
               {step >= 1 ? 'Ca²⁺ vào → Vỡ bóng ACh' : 'Bóng chứa chất dẫn truyền'}
             </text>
 
@@ -286,7 +286,7 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
             <circle cx="242" cy="100" r="10" fill="#D97706" fillOpacity={0.8} />
 
             {/* Synaptic Cleft & Neurotransmitters */}
-            <text x="322" y="44" textAnchor="middle" className="fill-slate-500 font-mono text-[10px]">
+            <text x="322" y="44" textAnchor="middle" className="fill-slate-500 font-mono text-2xs">
               Khe synapse
             </text>
             {step >= 1 && (
@@ -308,36 +308,36 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
             {/* Receptors */}
             <rect x="349" y="66" width="12" height="12" rx="3" fill="#0F766E" />
             <rect x="349" y="94" width="12" height="12" rx="3" fill="#0F766E" />
-            <text x="482" y="78" textAnchor="middle" className="fill-slate-800 dark:fill-slate-100 text-[11px] font-bold">
+            <text x="482" y="78" textAnchor="middle" className="fill-slate-800 dark:fill-slate-100 text-2xs font-semibold">
               Màng sau Synapse (Có thụ thể)
             </text>
-            <text x="482" y="98" textAnchor="middle" className="fill-sky-700 dark:fill-sky-300 font-mono text-[10px] font-bold">
+            <text x="482" y="98" textAnchor="middle" className="fill-sky-700 dark:fill-sky-300 font-mono text-2xs font-semibold">
               {step >= 2 ? 'Mở kênh Na⁺ → Phát điện thế hoạt động ►' : 'Chờ chất dẫn truyền gắn thụ thể'}
             </text>
           </g>
 
           {/* BOTTOM HALF: Action Potential Graph */}
           <g>
-            <text x="20" y="154" className="fill-slate-700 dark:fill-slate-200 font-mono text-[11px] font-bold">
+            <text x="20" y="154" className="fill-slate-700 dark:fill-slate-200 font-mono text-2xs font-semibold">
               ĐỒ THỊ ĐIỆN THẾ HOẠT ĐỘNG (mV theo thời gian ms)
             </text>
 
             {/* Reference Horizontal Lines */}
             <line x1="65" y1="176" x2="595" y2="176" stroke="#E11D48" strokeOpacity={0.28} strokeDasharray="4 4" />
-            <text x="58" y="180" textAnchor="end" className="fill-[#E11D48] dark:fill-rose-400 font-mono text-[10px] font-bold">
+            <text x="58" y="180" textAnchor="end" className="fill-[#E11D48] dark:fill-rose-400 font-mono text-2xs font-semibold">
               +30
             </text>
 
             <line x1="65" y1="258" x2="595" y2="258" stroke="#D97706" strokeOpacity={0.4} strokeDasharray="4 4" />
-            <text x="58" y="262" textAnchor="end" className="fill-amber-700 dark:fill-amber-300 font-mono text-[10px] font-bold">
+            <text x="58" y="262" textAnchor="end" className="fill-amber-700 dark:fill-amber-300 font-mono text-2xs font-semibold">
               −55
             </text>
-            <text x="592" y="253" textAnchor="end" className="fill-amber-700 dark:fill-amber-300 font-mono text-[9px]">
+            <text x="592" y="253" textAnchor="end" className="fill-amber-700 dark:fill-amber-300 font-mono text-2xs">
               Ngưỡng (−55 mV)
             </text>
 
             <line x1="65" y1="276" x2="595" y2="276" stroke="currentColor" strokeOpacity={0.25} />
-            <text x="58" y="280" textAnchor="end" className="fill-slate-500 font-mono text-[10px]">
+            <text x="58" y="280" textAnchor="end" className="fill-slate-500 font-mono text-2xs">
               −70
             </text>
 
@@ -349,13 +349,13 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
             <path d={apCurve} fill="none" stroke="#0F766E" strokeWidth="3.2" />
 
             {/* Phase Annotations */}
-            <text x="195" y="216" textAnchor="end" className="fill-[#E11D48] dark:fill-rose-400 font-mono text-[10px] font-bold">
+            <text x="195" y="216" textAnchor="end" className="fill-[#E11D48] dark:fill-rose-400 font-mono text-2xs font-semibold">
               Khử cực (Na⁺ vào)
             </text>
-            <text x="290" y="216" className="fill-sky-700 dark:fill-sky-300 font-mono text-[10px] font-bold">
+            <text x="290" y="216" className="fill-sky-700 dark:fill-sky-300 font-mono text-2xs font-semibold">
               Tái phân cực (K⁺ ra)
             </text>
-            <text x="345" y="302" className="fill-slate-500 font-mono text-[9px]">
+            <text x="345" y="302" className="fill-slate-500 font-mono text-2xs">
               Tăng phân cực (−80 mV)
             </text>
 
@@ -389,13 +389,13 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
               strokeWidth={step === 0 ? 3 : 2}
             />
             <circle cx="96" cy="108" r="22" fill="#E11D48" fillOpacity={0.55} />
-            <text x="96" y="54" textAnchor="middle" className="fill-[#E11D48] dark:fill-rose-400 font-mono text-[11px] font-bold">
+            <text x="96" y="54" textAnchor="middle" className="fill-[#E11D48] dark:fill-rose-400 font-mono text-2xs font-semibold">
               1. Cầu thận &amp; Bowman
             </text>
-            <text x="96" y="168" textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 font-mono text-[10px]">
+            <text x="96" y="168" textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 font-mono text-2xs">
               Lọc ~180 L/ngày
             </text>
-            <text x="96" y="182" textAnchor="middle" className="fill-slate-500 font-mono text-[9px]">
+            <text x="96" y="182" textAnchor="middle" className="fill-slate-500 font-mono text-2xs">
               Giữ lại Protein &amp; Hồng cầu
             </text>
           </g>
@@ -430,10 +430,10 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
             stroke="#0F766E"
             strokeWidth={step === 1 ? 2.5 : 1.2}
           />
-          <text x="228" y="56" textAnchor="middle" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-[10px] font-bold">
+          <text x="228" y="56" textAnchor="middle" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-2xs font-semibold">
             2. Ống lượn gần
           </text>
-          <text x="228" y="72" textAnchor="middle" className="fill-slate-700 dark:fill-slate-200 text-[10px]">
+          <text x="228" y="72" textAnchor="middle" className="fill-slate-700 dark:fill-slate-200 text-2xs">
             Tái hấp thu 100% Glucose
           </text>
 
@@ -449,7 +449,7 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
             stroke="#0284C7"
             strokeWidth={step === 2 ? 2 : 1}
           />
-          <text x="305" y="314" textAnchor="middle" className="fill-sky-700 dark:fill-sky-300 font-mono text-[10px] font-bold">
+          <text x="305" y="314" textAnchor="middle" className="fill-sky-700 dark:fill-sky-300 font-mono text-2xs font-semibold">
             3. Quai Henle (Cô đặc H₂O/Na⁺)
           </text>
 
@@ -465,16 +465,16 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
             stroke="#D97706"
             strokeWidth={step === 3 ? 2.5 : 1.2}
           />
-          <text x="484" y="56" textAnchor="middle" className="fill-amber-800 dark:fill-amber-300 font-mono text-[10px] font-bold">
+          <text x="484" y="56" textAnchor="middle" className="fill-amber-800 dark:fill-amber-300 font-mono text-2xs font-semibold">
             4. Ống lượn xa &amp; Ống góp
           </text>
-          <text x="484" y="73" textAnchor="middle" className="fill-slate-700 dark:fill-slate-200 text-[10px]">
+          <text x="484" y="73" textAnchor="middle" className="fill-slate-700 dark:fill-slate-200 text-2xs">
             {highAdh ? 'ADH Cao → Hấp thu H₂O mạnh' : 'ADH Thấp → Thải nhiều H₂O'}
           </text>
 
           {/* H2O arrows out of Collecting Duct when ADH is high */}
           {highAdh && (
-            <g className="fill-sky-600 dark:fill-sky-400 font-mono text-[10px] font-bold">
+            <g className="fill-sky-600 dark:fill-sky-400 font-mono text-2xs font-semibold">
               <text x="546" y="176">──► H₂O về máu</text>
               <text x="546" y="210">──► H₂O về máu</text>
               <text x="546" y="244">──► H₂O về máu</text>
@@ -482,7 +482,7 @@ export const BioPhysioSim: React.FC<BioPhysioSimProps> = ({
           )}
 
           {/* Output Urine label */}
-          <text x="525" y="314" textAnchor="middle" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-[11px] font-bold">
+          <text x="525" y="314" textAnchor="middle" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-2xs font-semibold">
             Nước tiểu: {highAdh ? '~1,5 L/ngày' : '~4 L/ngày'}
           </text>
         </svg>

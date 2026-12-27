@@ -113,7 +113,7 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           <label className="block space-y-1.5">
             <div className="flex justify-between text-xs">
               <span className="font-medium">Tỷ lệ bệnh nền P(B)</span>
-              <span className="font-mono font-bold tabular-nums text-[#0F766E] dark:text-teal-300">
+              <span className="font-mono font-semibold tabular-nums text-primary-ink">
                 {prevPct.toFixed(1)}%
               </span>
             </div>
@@ -124,14 +124,14 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
               step={0.5}
               value={prevPct}
               onChange={(e) => setPrevPct(Number(e.target.value))}
-              className="w-full accent-[#0F766E]"
+              className="w-full accent-primary"
             />
           </label>
 
           <label className="block space-y-1.5">
             <div className="flex justify-between text-xs">
               <span className="font-medium">Độ nhạy P(+|B)</span>
-              <span className="font-mono font-bold tabular-nums text-[#0F766E] dark:text-teal-300">
+              <span className="font-mono font-semibold tabular-nums text-primary-ink">
                 {sensPct}%
               </span>
             </div>
@@ -142,14 +142,14 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
               step={1}
               value={sensPct}
               onChange={(e) => setSensPct(Number(e.target.value))}
-              className="w-full accent-[#0F766E]"
+              className="w-full accent-primary"
             />
           </label>
 
           <label className="block space-y-1.5">
             <div className="flex justify-between text-xs">
               <span className="font-medium">Độ đặc hiệu P(−|B̄)</span>
-              <span className="font-mono font-bold tabular-nums text-amber-700 dark:text-amber-300">
+              <span className="font-mono font-semibold tabular-nums text-warn-ink">
                 {specPct}% (DT giả: {(100 - specPct)}%)
               </span>
             </div>
@@ -160,7 +160,7 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
               step={1}
               value={specPct}
               onChange={(e) => setSpecPct(Number(e.target.value))}
-              className="w-full accent-[#0F766E]"
+              className="w-full accent-primary"
             />
           </label>
 
@@ -168,27 +168,27 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           <div className="p-3 rounded-xl surface-soft border space-y-2 text-xs">
             <div className="flex justify-between font-semibold">
               <span>Trong {totalPosCount} ca test Dương tính (+):</span>
-              <span className="font-mono text-[#0F766E] dark:text-teal-300">
+              <span className="font-mono text-primary-ink">
                 {(pBGivenPos * 100).toFixed(1)}% thật
               </span>
             </div>
-            <div className="w-full h-3 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
+            <div className="w-full h-3 rounded-full overflow-hidden flex bg-line">
               <div
-                className="bg-[#0F766E] h-full transition-all"
+                className="bg-primary h-full transition-all"
                 style={{ width: `${Math.max(2, pBGivenPos * 100)}%` }}
                 title={`Dương tính thật: ${tpCount}`}
               />
               <div
-                className="bg-[#E11D48] h-full transition-all"
+                className="bg-danger h-full transition-all"
                 style={{ width: `${Math.max(0, (1 - pBGivenPos) * 100)}%` }}
                 title={`Dương tính giả: ${fpCount}`}
               />
             </div>
-            <div className="flex justify-between font-mono text-[10px]">
-              <span className="text-[#0F766E] dark:text-teal-300 font-bold">
+            <div className="flex justify-between font-mono text-2xs">
+              <span className="text-primary-ink font-semibold">
                 ■ Bệnh thật ({tpCount})
               </span>
-              <span className="text-[#E11D48] dark:text-rose-400 font-bold">
+              <span className="text-danger-ink font-semibold">
                 ■ Khỏe nhưng DT giả ({fpCount})
               </span>
             </div>
@@ -212,10 +212,10 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           className="fill-white dark:fill-[#1B1F27] stroke-slate-300 dark:stroke-slate-600"
           strokeWidth="2"
         />
-        <text x="62" y="161" textAnchor="middle" className="fill-slate-800 dark:fill-slate-100 text-[11px] font-bold">
+        <text x="62" y="161" textAnchor="middle" className="fill-slate-800 dark:fill-slate-100 text-2xs font-semibold">
           Quần thể
         </text>
-        <text x="62" y="179" textAnchor="middle" className="fill-slate-500 dark:fill-slate-400 font-mono text-[10px]">
+        <text x="62" y="179" textAnchor="middle" className="fill-slate-500 dark:fill-slate-400 font-mono text-2xs">
           10.000 người
         </text>
 
@@ -236,10 +236,10 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           stroke="#64748B"
           strokeWidth={step >= 0 ? 3 : 1.5}
         />
-        <text x="158" y="112" textAnchor="middle" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-[11px] font-bold">
+        <text x="158" y="112" textAnchor="middle" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-2xs font-semibold">
           P(B) = {pB.toFixed(3)}
         </text>
-        <text x="158" y="228" textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 font-mono text-[11px] font-bold">
+        <text x="158" y="228" textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 font-mono text-2xs font-semibold">
           P(B̄) = {pNotB.toFixed(3)}
         </text>
 
@@ -255,10 +255,10 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           stroke="#0F766E"
           strokeWidth="2"
         />
-        <text x="270" y="86" textAnchor="middle" className="fill-[#0F766E] dark:fill-teal-300 text-[11px] font-bold">
+        <text x="270" y="86" textAnchor="middle" className="fill-[#0F766E] dark:fill-teal-300 text-2xs font-semibold">
           Mắc bệnh (B)
         </text>
-        <text x="270" y="104" textAnchor="middle" className="fill-slate-700 dark:fill-slate-300 font-mono text-[10px]">
+        <text x="270" y="104" textAnchor="middle" className="fill-slate-700 dark:fill-slate-300 font-mono text-2xs">
           {Math.round(pB * 10000)} người
         </text>
 
@@ -271,10 +271,10 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           className="fill-slate-200/60 dark:fill-slate-800/80 stroke-slate-400 dark:stroke-slate-600"
           strokeWidth="2"
         />
-        <text x="270" y="236" textAnchor="middle" className="fill-slate-800 dark:fill-slate-100 text-[11px] font-bold">
+        <text x="270" y="236" textAnchor="middle" className="fill-slate-800 dark:fill-slate-100 text-2xs font-semibold">
           Khỏe mạnh (B̄)
         </text>
-        <text x="270" y="254" textAnchor="middle" className="fill-slate-600 dark:fill-slate-400 font-mono text-[10px]">
+        <text x="270" y="254" textAnchor="middle" className="fill-slate-600 dark:fill-slate-400 font-mono text-2xs">
           {Math.round(pNotB * 10000)} người
         </text>
 
@@ -289,7 +289,7 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           strokeWidth={step >= 1 ? 3.5 : 1.5}
           className={step === 1 || step === 3 ? 'animate-dash-flow' : ''}
         />
-        <text x="386" y="54" textAnchor="middle" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-[10px] font-bold">
+        <text x="386" y="54" textAnchor="middle" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-2xs font-semibold">
           P(+|B)={pPosGivenB.toFixed(2)}
         </text>
 
@@ -302,7 +302,7 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           stroke="#94A3B8"
           strokeWidth="1.5"
         />
-        <text x="386" y="128" textAnchor="middle" className="fill-slate-500 font-mono text-[10px]">
+        <text x="386" y="128" textAnchor="middle" className="fill-slate-500 font-mono text-2xs">
           P(−|B)={pNegGivenB.toFixed(2)}
         </text>
 
@@ -316,7 +316,7 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           strokeWidth={step >= 2 ? 3.5 : 1.5}
           className={step === 2 || step === 3 ? 'animate-dash-flow' : ''}
         />
-        <text x="386" y="204" textAnchor="middle" className="fill-[#E11D48] dark:fill-rose-400 font-mono text-[10px] font-bold">
+        <text x="386" y="204" textAnchor="middle" className="fill-[#E11D48] dark:fill-rose-400 font-mono text-2xs font-semibold">
           P(+|B̄)={pPosGivenNotB.toFixed(2)}
         </text>
 
@@ -329,7 +329,7 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           stroke="#94A3B8"
           strokeWidth="1.5"
         />
-        <text x="386" y="282" textAnchor="middle" className="fill-slate-500 font-mono text-[10px]">
+        <text x="386" y="282" textAnchor="middle" className="fill-slate-500 font-mono text-2xs">
           P(−|B̄)={pNegGivenNotB.toFixed(2)}
         </text>
 
@@ -346,10 +346,10 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           stroke="#0F766E"
           strokeWidth={step >= 1 ? 2.2 : 1.2}
         />
-        <text x="458" y="40" className="fill-[#0F766E] dark:fill-teal-300 text-[11px] font-bold">
+        <text x="458" y="40" className="fill-[#0F766E] dark:fill-teal-300 text-2xs font-semibold">
           (+) Dương tính thật (TP)
         </text>
-        <text x="458" y="58" className="fill-slate-800 dark:fill-slate-100 font-mono text-[10px] font-semibold">
+        <text x="458" y="58" className="fill-slate-800 dark:fill-slate-100 font-mono text-2xs font-semibold">
           {pTP.toFixed(4)} ({tpCount} người)
         </text>
 
@@ -363,10 +363,10 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           className="fill-slate-100 dark:fill-slate-800/60 stroke-slate-300 dark:stroke-slate-700"
           strokeWidth="1.2"
         />
-        <text x="458" y="122" className="fill-slate-600 dark:fill-slate-300 text-[11px] font-semibold">
+        <text x="458" y="122" className="fill-slate-600 dark:fill-slate-300 text-2xs font-semibold">
           (−) Âm tính giả (FN)
         </text>
-        <text x="458" y="138" className="fill-slate-500 dark:fill-slate-400 font-mono text-[10px]">
+        <text x="458" y="138" className="fill-slate-500 dark:fill-slate-400 font-mono text-2xs">
           {pFN.toFixed(4)} ({Math.round(pFN * 10000)} người)
         </text>
 
@@ -382,10 +382,10 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           stroke="#E11D48"
           strokeWidth={step >= 2 ? 2.2 : 1.2}
         />
-        <text x="458" y="196" className="fill-[#E11D48] dark:fill-rose-400 text-[11px] font-bold">
+        <text x="458" y="196" className="fill-[#E11D48] dark:fill-rose-400 text-2xs font-semibold">
           (+) Dương tính giả (FP)
         </text>
-        <text x="458" y="214" className="fill-slate-800 dark:fill-slate-100 font-mono text-[10px] font-semibold">
+        <text x="458" y="214" className="fill-slate-800 dark:fill-slate-100 font-mono text-2xs font-semibold">
           {pFP.toFixed(4)} ({fpCount} người)
         </text>
 
@@ -399,10 +399,10 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
           className="fill-slate-100 dark:fill-slate-800/60 stroke-slate-300 dark:stroke-slate-700"
           strokeWidth="1.2"
         />
-        <text x="458" y="278" className="fill-slate-600 dark:fill-slate-300 text-[11px] font-semibold">
+        <text x="458" y="278" className="fill-slate-600 dark:fill-slate-300 text-2xs font-semibold">
           (−) Âm tính thật (TN)
         </text>
-        <text x="458" y="294" className="fill-slate-500 dark:fill-slate-400 font-mono text-[10px]">
+        <text x="458" y="294" className="fill-slate-500 dark:fill-slate-400 font-mono text-2xs">
           {pTN.toFixed(4)} ({Math.round(pTN * 10000)} người)
         </text>
       </svg>

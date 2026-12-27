@@ -180,23 +180,23 @@ const PdfPageCanvasSlot: React.FC<PdfPageSlotProps> = React.memo(
         ref={(el) => onRegisterEl(pageNumber, el)}
         data-pdf-page={pageNumber}
         style={{ width: `${displayWidth}px`, minHeight: `${displayHeight}px` }}
-        className={`relative mx-auto bg-white rounded-[8px] border-2 transition-shadow shrink-0 overflow-hidden ${
+        className={`relative mx-auto bg-white rounded-md border transition-shadow shrink-0 overflow-hidden ${
           isCurrent
-            ? 'border-[#2F6F4E] shadow-[0_6px_22px_rgba(27,36,48,0.16)]'
-            : 'border-[#1B2430]/20 shadow-sm'
+            ? 'border-primary shadow-[0_6px_22px_rgba(27,36,48,0.16)]'
+            : 'border-line shadow-sm'
         }`}
       >
         <canvas ref={canvasRef} className="block mx-auto" />
 
         {(!shouldRender || rendering) && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-white/85 text-[#596473] text-xs pointer-events-none">
-            {shouldRender && <Loader2 className="w-4 h-4 animate-spin text-[#2F6F4E]" />}
-            <span className="font-mono font-bold">Trang {pageNumber}</span>
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-white/85 text-ink-muted text-xs pointer-events-none">
+            {shouldRender && <Loader2 className="w-4 h-4 animate-spin text-primary-ink" />}
+            <span className="font-mono font-semibold">Trang {pageNumber}</span>
           </div>
         )}
 
         {/* Subtle page corner indicator */}
-        <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-[#1B2430]/75 text-white font-mono text-[10px] font-bold pointer-events-none tabular-nums">
+        <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/75 text-white font-mono text-2xs font-semibold pointer-events-none tabular-nums">
           {hasBookmark ? '🔖 ' : ''}
           {pageNumber}
         </div>
@@ -962,7 +962,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
   );
 
   return (
-    <div className={`flex flex-col bg-[#F3EEE2] dark:bg-[#13171D] ${heightClass} relative`}>
+    <div className={`flex flex-col bg-sunken ${heightClass} relative`}>
       {/* Hidden input for attaching a downloaded PDF to this docKey */}
       <input
         ref={localAttachInputRef}
@@ -973,16 +973,16 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
       />
 
       {/* STICKY 1-ROW CONTROL TOOLBAR */}
-      <div className="sticky top-0 z-20 bg-[#FCF9F2] dark:bg-[#1C222B] border-b-2 border-[#1B2430] dark:border-[#3E4A5E] px-2.5 py-2 space-y-1.5">
+      <div className="sticky top-0 z-20 bg-canvas border-b border-line px-2.5 py-2 space-y-1.5">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {/* Page Navigation: ‹ [input] / total › */}
-          <div className="inline-flex items-center gap-1 shrink-0 bg-white dark:bg-[#212731] border-2 border-[#1B2430] dark:border-[#3E4A5E] rounded-xl px-1 py-0.5">
+          <div className="inline-flex items-center gap-1 shrink-0 bg-surface border border-line rounded-xl px-1 py-0.5">
             <button
               type="button"
               disabled={!pdfDoc || currentPage <= 1}
               onClick={() => scrollToPage(currentPage - 1)}
               aria-label="Trang trước"
-              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#F3EEE2] dark:hover:bg-[#2A3240] disabled:opacity-40 cursor-pointer"
+              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-sunken disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -1003,9 +1003,9 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                   }
                 }}
                 aria-label="Số trang hiện tại"
-                className="w-12 text-center font-mono text-xs font-bold py-1 rounded-md bg-[#FCF9F2] dark:bg-[#171B22] border border-[#1B2430]/25 dark:border-[#3E4A5E] tabular-nums"
+                className="w-12 text-center font-mono text-xs font-semibold py-1 rounded-md bg-canvas border border-line tabular-nums"
               />
-              <span className="font-mono text-xs font-bold text-[#596473] dark:text-[#A8B2C1] pr-1 tabular-nums whitespace-nowrap">
+              <span className="font-mono text-xs font-semibold text-ink-muted pr-1 tabular-nums whitespace-nowrap">
                 / {totalPages || '—'}
               </span>
             </form>
@@ -1015,24 +1015,24 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               disabled={!pdfDoc || currentPage >= totalPages}
               onClick={() => scrollToPage(currentPage + 1)}
               aria-label="Trang sau"
-              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#F3EEE2] dark:hover:bg-[#2A3240] disabled:opacity-40 cursor-pointer"
+              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-sunken disabled:opacity-40 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
           {/* Zoom Controls: − % + ↔ Vừa ngang */}
-          <div className="inline-flex items-center gap-0.5 shrink-0 bg-white dark:bg-[#212731] border-2 border-[#1B2430] dark:border-[#3E4A5E] rounded-xl px-1 py-0.5">
+          <div className="inline-flex items-center gap-0.5 shrink-0 bg-surface border border-line rounded-xl px-1 py-0.5">
             <button
               type="button"
               disabled={!pdfDoc}
               onClick={() => handleZoomStep(-0.15)}
               aria-label="Thu nhỏ"
-              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#F3EEE2] dark:hover:bg-[#2A3240] disabled:opacity-40 cursor-pointer"
+              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-sunken disabled:opacity-40 cursor-pointer"
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
-            <span className="px-1.5 font-mono text-[11px] font-bold tabular-nums min-w-[42px] text-center">
+            <span className="px-1.5 font-mono text-2xs font-semibold tabular-nums min-w-[44px] text-center">
               {Math.round(effectiveScale * 100)}%
             </span>
             <button
@@ -1040,7 +1040,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               disabled={!pdfDoc}
               onClick={() => handleZoomStep(0.15)}
               aria-label="Phóng to"
-              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#F3EEE2] dark:hover:bg-[#2A3240] disabled:opacity-40 cursor-pointer"
+              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-sunken disabled:opacity-40 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -1049,10 +1049,10 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               disabled={!pdfDoc}
               onClick={handleFitWidth}
               title="Thu phóng vừa chiều ngang khung đọc"
-              className={`px-2 h-8 rounded-lg text-[11px] font-display font-bold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-40 ${
+              className={`px-2 h-8 rounded-lg text-2xs font-display font-semibold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-40 ${
                 fitWidthMode
-                  ? 'bg-[#FDE46B] text-[#1B2430]'
-                  : 'hover:bg-[#F3EEE2] dark:hover:bg-[#2A3240] text-[#4A5568] dark:text-[#CBD5E1]'
+                  ? 'bg-selected text-ink'
+                  : 'hover:bg-sunken text-ink-muted'
               }`}
             >
               ↔ Vừa ngang
@@ -1064,7 +1064,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
             type="button"
             disabled={!pdfDoc}
             onClick={() => setBookmarkOpen((prev) => !prev)}
-            className={`nb-btn h-9 px-2.5 text-[11px] whitespace-nowrap shrink-0 disabled:opacity-40 ${
+            className={`nb-btn h-9 px-2.5 text-2xs whitespace-nowrap shrink-0 disabled:opacity-40 ${
               bookmarkOpen || bookmarkPageSet.has(currentPage)
                 ? 'nb-btn-yellow'
                 : 'nb-btn-soft'
@@ -1072,7 +1072,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           >
             <Bookmark className="w-3.5 h-3.5" />
             <span>
-              🔖 Đánh dấu{bookmarks.length > 0 ? ` (${bookmarks.length})` : ''}
+              Đánh dấu{bookmarks.length > 0 ? ` (${bookmarks.length})` : ''}
             </span>
           </button>
 
@@ -1080,9 +1080,9 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           <button
             type="button"
             onClick={handleToggleCompleted}
-            className={`nb-btn h-9 px-2.5 text-[11px] whitespace-nowrap shrink-0 ${
+            className={`nb-btn h-9 px-2.5 text-2xs whitespace-nowrap shrink-0 ${
               isCompleted
-                ? 'bg-[#16A34A] hover:bg-[#15803D] text-white border-[#1B2430]'
+                ? 'bg-success hover:bg-success text-white border-line'
                 : 'nb-btn-soft'
             }`}
           >
@@ -1095,14 +1095,14 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
             type="button"
             disabled={!pdfDoc || extractBusy}
             onClick={() => void handleExtractCurrentPageText()}
-            className="nb-btn nb-btn-primary h-9 px-2.5 text-[11px] whitespace-nowrap shrink-0 disabled:opacity-40"
+            className="nb-btn nb-btn-primary h-9 px-2.5 text-2xs whitespace-nowrap shrink-0 disabled:opacity-40"
           >
             {extractBusy ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Sparkles className="w-3.5 h-3.5" />
             )}
-            <span>✨ Trích chữ trang này</span>
+            <span>Trích chữ trang này</span>
           </button>
 
           {/* 📐 Tra công thức (preserves exact PDF page!) */}
@@ -1114,10 +1114,10 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                 ''
               )
             }
-            className="nb-btn nb-btn-soft h-9 px-2.5 text-[11px] whitespace-nowrap shrink-0"
+            className="nb-btn nb-btn-soft h-9 px-2.5 text-2xs whitespace-nowrap shrink-0"
           >
-            <BookOpen className="w-3.5 h-3.5 text-[#2F6F4E] dark:text-[#6EE7A8]" />
-            <span>📐 Tra công thức</span>
+            <BookOpen className="w-3.5 h-3.5 text-primary-ink" />
+            <span>Tra công thức</span>
           </button>
 
           {/* ↗️ Mở Drive gốc */}
@@ -1126,25 +1126,25 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               href={safeOpenUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="nb-btn nb-btn-soft h-9 px-2.5 text-[11px] whitespace-nowrap shrink-0"
+              className="nb-btn nb-btn-soft h-9 px-2.5 text-2xs whitespace-nowrap shrink-0"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span>↗️ Mở Drive gốc</span>
+              <span>Mở Drive gốc</span>
             </a>
           )}
         </div>
 
         {/* Thin reading progress bar */}
         <div className="flex items-center gap-2">
-          <div className="flex-1 h-1.5 rounded-full bg-[#1B2430]/10 dark:bg-[#3E4A5E]/60 overflow-hidden">
+          <div data-subject={target.subject} className="flex-1 h-1.5 rounded-full bg-line overflow-hidden">
             <div
               className={`h-full transition-all duration-200 ${
-                isCompleted ? 'bg-[#16A34A]' : 'bg-[#0D9488]'
+                isCompleted ? 'bg-success' : 'bg-subject'
               }`}
               style={{ width: `${progressPct}%` }}
             />
           </div>
-          <span className="font-mono text-[10.5px] font-bold tabular-nums text-[#596473] dark:text-[#A8B2C1] shrink-0">
+          <span className="font-mono text-2xs font-semibold tabular-nums text-ink-muted shrink-0">
             {isCompleted ? '✅ Hoàn thành 100%' : `${progressPct}%`}
           </span>
         </div>
@@ -1152,10 +1152,10 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
 
       {/* BOOKMARK POPOVER DRAWER */}
       {bookmarkOpen && (
-        <div className="z-20 bg-[#FCF9F2] dark:bg-[#1C222B] border-b-2 border-[#1B2430] dark:border-[#3E4A5E] p-3 space-y-2.5">
+        <div className="z-20 bg-canvas border-b border-line p-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-display font-extrabold text-[#1B2430] dark:text-[#F1EFE9]">
-              🔖 Đánh dấu trang (Trang hiện tại: {currentPage})
+            <span className="text-xs font-display font-bold text-ink">
+              Đánh dấu trang (Trang hiện tại: {currentPage})
             </span>
             <button
               type="button"
@@ -1174,7 +1174,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               onChange={(e) => setBookmarkNote(e.target.value)}
               placeholder={`Ghi chú ngắn cho trang ${currentPage} (VD: Công thức tích phân từng phần)...`}
               maxLength={140}
-              className="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#212731] border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+              className="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl bg-surface border border-line text-xs"
             />
             <button
               type="submit"
@@ -1185,7 +1185,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           </form>
 
           {bookmarks.length === 0 ? (
-            <div className="text-[11px] text-[#596473] dark:text-[#A8B2C1]">
+            <div className="text-2xs text-ink-muted">
               Chưa có trang nào được đánh dấu trong tài liệu này.
             </div>
           ) : (
@@ -1193,7 +1193,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               {bookmarks.map((bm) => (
                 <div
                   key={`${bm.page}_${bm.createdAt}`}
-                  className="inline-flex items-center gap-1 rounded-xl bg-white dark:bg-[#212731] border-2 border-[#1B2430]/35 dark:border-[#3E4A5E] pl-2.5 pr-1 py-1 text-xs"
+                  className="inline-flex items-center gap-1 rounded-xl bg-surface border border-line pl-2.5 pr-1 py-1 text-xs"
                 >
                   <button
                     type="button"
@@ -1201,9 +1201,9 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                       scrollToPage(bm.page, 'smooth', true);
                       setBookmarkOpen(false);
                     }}
-                    className="inline-flex items-center gap-1.5 hover:text-[#2F6F4E] dark:hover:text-[#6EE7A8] cursor-pointer text-left"
+                    className="inline-flex items-center gap-1.5 hover:text-primary-ink cursor-pointer text-left"
                   >
-                    <span className="font-mono font-extrabold text-[#0D9488] dark:text-teal-300">
+                    <span className="font-mono font-bold text-primary-ink">
                       Tr.{bm.page}
                     </span>
                     <span className="truncate max-w-[180px] font-medium">{bm.note}</span>
@@ -1212,7 +1212,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                     type="button"
                     onClick={() => handleRemoveBookmark(bm)}
                     aria-label={`Xóa đánh dấu trang ${bm.page}`}
-                    className="p-1 rounded-md text-[#596473] hover:text-[#E11D48] cursor-pointer"
+                    className="p-1 rounded-md text-ink-muted hover:text-danger-ink cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -1225,19 +1225,19 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
 
       {/* DEEP STUDY DRAWER (✨ Trích chữ trang này -> Tra khái niệm / AI Tóm tắt / 3 câu hỏi ôn tập) */}
       {studyOpen && (
-        <div className="z-20 bg-white dark:bg-[#171B22] border-b-2 border-[#1B2430] dark:border-[#3E4A5E] p-3.5 space-y-3 max-h-[46vh] overflow-y-auto">
+        <div className="z-20 bg-surface border-b border-line p-3.5 space-y-3 max-h-[46vh] overflow-y-auto">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-display font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8] mr-1">
-                ✨ Học sâu Trang {extractedPageNum}
+              <span className="text-xs font-display font-bold text-primary-ink mr-1">
+                Học sâu Trang {extractedPageNum}
               </span>
               <button
                 type="button"
                 onClick={() => setStudyTab('text')}
-                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg border text-2xs font-semibold cursor-pointer ${
                   studyTab === 'text'
-                    ? 'bg-[#FDE46B] border-[#1B2430] text-[#1B2430]'
-                    : 'surface-soft border-[#1B2430]/25'
+                    ? 'bg-selected border-primary text-ink'
+                    : 'surface-soft border-line'
                 }`}
               >
                 Văn bản trích
@@ -1246,10 +1246,10 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                 type="button"
                 disabled={summaryBusy}
                 onClick={() => void handleAiSummarizePage()}
-                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 ${
+                className={`px-2.5 py-1 rounded-lg border text-2xs font-semibold cursor-pointer inline-flex items-center gap-1 ${
                   studyTab === 'summary'
-                    ? 'bg-[#2F6F4E] border-[#1B2430] text-white'
-                    : 'surface-soft border-[#1B2430]/25'
+                    ? 'bg-primary border-line text-white'
+                    : 'surface-soft border-line'
                 }`}
               >
                 {summaryBusy && <Loader2 className="w-3 h-3 animate-spin" />}
@@ -1259,10 +1259,10 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                 type="button"
                 disabled={quizBusy}
                 onClick={() => void handleAiQuizPage()}
-                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 ${
+                className={`px-2.5 py-1 rounded-lg border text-2xs font-semibold cursor-pointer inline-flex items-center gap-1 ${
                   studyTab === 'quiz'
-                    ? 'bg-[#2F6F4E] border-[#1B2430] text-white'
-                    : 'surface-soft border-[#1B2430]/25'
+                    ? 'bg-primary border-line text-white'
+                    : 'surface-soft border-line'
                 }`}
               >
                 {quizBusy && <Loader2 className="w-3 h-3 animate-spin" />}
@@ -1271,13 +1271,13 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               <button
                 type="button"
                 onClick={() => setStudyTab('lookup')}
-                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg border text-2xs font-semibold cursor-pointer ${
                   studyTab === 'lookup'
-                    ? 'bg-[#FDE46B] border-[#1B2430] text-[#1B2430]'
-                    : 'surface-soft border-[#1B2430]/25'
+                    ? 'bg-selected border-primary text-ink'
+                    : 'surface-soft border-line'
                 }`}
               >
-                🔍 Tra khái niệm &amp; Anki
+                Tra khái niệm &amp; Anki
               </button>
             </div>
 
@@ -1299,7 +1299,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                 value={extractedText}
                 onChange={(e) => setExtractedText(e.target.value)}
                 placeholder="Nội dung chữ trích từ trang PDF hiện ở đây (có thể chỉnh sửa hoặc dán thêm nếu trang là ảnh scan)..."
-                className="w-full p-2.5 rounded-xl surface-soft border-2 border-[#1B2430]/35 dark:border-[#3E4A5E] text-xs leading-relaxed resize-y"
+                className="w-full p-2.5 rounded-xl surface-soft border border-line text-xs leading-relaxed resize-y"
               />
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -1317,7 +1317,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                   onClick={() => void handleAiQuizPage()}
                   className="nb-btn nb-btn-yellow px-3 py-1.5 text-xs"
                 >
-                  <span>📝 Tạo 3 câu hỏi ôn tập</span>
+                  <span>Tạo 3 câu hỏi ôn tập</span>
                 </button>
                 <button
                   type="button"
@@ -1335,19 +1335,19 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           {studyTab === 'summary' && (
             <div className="space-y-2.5 text-xs">
               {summaryBusy && (
-                <div className="py-4 flex items-center justify-center gap-2 text-[#596473]">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#2F6F4E]" />
+                <div className="py-4 flex items-center justify-center gap-2 text-ink-muted">
+                  <Loader2 className="w-4 h-4 animate-spin text-primary-ink" />
                   <span>Gemini 3.5 Flash Lite đang tóm tắt trang {extractedPageNum}...</span>
                 </div>
               )}
               {summaryError && (
-                <div className="nb-trap-box text-xs text-[#9F1239] dark:text-rose-200">
+                <div className="nb-trap-box text-xs text-danger-ink">
                   ⚠️ {summaryError}
                 </div>
               )}
               {summaryResult && !summaryBusy && (
-                <div className="space-y-2.5 p-3 rounded-xl bg-[#FCF9F2] dark:bg-[#212731] border-2 border-[#1B2430]/25 dark:border-[#3E4A5E]">
-                  <div className="font-display font-extrabold text-sm text-[#1B2430] dark:text-[#F1EFE9]">
+                <div className="space-y-2.5 p-3 rounded-xl bg-canvas border border-line">
+                  <div className="font-display font-bold text-sm text-ink">
                     {summaryResult.headline}
                   </div>
                   <ul className="list-disc pl-4 space-y-1 leading-relaxed">
@@ -1359,13 +1359,13 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                   </ul>
                   {summaryResult.examTraps && (
                     <div className="nb-trap-box text-xs">
-                      <strong className="text-[#E11D48]">⚠️ Bẫy đề thi: </strong>
+                      <strong className="text-danger-ink">⚠️ Bẫy đề thi: </strong>
                       <MathText text={summaryResult.examTraps} />
                     </div>
                   )}
                   {summaryResult.keywords.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      <span className="text-[11px] font-bold text-[#596473]">
+                      <span className="text-2xs font-semibold text-ink-muted">
                         Tra nhanh khái niệm:
                       </span>
                       {summaryResult.keywords.map((kw) => (
@@ -1373,9 +1373,9 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                           key={kw}
                           type="button"
                           onClick={() => void handleLookupTerm(kw)}
-                          className="px-2 py-0.5 rounded-lg bg-white dark:bg-[#171B22] border border-[#1B2430]/30 text-[11px] font-bold text-[#2F6F4E] dark:text-[#6EE7A8] hover:border-[#2F6F4E] cursor-pointer"
+                          className="px-2 py-0.5 rounded-lg bg-surface border border-line text-2xs font-semibold text-primary-ink hover:border-primary cursor-pointer"
                         >
-                          🔍 {kw}
+                          {kw}
                         </button>
                       ))}
                     </div>
@@ -1402,7 +1402,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                       }}
                       className="nb-btn nb-btn-yellow px-3 py-1.5 text-xs"
                     >
-                      ➕ Nạp {summaryResult.ankiCards.length} thẻ Anki vào kho B00
+                      Nạp {summaryResult.ankiCards.length} thẻ Anki vào kho B00
                     </button>
                   )}
                 </div>
@@ -1414,20 +1414,20 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           {studyTab === 'quiz' && (
             <div className="space-y-3 text-xs">
               {quizBusy && (
-                <div className="py-4 flex items-center justify-center gap-2 text-[#596473]">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#2F6F4E]" />
+                <div className="py-4 flex items-center justify-center gap-2 text-ink-muted">
+                  <Loader2 className="w-4 h-4 animate-spin text-primary-ink" />
                   <span>Gemini 3.5 Flash Lite đang tạo 3 câu hỏi ôn tập trang {extractedPageNum}...</span>
                 </div>
               )}
               {quizError && (
-                <div className="nb-trap-box text-xs text-[#9F1239] dark:text-rose-200">
+                <div className="nb-trap-box text-xs text-danger-ink">
                   ⚠️ {quizError}
                 </div>
               )}
               {quizItems.length > 0 && !quizBusy && (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-[#2F6F4E] dark:text-[#6EE7A8]">
+                    <span className="font-semibold text-primary-ink">
                       3 câu hỏi ôn tập từ Trang {extractedPageNum}
                     </span>
                     {onPushQuestionsToArena && (
@@ -1437,9 +1437,9 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                           onPushQuestionsToArena(quizItems);
                           onNotify(`⚔️ Đã đẩy ${quizItems.length} câu hỏi vào Đấu Trường B00!`);
                         }}
-                        className="nb-btn nb-btn-soft px-2.5 py-1 text-[11px]"
+                        className="nb-btn nb-btn-soft px-2.5 py-1 text-2xs"
                       >
-                        ⚔️ Lưu vào Đấu Trường
+                        Lưu vào Đấu Trường
                       </button>
                     )}
                   </div>
@@ -1450,9 +1450,9 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                     return (
                       <div
                         key={q.id}
-                        className="p-3 rounded-xl bg-[#FCF9F2] dark:bg-[#212731] border-2 border-[#1B2430]/25 dark:border-[#3E4A5E] space-y-2"
+                        className="p-3 rounded-xl bg-canvas border border-line space-y-2"
                       >
-                        <div className="font-bold text-[#1B2430] dark:text-[#F1EFE9]">
+                        <div className="font-semibold text-ink">
                           Câu {qIdx + 1}: <MathText text={q.question} />
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -1460,14 +1460,14 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                             const isCorrect = optIdx === q.correctIndex;
                             const isPicked = picked === optIdx;
                             let cls =
-                              'bg-white dark:bg-[#171B22] border-[#1B2430]/30 hover:border-[#1B2430]';
+                              'bg-surface border-line hover:border-line-strong';
                             if (answered) {
                               if (isCorrect) {
-                                cls = 'bg-[#DCFCE7] dark:bg-emerald-950/50 border-[#16A34A] font-bold';
+                                cls = 'bg-success-soft border-success font-semibold';
                               } else if (isPicked) {
-                                cls = 'bg-[#FFE4E6] dark:bg-rose-950/50 border-[#E11D48] font-bold';
+                                cls = 'bg-danger-soft border-danger font-semibold';
                               } else {
-                                cls = 'opacity-60 bg-white/60 dark:bg-[#171B22]/60 border-[#1B2430]/20';
+                                cls = 'opacity-60 bg-surface/60 border-line';
                               }
                             }
                             return (
@@ -1478,9 +1478,9 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                                 onClick={() =>
                                   setQuizAnswers((prev) => ({ ...prev, [qIdx]: optIdx }))
                                 }
-                                className={`text-left px-2.5 py-2 rounded-lg border-2 cursor-pointer transition-colors ${cls}`}
+                                className={`text-left px-2.5 py-2 rounded-lg border cursor-pointer transition-colors ${cls}`}
                               >
-                                <span className="font-mono font-bold mr-1">
+                                <span className="font-mono font-semibold mr-1">
                                   {String.fromCharCode(65 + optIdx)}.
                                 </span>
                                 <MathText text={opt} />
@@ -1489,8 +1489,8 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                           })}
                         </div>
                         {answered && (
-                          <div className="p-2 rounded-lg bg-white dark:bg-[#171B22] border border-[#1B2430]/20 text-[11.5px] leading-relaxed">
-                            <strong className="text-[#2F6F4E] dark:text-[#6EE7A8]">
+                          <div className="p-2 rounded-lg bg-surface border border-line text-2xs leading-relaxed">
+                            <strong className="text-primary-ink">
                               Giải thích:{' '}
                             </strong>
                             <MathText text={q.explanation} />
@@ -1519,7 +1519,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                   value={lookupTerm}
                   onChange={(e) => setLookupTerm(e.target.value)}
                   placeholder="Nhập khái niệm / định luật vừa gặp trên trang này..."
-                  className="flex-1 px-3 py-1.5 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+                  className="flex-1 px-3 py-1.5 rounded-xl surface-soft border border-line text-xs"
                 />
                 <button
                   type="submit"
@@ -1536,15 +1536,15 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               </form>
 
               {lookupError && (
-                <div className="nb-trap-box text-xs text-[#9F1239] dark:text-rose-200">
+                <div className="nb-trap-box text-xs text-danger-ink">
                   ⚠️ {lookupError}
                 </div>
               )}
 
               {lookupResult && (
-                <div className="p-3 rounded-xl bg-[#FCF9F2] dark:bg-[#212731] border-2 border-[#1B2430]/35 dark:border-[#3E4A5E] space-y-2">
+                <div className="p-3 rounded-xl bg-canvas border border-line space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-display font-extrabold text-sm">
+                    <div className="font-display font-bold text-sm">
                       {lookupResult.term}
                     </div>
                     {onSaveConceptToAnki && (
@@ -1559,20 +1559,20 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                       >
                         {savedFronts.has(lookupResult.ankiFront.trim().toLowerCase())
                           ? 'Đã có trong Anki'
-                          : '➕ Nạp Anki 1 chạm'}
+                          : 'Nạp Anki 1 chạm'}
                       </button>
                     )}
                   </div>
                   <div>
-                    <strong className="text-[#2F6F4E] dark:text-[#6EE7A8]">Định nghĩa: </strong>
+                    <strong className="text-primary-ink">Định nghĩa: </strong>
                     <MathText text={lookupResult.definition} />
                   </div>
                   <div>
-                    <strong className="text-[#2F6F4E] dark:text-[#6EE7A8]">Bản chất: </strong>
+                    <strong className="text-primary-ink">Bản chất: </strong>
                     <MathText text={lookupResult.mechanism} />
                   </div>
                   <div className="nb-trap-box text-xs">
-                    <strong className="text-[#E11D48]">⚠️ Bẫy đề: </strong>
+                    <strong className="text-danger-ink">⚠️ Bẫy đề: </strong>
                     <MathText text={lookupResult.examTrap} />
                   </div>
                 </div>
@@ -1589,33 +1589,33 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
       >
         {loading && (
           <div className="h-full min-h-[320px] flex flex-col items-center justify-center gap-3 text-center p-6">
-            <Loader2 className="w-7 h-7 animate-spin text-[#2F6F4E] dark:text-[#6EE7A8]" />
-            <div className="font-display font-bold text-sm text-[#1B2430] dark:text-[#F1EFE9]">
+            <Loader2 className="w-7 h-7 animate-spin text-primary-ink" />
+            <div className="font-display font-semibold text-sm text-ink">
               {loadingLabel}
             </div>
-            <p className="text-xs text-[#596473] dark:text-[#A8B2C1] max-w-sm">
+            <p className="text-xs text-ink-muted max-w-sm">
               PDF.js đang chuẩn bị khung đọc từng trang Lazy Load tối ưu RAM cho iPad.
             </p>
           </div>
         )}
 
         {!loading && fallbackInfo && (
-          <div className="max-w-lg mx-auto my-8 nb-card-sm p-5 bg-white dark:bg-[#1C222B] space-y-4">
+          <div className="max-w-lg mx-auto my-8 nb-card-sm p-5 bg-surface space-y-4">
             <div className="space-y-1.5">
-              <div className="nb-eyebrow text-[#D97706]">
+              <div className="nb-eyebrow text-warn-ink">
                 {fallbackInfo.isMissingLocal
                   ? 'CẦN NẠP LẠI BẢN PDF CỤC BỘ'
                   : 'CHẾ ĐỘ DỰ PHÒNG ĐỌC PDF LỚN / DRIVE'}
               </div>
-              <h3 className="font-display font-extrabold text-base text-[#1B2430] dark:text-[#F1EFE9]">
+              <h3 className="font-display font-bold text-base text-ink">
                 {target.title}
               </h3>
-              <p className="text-xs leading-relaxed text-[#4A5568] dark:text-[#AEB7C4]">
+              <p className="text-xs leading-relaxed text-ink-muted">
                 {fallbackInfo.reason}
               </p>
               {savedRecord && savedRecord.currentPage > 1 && (
-                <div className="text-xs font-mono font-bold text-[#0D9488] dark:text-teal-300">
-                  📖 Tiến trình đã lưu sẵn: Trang {savedRecord.currentPage}
+                <div className="text-xs font-mono font-semibold text-primary-ink">
+                  Tiến trình đã lưu sẵn: Trang {savedRecord.currentPage}
                   {savedRecord.totalPages > 0 ? ` / ${savedRecord.totalPages}` : ''} · Nạp file từ máy sẽ tự nhảy đúng trang này!
                 </div>
               )}
@@ -1628,7 +1628,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                 className="nb-btn nb-btn-primary px-4 py-2.5 text-xs"
               >
                 <FileUp className="w-4 h-4" />
-                <span>📂 Nạp bản PDF tải về từ máy</span>
+                <span>Nạp bản PDF tải về từ máy</span>
               </button>
 
               {safeOpenUrl && (
@@ -1639,7 +1639,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                   className="nb-btn nb-btn-yellow px-4 py-2.5 text-xs"
                 >
                   <ExternalLink className="w-4 h-4" />
-                  <span>↗️ Mở Drive gốc</span>
+                  <span>Mở Drive gốc</span>
                 </a>
               )}
 
@@ -1682,7 +1682,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
         <button
           type="button"
           onClick={handleFitWidth}
-          className="absolute bottom-3 right-3 z-20 nb-btn nb-btn-soft px-2.5 py-1.5 text-[11px] shadow-md"
+          className="absolute bottom-3 right-3 z-20 nb-btn nb-btn-soft px-2.5 py-1.5 text-2xs shadow-md"
         >
           <Maximize2 className="w-3 h-3" />
           <span>Vừa ngang</span>

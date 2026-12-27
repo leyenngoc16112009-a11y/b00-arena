@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SubjectBadge } from './SubjectBadge';
 import {
   FolderPlus,
   RefreshCw,
@@ -567,14 +568,14 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
       />
 
       {/* Top Toolbar */}
-      <section className="nb-card-sm nb-card-math p-4 sm:p-5 space-y-4">
+      <section className="nb-card-sm p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="nb-eyebrow mb-0.5">TRÌNH ĐỌC PDF.JS NỘI BỘ · LƯU TIẾN TRÌNH TỰ ĐỘNG</div>
-            <h1 className="font-display font-extrabold text-base sm:text-lg tracking-tight">
-              📂 Thư Viện <mark className="mark-yellow">Google Drive &amp; Đọc PDF</mark> B00
+            <h1 className="font-display font-bold text-base sm:text-lg tracking-tight">
+              Thư Viện <mark className="mark-yellow">Google Drive &amp; Đọc PDF</mark> B00
             </h1>
-            <p className="text-xs text-[#596473] dark:text-[#A8B2C1] mt-0.5 tabular-nums">
+            <p className="text-xs text-ink-muted mt-0.5 tabular-nums">
               {driveFiles.length} file Drive · {localBlobs.length} PDF lưu trên máy ({formatBytesCompact(localTotalBytes)}) · Lưu tiến trình tại <code className="font-mono">b00_pdf_state_v1</code>
             </p>
           </div>
@@ -587,7 +588,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
               className="nb-btn nb-btn-yellow px-3.5 py-2 text-xs whitespace-nowrap shrink-0"
             >
               <FileUp className="w-3.5 h-3.5" />
-              <span>📂 Mở PDF từ máy</span>
+              <span>Mở PDF từ máy</span>
             </button>
 
             <button
@@ -597,7 +598,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
               className="nb-btn nb-btn-primary px-3.5 py-2 text-xs whitespace-nowrap shrink-0 disabled:opacity-60"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${scanning ? 'animate-spin' : ''}`} />
-              <span>{scanning ? 'Đang quét Drive...' : '🔄 Quét lại Drive'}</span>
+              <span>{scanning ? 'Đang quét Drive...' : 'Quét lại Drive'}</span>
             </button>
 
             {/* 🗑️ Dọn file cục bộ (IndexedDB) */}
@@ -608,9 +609,9 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                 className="nb-btn nb-btn-soft px-3 py-2 text-xs whitespace-nowrap shrink-0"
                 title="Dọn các bản PDF lưu cục bộ trong IndexedDB để giải phóng bộ nhớ"
               >
-                <Trash2 className="w-3.5 h-3.5 text-[#E11D48]" />
+                <Trash2 className="w-3.5 h-3.5 text-danger-ink" />
                 <span>
-                  🗑️ Dọn file cục bộ ({formatBytesCompact(localTotalBytes)})
+                  Dọn file cục bộ ({formatBytesCompact(localTotalBytes)})
                 </span>
               </button>
             )}
@@ -620,7 +621,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
               onClick={() => setShowConfigPanel((prev) => !prev)}
               className="nb-btn nb-btn-soft px-3 py-2 text-xs whitespace-nowrap shrink-0"
             >
-              <Settings2 className="w-3.5 h-3.5 text-[#2F6F4E] dark:text-[#6EE7A8]" />
+              <Settings2 className="w-3.5 h-3.5 text-primary-ink" />
               <span>{showConfigPanel ? 'Ẩn cấu hình' : 'Thư mục & Đồng bộ'}</span>
             </button>
           </div>
@@ -628,22 +629,22 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
 
         {/* Safe inline confirmation bar for clearing IndexedDB local PDFs */}
         {confirmClearLocal && (
-          <div className="p-3 rounded-xl border-2 border-dashed border-[#E11D48] bg-rose-50 dark:bg-rose-950/35 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="font-semibold text-[#9F1239] dark:text-rose-200">
+          <div className="p-3 rounded-xl border border-dashed border-danger bg-danger-soft flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="font-semibold text-danger-ink">
               Xóa toàn bộ {localBlobs.length} file PDF cục bộ ({formatBytesCompact(localTotalBytes)}) khỏi IndexedDB? Số trang đang đọc &amp; bookmark trong <code className="font-mono">b00_pdf_state_v1</code> vẫn được giữ nguyên.
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => void handleClearLocalStorageConfirmed()}
-                className="px-3 py-1.5 rounded-lg bg-[#E11D48] text-white font-bold text-xs cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-danger text-white font-semibold text-xs cursor-pointer"
               >
                 Xác nhận dọn
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmClearLocal(false)}
-                className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#212731] border border-[#1B2430]/30 font-bold text-xs cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-surface border border-line font-semibold text-xs cursor-pointer"
               >
                 Hủy
               </button>
@@ -652,23 +653,23 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
         )}
 
         {scanError && (
-          <div className="nb-trap-box p-3 text-xs font-semibold text-[#9F1239] dark:text-rose-200">
+          <div className="nb-trap-box p-3 text-xs font-semibold text-danger-ink">
             ⚠️ {scanError}
           </div>
         )}
 
         {/* Collapsible Folder & Apps Script Configuration Panel */}
         {showConfigPanel && (
-          <div className="p-4 rounded-2xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-4">
+          <div className="p-4 rounded-2xl surface-soft border border-line space-y-4">
             <form onSubmit={handleSaveConnection} className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-xs font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+                <h2 className="text-xs font-bold text-primary-ink">
                   1. Kết nối Apps Script (`listDriveFiles`, `getDriveFileBase64`) &amp; Đồng bộ `B00_AppSync`
                 </h2>
                 <button
                   type="button"
                   onClick={() => setShowScriptHelper((prev) => !prev)}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-[#596473] dark:text-[#A8B2C1] hover:text-[#2F6F4E] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-ink-muted hover:text-primary-ink cursor-pointer"
                 >
                   <Code2 className="w-3.5 h-3.5" />
                   <span>{showScriptHelper ? 'Ẩn mã Apps Script' : 'Xem mẫu listDriveFiles + getDriveFileBase64'}</span>
@@ -676,7 +677,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
               </div>
 
               {showScriptHelper && (
-                <pre className="p-3 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-[11px] overflow-x-auto text-[#1B2430] dark:text-[#F1EFE9]">
+                <pre className="p-3 rounded-xl surface-card border border-line font-mono text-2xs overflow-x-auto text-ink">
                   {APPS_SCRIPT_SNIPPET}
                 </pre>
               )}
@@ -687,14 +688,14 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                   value={scriptUrlInput}
                   onChange={(e) => setScriptUrlInput(e.target.value)}
                   placeholder="https://script.google.com/macros/s/.../exec"
-                  className="lg:col-span-6 px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-xs"
+                  className="lg:col-span-6 px-3 py-2 rounded-xl surface-card border border-line font-mono text-xs"
                 />
                 <input
                   type="text"
                   value={syncUserInput}
                   onChange={(e) => setSyncUserInput(e.target.value)}
                   placeholder="Tài khoản B00_AppSync (vd: ngoc-b00)"
-                  className="lg:col-span-3 px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+                  className="lg:col-span-3 px-3 py-2 rounded-xl surface-card border border-line text-xs"
                 />
                 <input
                   type="password"
@@ -702,7 +703,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                   value={syncPinInput}
                   onChange={(e) => setSyncPinInput(e.target.value)}
                   placeholder="Mã PIN (4–8 số)"
-                  className="lg:col-span-3 px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-xs"
+                  className="lg:col-span-3 px-3 py-2 rounded-xl surface-card border border-line font-mono text-xs"
                 />
               </div>
 
@@ -719,7 +720,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                   disabled={syncBusy}
                   className="nb-btn nb-btn-soft px-3 py-2 text-xs disabled:opacity-50"
                 >
-                  <CloudUpload className="w-3.5 h-3.5 text-[#2F6F4E] dark:text-[#6EE7A8]" />
+                  <CloudUpload className="w-3.5 h-3.5 text-primary-ink" />
                   <span>Push lên B00_AppSync</span>
                 </button>
                 <button
@@ -728,11 +729,11 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                   disabled={syncBusy}
                   className="nb-btn nb-btn-soft px-3 py-2 text-xs disabled:opacity-50"
                 >
-                  <CloudDownload className="w-3.5 h-3.5 text-[#2F6F4E] dark:text-[#6EE7A8]" />
+                  <CloudDownload className="w-3.5 h-3.5 text-primary-ink" />
                   <span>Pull từ B00_AppSync</span>
                 </button>
                 {config.lastSyncAt && (
-                  <span className="text-[11px] font-mono text-[#596473] dark:text-[#A8B2C1]">
+                  <span className="text-2xs font-mono text-ink-muted">
                     Đồng bộ gần nhất: {config.lastSyncAt}
                   </span>
                 )}
@@ -740,8 +741,8 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
             </form>
 
             {/* Manage Multiple Drive Folders */}
-            <div className="pt-3 border-t-2 border-dashed border-[#1B2430]/20 dark:border-[#3E4A5E] space-y-3">
-              <h2 className="text-xs font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+            <div className="pt-3 border-t border-dashed border-line space-y-3">
+              <h2 className="text-xs font-bold text-primary-ink">
                 2. Quản lý nhiều thư mục Google Drive (`driveFolders`)
               </h2>
 
@@ -754,21 +755,21 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                   value={newFolderUrl}
                   onChange={(e) => setNewFolderUrl(e.target.value)}
                   placeholder="Dán link thư mục https://drive.google.com/drive/folders/... hoặc Folder ID"
-                  className="lg:col-span-6 px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-xs"
+                  className="lg:col-span-6 px-3 py-2 rounded-xl surface-card border border-line font-mono text-xs"
                 />
                 <input
                   type="text"
                   value={newFolderLabel}
                   onChange={(e) => setNewFolderLabel(e.target.value)}
                   placeholder="Tên gợi nhớ (vd: Đề Hóa 12)"
-                  className="lg:col-span-2 px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+                  className="lg:col-span-2 px-3 py-2 rounded-xl surface-card border border-line text-xs"
                 />
                 <select
                   value={newFolderSubject}
                   onChange={(e) =>
                     setNewFolderSubject(e.target.value as B00Subject | 'Tất cả')
                   }
-                  className="lg:col-span-2 px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs font-bold"
+                  className="lg:col-span-2 px-3 py-2 rounded-xl surface-card border border-line text-xs font-semibold"
                 >
                   <option value="Tất cả">Tự nhận diện môn</option>
                   <option value="Toán học">Toán học</option>
@@ -789,11 +790,11 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                   {config.driveFolders.map((fld) => (
                     <div
                       key={fld.id}
-                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl surface-card border border-line text-xs"
                     >
                       <div className="min-w-0">
-                        <div className="font-bold truncate">{fld.label}</div>
-                        <div className="font-mono text-[11px] text-[#596473] dark:text-[#A8B2C1] truncate">
+                        <div className="font-semibold truncate">{fld.label}</div>
+                        <div className="font-mono text-2xs text-ink-muted truncate">
                           {fld.folderId}
                           {fld.subjectHint && fld.subjectHint !== 'Tất cả'
                             ? ` · ${fld.subjectHint}`
@@ -804,7 +805,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                         type="button"
                         onClick={() => handleRemoveFolder(fld.id)}
                         aria-label={`Xóa thư mục ${fld.label}`}
-                        className="p-1.5 rounded-lg text-[#596473] hover:text-[#E11D48] hover:bg-rose-500/10 transition-colors shrink-0 cursor-pointer"
+                        className="p-1.5 rounded-lg text-ink-muted hover:text-danger-ink hover:bg-danger-soft transition-colors shrink-0 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -822,14 +823,14 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
         {/* Left Column: Unified Drive + Local + Reading History List */}
         <aside className="md:col-span-4 md:sticky md:top-[76px] nb-card-sm p-4 space-y-3 flex flex-col md:h-[calc(100vh-116px)]">
           {/* Quick View Filter: Tất cả vs 📚 Đang đọc / PDF đã lưu */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F3EEE2] dark:bg-[#1C222B] border border-[#1B2430]/20 dark:border-[#3E4A5E]">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-sunken border border-line">
             <button
               type="button"
               onClick={() => setViewMode('all')}
-              className={`px-2 py-1.5 rounded-lg text-[11px] font-display font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-2 py-1.5 rounded-lg text-2xs font-display font-semibold leading-tight transition-all cursor-pointer ${
                 viewMode === 'all'
-                  ? 'bg-white dark:bg-[#212731] text-[#1B2430] dark:text-[#F1EFE9] border border-[#1B2430]/35 dark:border-[#E5C54A]'
-                  : 'text-[#596473] dark:text-[#A8B2C1]'
+                  ? 'bg-surface text-ink border border-line'
+                  : 'text-ink-muted'
               }`}
             >
               Tất cả ({allUnifiedDocs.length})
@@ -837,24 +838,24 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setViewMode('reading')}
-              className={`px-2 py-1.5 rounded-lg text-[11px] font-display font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-2 py-1.5 rounded-lg text-2xs font-display font-semibold leading-tight transition-all cursor-pointer ${
                 viewMode === 'reading'
-                  ? 'bg-[#FDE46B] text-[#1B2430] border border-[#1B2430]'
-                  : 'text-[#596473] dark:text-[#A8B2C1]'
+                  ? 'bg-selected text-ink border border-primary'
+                  : 'text-ink-muted'
               }`}
             >
-              📚 Đang đọc / Đã lưu ({savedReadingCount})
+              Đang đọc / Đã lưu ({savedReadingCount})
             </button>
           </div>
 
           <div className="relative">
-            <Search className="w-4 h-4 text-[#596473] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm nhanh tên file PDF, đề thi..."
-              className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs focus:border-[#2F6F4E] transition-colors"
+              className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-xl surface-soft border border-line text-xs focus:border-primary transition-colors"
             />
           </div>
 
@@ -863,7 +864,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
               aria-label="Lọc theo thư mục"
               value={folderFilter}
               onChange={(e) => setFolderFilter(e.target.value)}
-              className="min-h-[40px] px-2.5 py-1.5 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs font-bold"
+              className="min-h-[44px] px-2.5 py-1.5 rounded-xl surface-soft border border-line text-xs font-semibold"
             >
               {availableFolders.map((fld) => (
                 <option key={fld} value={fld}>
@@ -876,7 +877,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
               aria-label="Lọc theo môn học"
               value={subjectFilter}
               onChange={(e) => setSubjectFilter(e.target.value as DriveSubjectFilter)}
-              className="min-h-[40px] px-2.5 py-1.5 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs font-bold"
+              className="min-h-[44px] px-2.5 py-1.5 rounded-xl surface-soft border border-line text-xs font-semibold"
             >
               {SUBJECT_FILTERS.map((s) => (
                 <option key={s} value={s}>
@@ -886,12 +887,12 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
             </select>
           </div>
 
-          <div className="flex items-center justify-between text-[11px] font-mono text-[#596473] dark:text-[#A8B2C1] pt-0.5">
+          <div className="flex items-center justify-between text-2xs font-mono text-ink-muted pt-0.5">
             <span className="tabular-nums">Hiển thị {filteredDocs.length} tài liệu</span>
             <button
               type="button"
               onClick={() => localFileInputRef.current?.click()}
-              className="text-[#2F6F4E] dark:text-[#6EE7A8] font-bold hover:underline cursor-pointer"
+              className="text-primary-ink font-semibold hover:underline cursor-pointer"
             >
               + PDF từ máy
             </button>
@@ -899,24 +900,24 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
 
           <div className="flex-1 overflow-y-auto space-y-2 pr-0.5 max-h-[52vh] md:max-h-none">
             {filteredDocs.length === 0 ? (
-              <div className="p-6 rounded-xl surface-soft border-2 border-dashed border-[#1B2430]/30 dark:border-[#3E4A5E] text-center space-y-2.5">
-                <FileText className="w-6 h-6 mx-auto text-[#596473]" />
-                <p className="text-xs font-bold">
+              <div className="p-6 rounded-xl surface-soft border border-dashed border-line text-center space-y-2.5">
+                <FileText className="w-6 h-6 mx-auto text-ink-muted" />
+                <p className="text-xs font-semibold">
                   {viewMode === 'reading'
                     ? 'Chưa có PDF nào đang đọc dở hoặc lưu cục bộ'
                     : allUnifiedDocs.length === 0
                       ? 'Chưa có tài liệu nào'
                       : 'Không tìm thấy tài liệu khớp bộ lọc'}
                 </p>
-                <p className="text-[11px] text-[#596473] dark:text-[#A8B2C1] leading-relaxed">
-                  Bấm <strong>📂 Mở PDF từ máy</strong> để đọc ngay ebook/đề thi trên iPad hoặc gắn thư mục Drive và bấm <strong>🔄 Quét lại Drive</strong>.
+                <p className="text-2xs text-ink-muted leading-relaxed">
+                  Bấm <strong>Mở PDF từ máy</strong> để đọc ngay ebook/đề thi trên iPad hoặc gắn thư mục Drive và bấm <strong>Quét lại Drive</strong>.
                 </p>
                 <button
                   type="button"
                   onClick={() => localFileInputRef.current?.click()}
                   className="nb-btn nb-btn-yellow px-3 py-1.5 text-xs"
                 >
-                  📂 Mở PDF từ máy ngay
+                  Mở PDF từ máy ngay
                 </button>
               </div>
             ) : (
@@ -927,10 +928,10 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                 return (
                   <div
                     key={doc.docKey}
-                    className={`rounded-xl border-2 transition-all overflow-hidden flex items-stretch ${
+                    className={`rounded-xl border transition-all overflow-hidden flex items-stretch ${
                       selected
-                        ? 'bg-[#FDE46B]/45 dark:bg-[#2F6F4E]/35 border-[#1B2430] dark:border-[#E5C54A] shadow-[2px_2px_0_#1B2430] text-[#1B2430] dark:text-[#F1EFE9]'
-                        : 'surface-soft border-[#1B2430]/25 dark:border-[#3E4A5E] hover:border-[#1B2430] dark:hover:border-[#E5C54A] text-[#1B2430] dark:text-[#F1EFE9]'
+                        ? 'bg-selected border-primary text-ink'
+                        : 'surface-soft border-line hover:border-line-strong text-ink'
                     }`}
                   >
                     <button
@@ -940,34 +941,32 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                     >
                       <div className="flex items-start gap-2">
                         {doc.sourceType === 'local' ? (
-                          <HardDrive className="w-4 h-4 shrink-0 mt-0.5 text-[#0D9488] dark:text-teal-300" />
+                          <HardDrive className="w-4 h-4 shrink-0 mt-0.5 text-primary-ink" />
                         ) : (
                           <FileText
                             className={`w-4 h-4 shrink-0 mt-0.5 ${
                               selected
-                                ? 'text-[#2F6F4E] dark:text-[#E5C54A]'
-                                : 'text-[#596473]'
+                                ? 'text-primary-ink'
+                                : 'text-ink-muted'
                             }`}
                           />
                         )}
-                        <span className="text-xs font-extrabold leading-snug line-clamp-2 flex-1">
+                        <span className="text-xs font-bold leading-snug line-clamp-2 flex-1">
                           {doc.title}
                         </span>
                       </div>
 
-                      <div className="pl-6 flex flex-wrap items-center gap-1.5 text-[11px] text-[#596473] dark:text-[#A8B2C1]">
-                        <span className="font-bold text-[#2F6F4E] dark:text-[#6EE7A8]">
-                          {doc.subject}
-                        </span>
+                      <div className="pl-6 flex flex-wrap items-center gap-1.5 text-2xs text-ink-muted">
+                        <SubjectBadge subject={doc.subject} />
                         <span aria-hidden="true">·</span>
                         <span className="truncate max-w-[110px]">{doc.folder}</span>
 
                         {badge && (
                           <span
-                            className={`ml-auto px-1.5 py-0.5 rounded-md border font-mono text-[10px] font-bold tabular-nums whitespace-nowrap ${
+                            className={`ml-auto px-1.5 py-0.5 rounded-md border font-mono text-2xs font-semibold tabular-nums whitespace-nowrap ${
                               badge.done
-                                ? 'bg-[#DCFCE7] dark:bg-emerald-950/60 border-[#16A34A] text-[#15803D] dark:text-emerald-300'
-                                : 'bg-[#CCFBF1] dark:bg-teal-950/60 border-[#0D9488] text-[#0F766E] dark:text-teal-300'
+                                ? 'bg-success-soft border-success text-success-ink'
+                                : 'bg-primary-soft border-primary text-primary-ink'
                             }`}
                           >
                             {badge.label}
@@ -982,7 +981,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                         onClick={() => void handleDeleteSingleLocalBlob(doc.docKey, doc.title)}
                         title="Xóa bản lưu trong IndexedDB (vẫn giữ trang đang đọc)"
                         aria-label={`Xóa bản lưu cục bộ ${doc.title}`}
-                        className="px-2.5 flex items-center justify-center text-[#596473] hover:text-[#E11D48] hover:bg-rose-500/10 cursor-pointer shrink-0"
+                        className="px-2.5 flex items-center justify-center text-ink-muted hover:text-danger-ink hover:bg-danger-soft cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -998,12 +997,10 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
         <section className="md:col-span-8 nb-card-sm overflow-hidden flex flex-col min-h-[72vh] md:h-[calc(100vh-116px)]">
           {activeDoc ? (
             <>
-              <div className="px-4 py-3 border-b-2 border-[#1B2430] dark:border-[#3E4A5E] bg-[#FCF9F2] dark:bg-[#212731] flex flex-wrap items-center justify-between gap-2.5">
+              <div className="px-4 py-3 border-b border-line bg-canvas flex flex-wrap items-center justify-between gap-2.5">
                 <div className="min-w-0 flex-1">
-                  <div className="text-[11px] text-[#596473] dark:text-[#A8B2C1] flex items-center gap-1.5">
-                    <span className="font-bold text-[#2F6F4E] dark:text-[#6EE7A8]">
-                      {activeDoc.subject}
-                    </span>
+                  <div className="text-2xs text-ink-muted flex items-center gap-1.5">
+                    <SubjectBadge subject={activeDoc.subject} />
                     <span aria-hidden="true">·</span>
                     <span className="truncate">{activeDoc.folder}</span>
                     {activeDoc.localFileSize ? (
@@ -1015,18 +1012,18 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                       </>
                     ) : null}
                   </div>
-                  <h2 className="font-display font-extrabold text-sm sm:text-base truncate">
+                  <h2 className="font-display font-bold text-sm sm:text-base truncate">
                     {activeDoc.title}
                   </h2>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={GEMINI_PRO_APP_URL}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => void handleCopyPrompt(activeDoc)}
-                    className="nb-btn nb-btn-primary min-h-[38px] px-3 py-1.5 text-xs whitespace-nowrap shrink-0"
+                    className="nb-btn nb-btn-primary min-h-[44px] px-3 py-1.5 text-xs whitespace-nowrap shrink-0"
                   >
                     {copiedPromptId === activeDoc.docKey ? (
                       <Check className="w-3.5 h-3.5" />
@@ -1036,14 +1033,14 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                     <span>
                       {copiedPromptId === activeDoc.docKey
                         ? 'Đã copy Prompt!'
-                        : '✨ Copy Prompt bóc đề Gemini Pro'}
+                        : 'Copy Prompt bóc đề Gemini Pro'}
                     </span>
                   </a>
                 </div>
               </div>
 
               {activeIsVideo && activeDoc.previewUrl ? (
-                <div className="flex-1 bg-[#FAF7F0] dark:bg-[#171B22] relative">
+                <div className="flex-1 bg-sunken relative">
                   <iframe
                     key={activeDoc.previewUrl}
                     src={activeDoc.previewUrl}
@@ -1081,13 +1078,13 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
               )}
             </>
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center p-10 text-center space-y-3.5 bg-[#FFFFFF] dark:bg-[#212731]">
-              <FileText className="w-10 h-10 text-[#2F6F4E] dark:text-[#6EE7A8]" />
-              <h2 className="font-display font-extrabold text-base">
+            <div className="flex-1 flex flex-col items-center justify-center p-10 text-center space-y-3.5 bg-surface">
+              <FileText className="w-10 h-10 text-primary-ink" />
+              <h2 className="font-display font-bold text-base">
                 Trình Đọc PDF.js Nội Bộ Chuẩn iPad
               </h2>
-              <p className="text-xs text-[#596473] dark:text-[#A8B2C1] max-w-md leading-relaxed">
-                Chọn <strong>📂 Mở PDF từ máy</strong> (tự lưu trong IndexedDB để lần sau mở lại đọc tiếp đúng trang) hoặc quét thư mục Google Drive của bạn để đọc mượt ebook dày hàng trăm trang kèm trích chữ AI &amp; Tra công thức 0ms.
+              <p className="text-xs text-ink-muted max-w-md leading-relaxed">
+                Chọn <strong>Mở PDF từ máy</strong> (tự lưu trong IndexedDB để lần sau mở lại đọc tiếp đúng trang) hoặc quét thư mục Google Drive của bạn để đọc mượt ebook dày hàng trăm trang kèm trích chữ AI &amp; Tra công thức 0ms.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <button
@@ -1096,14 +1093,14 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                   className="nb-btn nb-btn-yellow px-4 py-2 text-xs"
                 >
                   <FileUp className="w-4 h-4" />
-                  <span>📂 Mở PDF từ máy ngay</span>
+                  <span>Mở PDF từ máy ngay</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenFormulaForSubject('Tất cả', '')}
                   className="nb-btn nb-btn-soft px-4 py-2 text-xs"
                 >
-                  <span>📐 Mở trước Bảng Tra Công Thức</span>
+                  <span>Mở trước Bảng Tra Công Thức</span>
                 </button>
               </div>
             </div>

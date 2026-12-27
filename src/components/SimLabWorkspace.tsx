@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { SubjectBadge } from './SubjectBadge';
 import type { B00Subject, SimulatorId, SimulatorMeta } from '../types/b00';
 import { ChemElectroSim } from './sims/ChemElectroSim';
 import { ChemTitrationSim } from './sims/ChemTitrationSim';
@@ -101,15 +102,15 @@ export const SimLabWorkspace: React.FC<SimLabWorkspaceProps> = ({
       {/* Lab Selector Strip */}
       <section
         aria-label="Chọn bài mô phỏng khoa học B00"
-        className="nb-card-sm nb-card-bio p-4 sm:p-5 space-y-4"
+        className="nb-card-sm p-4 sm:p-5 space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="nb-eyebrow mb-0.5">THÍ NGHIỆM TRỰC QUAN</div>
-            <h1 className="font-display font-extrabold text-base sm:text-lg tracking-tight">
-              🧪 Phòng <mark className="mark-yellow">Mô Phỏng</mark> Khoa Học B00
+            <h1 className="font-display font-bold text-base sm:text-lg tracking-tight">
+              Phòng <mark className="mark-yellow">Mô Phỏng</mark> Khoa Học B00
             </h1>
-            <p className="text-xs text-[#596473] dark:text-[#A8B2C1] mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               7 thí nghiệm trực quan Toán – Hóa – Sinh lớp 12 · Điều khiển Play / Pause / Step và đối chiếu bẫy đề thi
             </p>
           </div>
@@ -125,11 +126,12 @@ export const SimLabWorkspace: React.FC<SimLabWorkspaceProps> = ({
                 <button
                   key={flt}
                   type="button"
+                  data-subject={flt}
                   role="tab"
                   aria-selected={active}
                   onClick={() => handleFilterChange(flt)}
                   className={`nb-btn px-3 py-1.5 text-xs whitespace-nowrap shrink-0 ${
-                    active ? 'nb-btn-primary' : 'nb-btn-soft'
+                    active ? 'nb-btn-yellow' : 'nb-btn-soft'
                   }`}
                 >
                   {flt}
@@ -148,26 +150,24 @@ export const SimLabWorkspace: React.FC<SimLabWorkspaceProps> = ({
                 key={sim.id}
                 type="button"
                 onClick={() => setActiveSimId(sim.id)}
-                className={`text-left p-3 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
+                className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
                   active
-                    ? 'bg-[#FDE46B] text-[#1B2430] border-[#1B2430] shadow-[3px_3px_0_#1B2430]'
-                    : 'surface-soft border-[#1B2430]/25 dark:border-[#3E4A5E] hover:border-[#1B2430] text-[#1B2430] dark:text-[#F1EFE9]'
+                    ? 'bg-selected text-ink border-primary'
+                    : 'surface-soft border-line hover:border-line-strong text-ink'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
-                  <span className={active ? 'text-[#1B2430] font-extrabold' : 'text-[#2F6F4E] dark:text-[#6EE7A8] font-extrabold'}>
+                <div className="flex items-center justify-between gap-2 text-2xs font-mono tabular-nums">
+                  <span className={active ? 'text-ink font-bold' : 'text-primary-ink font-bold'}>
                     0{sim.order}
                   </span>
-                  <span className={active ? 'text-[#1B2430]/80 font-bold' : 'text-[#596473] dark:text-[#A8B2C1]'}>
-                    {sim.subject}
-                  </span>
+                  <SubjectBadge subject={sim.subject} />
                 </div>
-                <div className="font-display font-extrabold text-xs leading-snug">
+                <div className="font-display font-bold text-xs leading-snug">
                   {sim.shortTitle}
                 </div>
                 <div
-                  className={`text-[11px] leading-snug line-clamp-2 ${
-                    active ? 'text-[#1B2430]/80' : 'text-[#596473] dark:text-[#A8B2C1]'
+                  className={`text-2xs leading-snug line-clamp-2 ${
+                    active ? 'text-ink' : 'text-ink-muted'
                   }`}
                 >
                   {sim.subtitle}

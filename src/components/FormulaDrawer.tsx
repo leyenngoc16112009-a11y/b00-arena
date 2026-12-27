@@ -47,7 +47,7 @@ export const FormulaDrawer: React.FC<FormulaDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#1B2430]/50"
+      className="fixed inset-0 z-50 flex justify-end bg-scrim"
       role="dialog"
       aria-modal="true"
       aria-label="Tra nhanh công thức và chỉ số B00"
@@ -55,13 +55,13 @@ export const FormulaDrawer: React.FC<FormulaDrawerProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <aside className="bg-[#FCF9F2] dark:bg-[#171B22] border-l-[2.5px] border-[#1B2430] dark:border-[#3E4A5E] w-full max-w-2xl h-full flex flex-col">
-        <div className="px-5 py-4 border-b-2 border-[#1B2430] dark:border-[#3E4A5E] bg-white dark:bg-[#212731] flex items-center justify-between gap-3 shrink-0">
+      <aside className="bg-canvas border-l border-line w-full max-w-2xl h-full flex flex-col">
+        <div className="px-5 py-4 border-b border-line bg-surface flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <h2 className="font-display font-extrabold text-base text-[#1B2430] dark:text-[#F1EFE9] truncate">
-              📐 <mark className="mark-yellow">Tra nhanh Công thức</mark> &amp; Chỉ số B00
+            <h2 className="font-display font-bold text-base text-ink truncate">
+              <mark className="mark-yellow">Tra nhanh Công thức</mark> &amp; Chỉ số B00
             </h2>
-            <p className="text-xs text-[#4A5568] dark:text-[#AEB7C4] mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               Phím tắt F mở/đóng · Esc quay lại bài làm mà không reset đồng hồ hay đáp án
             </p>
           </div>
@@ -69,7 +69,7 @@ export const FormulaDrawer: React.FC<FormulaDrawerProps> = ({
             <button
               type="button"
               onClick={onOpenFullTab}
-              className="nb-btn nb-btn-soft inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-bold whitespace-nowrap"
+              className="nb-btn nb-btn-soft inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-display font-semibold whitespace-nowrap"
             >
               <Maximize2 className="w-3.5 h-3.5" />
               <span>Mở tab riêng</span>

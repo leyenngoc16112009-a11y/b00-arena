@@ -21,11 +21,11 @@ export const FORMAT_LABELS: Record<FormatFilter, string> = {
 export const PACING_WARN_SEC = 90;
 
 export const MATCH_PAIR_STYLES = [
-  { bg: 'bg-[#BDDDFB]', text: 'text-[#1B2430]', label: 'Cặp 1' },
-  { bg: 'bg-[#FFD5B8]', text: 'text-[#1B2430]', label: 'Cặp 2' },
-  { bg: 'bg-[#B8F0A8]', text: 'text-[#1B2430]', label: 'Cặp 3' },
-  { bg: 'bg-[#FDE46B]', text: 'text-[#1B2430]', label: 'Cặp 4' },
-  { bg: 'bg-[#DDD6FE]', text: 'text-[#1B2430]', label: 'Cặp 5' },
+  { bg: 'bg-math-soft', text: 'text-ink', label: 'Cặp 1' },
+  { bg: 'bg-chem-soft', text: 'text-ink', label: 'Cặp 2' },
+  { bg: 'bg-bio-soft', text: 'text-ink', label: 'Cặp 3' },
+  { bg: 'bg-selected', text: 'text-ink', label: 'Cặp 4' },
+  { bg: 'bg-pair-5', text: 'text-ink', label: 'Cặp 5' },
 ];
 
 export function getSubjectCardTone(subject: B00Subject): string {

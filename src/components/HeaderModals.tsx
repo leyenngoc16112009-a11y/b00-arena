@@ -17,6 +17,7 @@ import {
 import type { PersistentConfig } from '../types/b00';
 import type { AppModuleId } from './HubDashboardWorkspace';
 import { isValidAppsScriptUrl } from '../utils/appsScript';
+import { NAV_AREAS } from '../data/navigation';
 import {
   buildConfigShareUrl,
   driveFoldersToMultilineText,
@@ -200,7 +201,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B2430]/60 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-scrim backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Cài đặt và cấu hình B00 Arena"
@@ -208,10 +209,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         if (e.target === e.currentTarget && !pwaUpdating) onClose();
       }}
     >
-      <div className="nb-card bg-[#FCF9F2] dark:bg-[#212731] max-w-xl w-full max-h-[88vh] flex flex-col overflow-hidden">
-        <div className="px-5 py-4 border-b-2 border-[#1B2430] dark:border-[#3E4A5E] bg-[#F3EEE2] dark:bg-[#1C222B] flex items-center justify-between gap-2">
-          <h2 className="font-display font-extrabold text-base">
-            ⚙️ Cài đặt &amp; Key (<mark className="mark-yellow">b00_persistent_config_v1</mark>)
+      <div className="nb-card bg-canvas max-w-xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+        <div className="px-5 py-4 border-b border-line bg-sunken flex items-center justify-between gap-2">
+          <h2 className="font-display font-bold text-base">
+            Cài đặt &amp; Key (<mark className="mark-yellow">b00_persistent_config_v1</mark>)
           </h2>
           <button
             type="button"
@@ -226,35 +227,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <form onSubmit={handleSave} className="p-5 overflow-y-auto space-y-4 text-xs">
           {/* 1. Exam Dates & Daily Goal */}
-          <div className="p-4 rounded-2xl bg-white dark:bg-[#171B22] border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-3">
-            <div className="font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+          <div className="p-4 rounded-2xl bg-surface border border-line space-y-3">
+            <div className="font-bold text-primary-ink">
               1. Mốc thi &amp; Mục tiêu hằng ngày
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
-                <label className="block text-[11px] font-semibold text-[#596473] dark:text-[#A8B2C1] mb-1">
+                <label className="block text-2xs font-semibold text-ink-muted mb-1">
                   Ngày thi VSAT
                 </label>
                 <input
                   type="date"
                   value={vsatDate}
                   onChange={(e) => setVsatDate(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-xs"
+                  className="w-full px-2.5 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-[#596473] dark:text-[#A8B2C1] mb-1">
+                <label className="block text-2xs font-semibold text-ink-muted mb-1">
                   Ngày thi THPTQG
                 </label>
                 <input
                   type="date"
                   value={thptDate}
                   onChange={(e) => setThptDate(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-xs"
+                  className="w-full px-2.5 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-[#596473] dark:text-[#A8B2C1] mb-1">
+                <label className="block text-2xs font-semibold text-ink-muted mb-1">
                   Mục tiêu câu/ngày
                 </label>
                 <input
@@ -263,32 +264,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   max={200}
                   value={dailyGoal}
                   onChange={(e) => setDailyGoal(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-xs"
+                  className="w-full px-2.5 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
                 />
               </div>
             </div>
           </div>
 
           {/* 2. Gemini AI Server Managed Status + Apps Script URL + Drive Folders */}
-          <div className="p-4 rounded-2xl bg-white dark:bg-[#171B22] border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-3">
-            <div className="font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+          <div className="p-4 rounded-2xl bg-surface border border-line space-y-3">
+            <div className="font-bold text-primary-ink">
               2. Kết nối Gemini AI, Google Apps Script &amp; Thư mục Drive
             </div>
 
-            <div className="p-3 rounded-xl bg-[#B8F0A8]/35 dark:bg-[#2F6F4E]/25 border-2 border-[#1B2430]/25 dark:border-[#3E4A5E] flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#2F6F4E] dark:text-[#6EE7A8] shrink-0 mt-0.5" />
-              <div className="text-[#1B2430] dark:text-[#F1EFE9] leading-relaxed space-y-1">
+            <div className="p-3 rounded-xl bg-primary-soft border border-line flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-primary-ink shrink-0 mt-0.5" />
+              <div className="text-ink leading-relaxed space-y-1">
                 <div>
                   <strong>Gemini AI đã được tối ưu tự động phía máy chủ:</strong> tác vụ nhanh dùng <code className="font-mono">gemini-3.5-flash-lite</code> (800–1500 tokens), đọc PDF/Ảnh dùng <code className="font-mono">gemini-3.8-flash</code> tự lùi model khi gặp 404/503 và cache 0ms (<code className="font-mono">b00_ai_cache_v1</code>).
                 </div>
-                <div className="text-[11px] text-[#596473] dark:text-[#A8B2C1]">
+                <div className="text-2xs text-ink-muted">
                   Hỗ trợ xoay vòng nhiều API Key chống lỗi 429 an toàn qua bảng <strong>Settings &gt; Secrets</strong> (<code className="font-mono">GEMINI_API_KEY</code> / <code className="font-mono">GEMINI_API_KEYS</code> cách nhau bằng dấu phẩy hoặc xuống dòng).
                 </div>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-[11px] text-[#1B2430] dark:text-[#F1EFE9] font-bold">
+              <label className="block text-2xs text-ink font-semibold">
                 YouTube Data API v3 Key (Tìm video trực quan 3D/Thí nghiệm &amp; lấy mô tả cho AI tóm tắt):
               </label>
               <div className="flex flex-col sm:flex-row gap-2">
@@ -301,7 +302,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     setYtTestStatus(null);
                   }}
                   placeholder="AIzaSy... (Lưu chung vào b00_persistent_config_v1 & gói B00_CFG::)"
-                  className="flex-1 px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-xs"
+                  className="flex-1 px-3 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
                 />
                 <button
                   type="button"
@@ -310,17 +311,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="nb-btn nb-btn-yellow px-3 py-2 shrink-0 disabled:opacity-60"
                 >
                   {ytTestBusy ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1B2430]" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-ink" />
                   ) : null}
-                  <span>🧪 Kiểm tra Key</span>
+                  <span>Kiểm tra Key</span>
                 </button>
               </div>
               {ytTestStatus && (
                 <div
-                  className={`text-[11px] font-bold px-3 py-2 rounded-xl border-2 ${
+                  className={`text-2xs font-semibold px-3 py-2 rounded-xl border ${
                     ytTestStatus.ok
-                      ? 'bg-[#DCFCE7] dark:bg-emerald-950/40 border-[#16A34A] text-[#166534] dark:text-emerald-300'
-                      : 'nb-trap-box text-[#9F1239] dark:text-rose-300'
+                      ? 'bg-success-soft border-success text-success-ink'
+                      : 'nb-trap-box text-danger-ink'
                   }`}
                 >
                   {ytTestStatus.ok ? '✅ ' : '⚠️ '}
@@ -330,7 +331,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[11px] text-[#1B2430] dark:text-[#F1EFE9] mb-1 font-bold">
+              <label className="block text-2xs text-ink mb-1 font-semibold">
                 Google Apps Script Web App URL (/exec) cho B00_AppSync, Error_Log, Drive &amp; 2K9 XPS:
               </label>
               <input
@@ -338,25 +339,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 value={appsScriptUrl}
                 onChange={(e) => setAppsScriptUrl(e.target.value)}
                 placeholder="https://script.google.com/macros/s/.../exec"
-                className="w-full px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-xs"
+                className="w-full px-3 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-[11px] text-[#1B2430] dark:text-[#F1EFE9] mb-1 font-bold">
-                🎓 Link Sheet tổng 2K9 XPS (<code className="font-mono font-normal">xpsMasterSheetUrl</code>):
+              <label className="block text-2xs text-ink mb-1 font-semibold">
+                Link Sheet tổng 2K9 XPS (<code className="font-mono font-normal">xpsMasterSheetUrl</code>):
               </label>
               <input
                 type="url"
                 value={xpsMasterSheetUrl}
                 onChange={(e) => setXpsMasterSheetUrl(e.target.value)}
                 placeholder="https://docs.google.com/spreadsheets/d/.../edit"
-                className="w-full px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-xs"
+                className="w-full px-3 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
               />
             </div>
 
             <div>
-              <label className="block text-[11px] text-[#1B2430] dark:text-[#F1EFE9] mb-1 font-bold">
+              <label className="block text-2xs text-ink mb-1 font-semibold">
                 Danh sách Link / ID Thư mục Google Drive (mỗi dòng 1 thư mục, lưu chung trong b00_persistent_config_v1):
               </label>
               <textarea
@@ -364,17 +365,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 value={driveFoldersText}
                 onChange={(e) => setDriveFoldersText(e.target.value)}
                 placeholder={'https://drive.google.com/drive/folders/1AbC...\n1XyZ...'}
-                className="w-full px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-[11px] leading-relaxed resize-y"
+                className="w-full px-3 py-2 rounded-xl surface-soft border border-line font-mono text-2xs leading-relaxed resize-y"
               />
             </div>
           </div>
 
           {/* 3. Gói Cấu Hình 1 Chạm (B00_CFG:: & ?cfg=...) */}
-          <div className="p-4 rounded-2xl bg-white dark:bg-[#171B22] border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-3">
-            <div className="font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+          <div className="p-4 rounded-2xl bg-surface border border-line space-y-3">
+            <div className="font-bold text-primary-ink">
               3. 📦 Gói Cấu Hình 1 Chạm (Chuyển nhanh giữa PC / iPad / iPhone)
             </div>
-            <p className="text-[11px] text-[#596473] dark:text-[#A8B2C1] leading-relaxed">
+            <p className="text-2xs text-ink-muted leading-relaxed">
               Đóng gói toàn bộ <code className="font-mono">b00_persistent_config_v1</code> (YouTube Data API v3 Key, Apps Script URL, Link Sheet tổng 2K9 XPS, danh sách thư mục Drive, tài khoản đồng bộ &amp; mốc thi) thành mã <code className="font-mono">B00_CFG::...</code> hoặc link tự nhận diện <code className="font-mono">?cfg=...</code> trên chính domain hiện tại.
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -384,15 +385,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="nb-btn nb-btn-primary px-3 py-2"
               >
                 <Copy className="w-3.5 h-3.5" />
-                <span>📋 Sao chép Gói Cấu Hình</span>
+                <span>Sao chép Gói Cấu Hình</span>
               </button>
               <button
                 type="button"
                 onClick={handleCopyShareUrl}
                 className="nb-btn nb-btn-soft px-3 py-2"
               >
-                <Link2 className="w-3.5 h-3.5 text-[#2F6F4E] dark:text-[#6EE7A8]" />
-                <span>🔗 Copy Link ?cfg=...</span>
+                <Link2 className="w-3.5 h-3.5 text-primary-ink" />
+                <span>Copy Link ?cfg=...</span>
               </button>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -401,7 +402,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 value={pkgInput}
                 onChange={(e) => setPkgInput(e.target.value)}
                 placeholder="Dán chuỗi B00_CFG::... hoặc link ?cfg=... (để trống sẽ tự đọc clipboard)"
-                className="flex-1 px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-[11px]"
+                className="flex-1 px-3 py-2 rounded-xl surface-soft border border-line font-mono text-2xs"
               />
               <button
                 type="button"
@@ -409,14 +410,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="nb-btn nb-btn-yellow px-3.5 py-2 shrink-0"
               >
                 <ClipboardPaste className="w-3.5 h-3.5" />
-                <span>📥 Nạp Gói Cấu Hình 1 Chạm</span>
+                <span>Nạp Gói Cấu Hình 1 Chạm</span>
               </button>
             </div>
           </div>
 
           {/* 4. Theme & JSON Backup */}
-          <div className="p-4 rounded-2xl bg-white dark:bg-[#171B22] border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-3">
-            <div className="font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+          <div className="p-4 rounded-2xl bg-surface border border-line space-y-3">
+            <div className="font-bold text-primary-ink">
               4. Giao diện &amp; Sao lưu dữ liệu (.JSON)
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -427,12 +428,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               >
                 {theme === 'dark' ? (
                   <>
-                    <Sun className="w-3.5 h-3.5 text-[#E5C54A]" />
+                    <Sun className="w-3.5 h-3.5 text-warn-ink" />
                     <span>Chuyển Chế độ Sáng (Ivory)</span>
                   </>
                 ) : (
                   <>
-                    <Moon className="w-3.5 h-3.5 text-[#2F6F4E]" />
+                    <Moon className="w-3.5 h-3.5 text-primary-ink" />
                     <span>Chuyển Chế độ Tối (Night)</span>
                   </>
                 )}
@@ -465,11 +466,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* 5. Cập nhật phiên bản mới (Xóa cache PWA an toàn, bảo toàn 100% localStorage) */}
-          <div className="p-4 rounded-2xl border-2 border-dashed border-[#D97706] bg-[#FEF3C7]/60 dark:bg-amber-950/25 space-y-2.5">
-            <div className="font-extrabold text-[#B45309] dark:text-[#FDE46B]">
+          <div className="p-4 rounded-2xl border border-dashed border-warn bg-warn-soft space-y-2.5">
+            <div className="font-bold text-warn-ink">
               5. Cập nhật ứng dụng PWA (Không mất dữ liệu)
             </div>
-            <p className="text-[11px] text-[#1B2430] dark:text-[#F1EFE9] leading-relaxed">
+            <p className="text-2xs text-ink leading-relaxed">
               Tự động đồng bộ nền lên Apps Script (tối đa 2 giây nếu đã cấu hình), xóa bộ nhớ đệm Cache/Service Worker cũ và tải lại bản mới nhất mà <strong>giữ nguyên 100% localStorage &amp; b00_persistent_config_v1</strong>.
             </p>
             <button
@@ -486,7 +487,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <span>
                 {pwaUpdating
                   ? 'Đang đồng bộ nền & xóa cache PWA...'
-                  : '🔄 Cập nhật phiên bản mới (Xóa cache PWA)'}
+                  : 'Cập nhật phiên bản mới (Xóa cache PWA)'}
               </span>
             </button>
           </div>
@@ -565,7 +566,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1B2430]/60 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-scrim backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Đồng bộ xuyên thiết bị B00_AppSync"
@@ -573,13 +574,13 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="nb-card bg-[#FCF9F2] dark:bg-[#212731] max-w-lg w-full max-h-[88vh] flex flex-col overflow-hidden">
-        <div className="px-5 py-4 border-b-2 border-[#1B2430] dark:border-[#3E4A5E] bg-[#F3EEE2] dark:bg-[#1C222B] flex items-center justify-between gap-2">
+      <div className="nb-card bg-canvas max-w-lg w-full max-h-[88vh] flex flex-col overflow-hidden">
+        <div className="px-5 py-4 border-b border-line bg-sunken flex items-center justify-between gap-2">
           <div>
-            <h2 className="font-display font-extrabold text-base">
-              ☁️ Đồng bộ (<mark className="mark-yellow">B00_AppSync</mark>)
+            <h2 className="font-display font-bold text-base">
+              Đồng bộ (<mark className="mark-yellow">B00_AppSync</mark>)
             </h2>
-            <p className="text-[11px] text-[#596473] dark:text-[#A8B2C1]">
+            <p className="text-2xs text-ink-muted">
               Đồng bộ xuyên thiết bị qua Google Sheet B00_AppSync hoặc Mã Đồng Bộ Nhanh
             </p>
           </div>
@@ -594,27 +595,27 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
         </div>
 
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
-          <div className="p-3.5 rounded-2xl bg-[#B8F0A8]/35 dark:bg-[#2F6F4E]/25 border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-1">
-            <div className="font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8] flex justify-between">
+          <div className="p-3.5 rounded-2xl bg-primary-soft border border-line space-y-1">
+            <div className="font-bold text-primary-ink flex justify-between">
               <span>
                 {config.appsScriptUrl
                   ? 'Đã gắn Apps Script URL'
                   : 'Chưa gắn Apps Script URL (vào ⚙️ Cài đặt & Key)'}
               </span>
               {config.lastSyncAt && (
-                <span className="font-mono text-[11px]">{config.lastSyncAt}</span>
+                <span className="font-mono text-2xs">{config.lastSyncAt}</span>
               )}
             </div>
-            <div className="text-[11px] text-[#596473] dark:text-[#A8B2C1]">
-              Khóa đồng bộ: <span className="font-mono font-bold">B00_AppSync</span> · Hỗ trợ Push/Pull thư mục Drive, công thức ghim, thẻ Anki và Error_Log.
+            <div className="text-2xs text-ink-muted">
+              Khóa đồng bộ: <span className="font-mono font-semibold">B00_AppSync</span> · Hỗ trợ Push/Pull thư mục Drive, công thức ghim, thẻ Anki và Error_Log.
             </div>
           </div>
 
           <form
             onSubmit={handleSaveAccount}
-            className="p-4 rounded-2xl bg-white dark:bg-[#171B22] border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-3"
+            className="p-4 rounded-2xl bg-surface border border-line space-y-3"
           >
-            <div className="font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+            <div className="font-bold text-primary-ink">
               1. Tài khoản CloudSync (B00_AppSync)
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -623,7 +624,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 value={user}
                 onChange={(e) => setUser(e.target.value)}
                 placeholder="Tài khoản (vd: ngoc-b00)"
-                className="sm:col-span-2 px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs font-semibold"
+                className="sm:col-span-2 px-3 py-2 rounded-xl surface-soft border border-line text-xs font-semibold"
               />
               <input
                 type="password"
@@ -631,7 +632,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
                 placeholder="PIN 4–8 số"
-                className="px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-xs"
+                className="px-3 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
               />
             </div>
 
@@ -651,7 +652,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 {syncBusy ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <CloudUpload className="w-3.5 h-3.5 text-[#2F6F4E] dark:text-[#6EE7A8]" />
+                  <CloudUpload className="w-3.5 h-3.5 text-primary-ink" />
                 )}
                 <span>Push Cloud</span>
               </button>
@@ -661,14 +662,14 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 onClick={onSyncPull}
                 className="nb-btn nb-btn-soft px-3 py-2 disabled:opacity-50"
               >
-                <CloudDownload className="w-3.5 h-3.5 text-[#2F6F4E] dark:text-[#6EE7A8]" />
+                <CloudDownload className="w-3.5 h-3.5 text-primary-ink" />
                 <span>Pull Cloud</span>
               </button>
             </div>
           </form>
 
-          <div className="p-4 rounded-2xl bg-white dark:bg-[#171B22] border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-2.5">
-            <div className="font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+          <div className="p-4 rounded-2xl bg-surface border border-line space-y-2.5">
+            <div className="font-bold text-primary-ink">
               2. Mã Đồng Bộ Nhanh (Không cần Server)
             </div>
             <button
@@ -685,7 +686,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 value={instantCode}
                 onChange={(e) => setInstantCode(e.target.value)}
                 placeholder="Dán mã B00SYNC_... từ thiết bị khác"
-                className="flex-1 px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-xs"
+                className="flex-1 px-3 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
               />
               <button
                 type="button"
@@ -705,30 +706,23 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   );
 };
 
-interface MobileNavGroup {
-  title: string;
-  items: { id: AppModuleId; label: string; shortLabel: string; badge?: string }[];
-}
-
 interface MobileFullMenuProps {
   open: boolean;
   onClose: () => void;
   activeTab: AppModuleId;
-  items: { id: AppModuleId; label: string; shortLabel: string; badge?: string }[];
-  groups?: MobileNavGroup[];
+  badges: Partial<Record<AppModuleId, number>>;
   onSelect: (id: AppModuleId) => void;
-  onOpenSync?: () => void;
-  onOpenSettings?: () => void;
-  theme?: 'dark' | 'light';
-  onToggleTheme?: () => void;
+  onOpenSync: () => void;
+  onOpenSettings: () => void;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
 }
 
 export const MobileFullMenuDrawer: React.FC<MobileFullMenuProps> = ({
   open,
   onClose,
   activeTab,
-  items,
-  groups,
+  badges,
   onSelect,
   onOpenSync,
   onOpenSettings,
@@ -737,104 +731,73 @@ export const MobileFullMenuDrawer: React.FC<MobileFullMenuProps> = ({
 }) => {
   if (!open) return null;
 
-  const sections: MobileNavGroup[] =
-    groups && groups.length > 0 ? groups : [{ title: 'TẤT CẢ CHỨC NĂNG', items }];
-
   return (
     <div
-      className="md:hidden fixed inset-0 z-50 flex items-end bg-[#1B2430]/60 backdrop-blur-xs"
+      className="md:hidden fixed inset-0 z-50 flex items-end bg-scrim"
       role="dialog"
       aria-modal="true"
-      aria-label="Menu đầy đủ tất cả module B00 Arena"
+      aria-label="Tất cả mục trong B00 Arena"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-[#FCF9F2] dark:bg-[#212731] border-t-2 border-[#1B2430] dark:border-[#3E4A5E] rounded-t-3xl w-full max-h-[85vh] flex flex-col shadow-2xl">
-        <div className="w-12 h-1.5 rounded-full bg-[#1B2430]/30 dark:bg-[#3E4A5E] mx-auto mt-2.5" />
-        <div className="px-5 py-3 border-b-2 border-[#1B2430] dark:border-[#3E4A5E] flex items-center justify-between">
-          <h2 className="font-display font-extrabold text-sm">
-            ☰ Menu đầy đủ <mark className="mark-yellow">B00 Arena</mark>
-          </h2>
+      <div className="bg-surface border-t border-line rounded-t-3xl w-full max-h-[85dvh] flex flex-col">
+        <div className="pl-5 pr-3 py-2 border-b border-line flex items-center justify-between">
+          <h2 className="font-semibold text-base">Tất cả mục</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng menu"
-            className="nb-btn nb-btn-soft min-w-[42px] min-h-[42px] flex items-center justify-center"
+            className="rounded-lg text-ink-muted cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-4 overflow-y-auto space-y-4 pb-8">
-          {sections.map((section) => (
-            <div key={section.title} className="space-y-2">
-              <div className="nb-eyebrow px-1">{section.title}</div>
-              <div className="grid grid-cols-1 gap-2">
-                {section.items.map((item) => {
-                  const active = activeTab === item.id;
+        <div className="p-4 overflow-y-auto space-y-5 pb-8">
+          {NAV_AREAS.map((area) => (
+            <section key={area.id} className="space-y-1.5">
+              <h3 className="text-xs font-semibold text-ink-muted">{area.name}</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {area.tabs.map((tab) => {
+                  const active = activeTab === tab.id;
                   return (
                     <button
-                      key={item.id}
+                      key={tab.id}
                       type="button"
                       onClick={() => {
-                        onSelect(item.id);
+                        onSelect(tab.id);
                         onClose();
                       }}
-                      className={`w-full min-h-[46px] text-left px-4 py-3 rounded-xl border-2 text-xs font-extrabold flex items-center justify-between transition-all cursor-pointer ${
-                        active
-                          ? 'bg-[#FDE46B] text-[#1B2430] border-[#1B2430] shadow-[3px_3px_0_#1B2430]'
-                          : 'bg-white dark:bg-[#171B22] border-[#1B2430]/25 dark:border-[#3E4A5E] hover:border-[#1B2430] text-[#1B2430] dark:text-[#F1EFE9]'
+                      aria-current={active ? 'page' : undefined}
+                      className={`nb-btn px-3 text-sm !justify-between text-left ${
+                        active ? 'nb-btn-yellow' : 'nb-btn-soft'
                       }`}
                     >
-                      <span>{item.label}</span>
-                      {item.badge && (
-                        <span
-                          className={`font-mono text-[11px] tabular-nums ${
-                            active ? 'text-[#1B2430]' : 'text-[#2F6F4E] dark:text-[#6EE7A8]'
-                          }`}
-                        >
-                          {item.badge}
+                      <span>{tab.name}</span>
+                      {Boolean(badges[tab.id]) && (
+                        <span className="font-mono text-2xs tabular-nums text-ink-muted">
+                          {badges[tab.id]}
                         </span>
                       )}
                     </button>
                   );
                 })}
               </div>
-            </div>
+            </section>
           ))}
 
-          {(onOpenSync || onOpenSettings || onToggleTheme) && (
-            <div className="pt-3 border-t-2 border-dashed border-[#1B2430]/20 dark:border-[#3E4A5E] grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {onOpenSync && (
-                <button
-                  type="button"
-                  onClick={onOpenSync}
-                  className="nb-btn nb-btn-soft min-h-[44px] px-3.5 py-2.5 text-xs"
-                >
-                  ☁️ Quản lý B00_AppSync
-                </button>
-              )}
-              {onOpenSettings && (
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className="nb-btn nb-btn-soft min-h-[44px] px-3.5 py-2.5 text-xs"
-                >
-                  ⚙️ Cài đặt &amp; Key
-                </button>
-              )}
-              {onToggleTheme && (
-                <button
-                  type="button"
-                  onClick={onToggleTheme}
-                  className="nb-btn nb-btn-soft min-h-[44px] px-3.5 py-2.5 text-xs"
-                >
-                  {theme === 'dark' ? '☀️ Chế độ Sáng' : '🌙 Chế độ Tối'}
-                </button>
-              )}
-            </div>
-          )}
+          <div className="pt-4 border-t border-line grid grid-cols-1 gap-2">
+            <button type="button" onClick={onOpenSync} className="nb-btn nb-btn-soft text-sm">
+              Quản lý đồng bộ
+            </button>
+            <button type="button" onClick={onOpenSettings} className="nb-btn nb-btn-soft text-sm">
+              Cài đặt &amp; API Key
+            </button>
+            <button type="button" onClick={onToggleTheme} className="nb-btn nb-btn-soft text-sm">
+              {theme === 'dark' ? 'Chuyển nền sáng' : 'Chuyển nền tối'}
+            </button>
+          </div>
         </div>
       </div>
     </div>

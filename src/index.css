@@ -1,250 +1,413 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ==========================================================================
+   B00 Arena: Clinical Precision Workspace
+   - Mọi màu khai báo một lần ở :root / html.dark, component chỉ dùng class token
+     (bg-surface, text-ink-muted, border-line...) nên không cần cặp `dark:`.
+   - `*-ink` là biến thể dùng cho CHỮ (đạt WCAG AA trên canvas/surface/sunken/soft).
+     Biến thể gốc (math, chem, bio...) chỉ dùng cho vạch, chấm, thanh tiến độ.
+   ========================================================================== */
+:root {
+  color-scheme: light;
+
+  /* Bề mặt */
+  --canvas: #F6F8FA;
+  --surface: #FFFFFF;
+  --sunken: #EEF2F6;
+  --line: #D3DAE3;
+  --line-strong: #7C8A9B;
+  --ink: #17212E;
+  --ink-muted: #4F5D6E;
+  --inverse: #17212E;
+  --on-inverse: #F6F8FA;
+  --scrim: rgb(15 20 26 / 0.55);
+
+  /* Hành động chính: xanh thép, tách khỏi màu của cả 3 môn */
+  --primary: #1D4E73;
+  --primary-hover: #163D5B;
+  --primary-ink: #1D4E73;
+  --primary-soft: #E4EDF5;
+  --selected: #DCE9F4;
+
+  /* Trạng thái */
+  --success: #15803D;
+  --success-ink: #166534;
+  --success-soft: #E6F6EC;
+  --danger: #B42318;
+  --danger-ink: #A11F15;
+  --danger-soft: #FDECEA;
+  --warn: #B45309;
+  --warn-ink: #92400E;
+  --warn-soft: #FEF3D6;
+
+  /* Môn học */
+  --math: #4F46E5;
+  --math-ink: #4338CA;
+  --math-soft: #ECEBFD;
+  --chem: #059669;
+  --chem-ink: #04684A;
+  --chem-soft: #E1F5EC;
+  --bio: #E11D48;
+  --bio-ink: #B01239;
+  --bio-soft: #FDE8ED;
+
+  /* Cặp thứ 5 của dạng ghép nối */
+  --pair-5: #E9E2F8;
+}
+
+html.dark {
+  color-scheme: dark;
+
+  --canvas: #10151C;
+  --surface: #18202A;
+  --sunken: #202A36;
+  --line: #334050;
+  --line-strong: #77879A;
+  --ink: #E6EBF1;
+  --ink-muted: #A9B5C3;
+  --inverse: #E6EBF1;
+  --on-inverse: #10151C;
+  --scrim: rgb(4 7 10 / 0.7);
+
+  --primary: #2F70A1;
+  --primary-hover: #28618C;
+  --primary-ink: #93C3E8;
+  --primary-soft: #1B3042;
+  --selected: #1F3A50;
+
+  --success: #1A7F42;
+  --success-ink: #7FDCA2;
+  --success-soft: #143023;
+  --danger: #CB3B2F;
+  --danger-ink: #FDA59C;
+  --danger-soft: #3A1C1B;
+  --warn: #A8550F;
+  --warn-ink: #F5C26B;
+  --warn-soft: #35280F;
+
+  --math: #818CF8;
+  --math-ink: #B4BBFC;
+  --math-soft: #26294A;
+  --chem: #34D399;
+  --chem-ink: #6EE0B4;
+  --chem-soft: #12332A;
+  --bio: #FB7185;
+  --bio-ink: #FDA4B2;
+  --bio-soft: #3D1D27;
+
+  --pair-5: #372D50;
+}
+
+/* Nguồn duy nhất cho màu môn: đặt data-subject (hoặc nb-card-*) rồi dùng --subject* */
+[data-subject="Toán học"], .nb-card-math {
+  --subject: var(--math);
+  --subject-ink: var(--math-ink);
+  --subject-soft: var(--math-soft);
+}
+[data-subject="Hóa học"], .nb-card-chem {
+  --subject: var(--chem);
+  --subject-ink: var(--chem-ink);
+  --subject-soft: var(--chem-soft);
+}
+[data-subject="Sinh học"], .nb-card-bio {
+  --subject: var(--bio);
+  --subject-ink: var(--bio-ink);
+  --subject-soft: var(--bio-soft);
+}
+
 @theme {
   --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
   --font-display: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Thang chữ cho phiên học dài: nhỏ nhất 12px */
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1.45;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.6;
+
+  --radius-md: 5px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --radius-3xl: 12px;
 }
 
-/* ==========================================================================
-   THPTQG × VSAT B00 Arena — Playful Neo-Brutalist Study Notebook Tokens
-   ========================================================================== */
-:root {
-  /* Light Mode (Default — Warm Ivory Paper) */
-  --bg-main: #FCF9F2;
-  --bg-card: #FFFFFF;
-  --bg-soft: #F3EEE2;
-  --ink: #1B2430;
-  --border-soft: #1B2430;
-  --border-subtle: #D8D1C2;
-  --text-main: #1B2430;
-  --text-muted: #526071;
-
-  /* Primary Forest Green CTA (distinct from IMAT Arena #427092) */
-  --accent-primary: #2F6F4E;
-  --accent-primary-hover: #24583D;
-  --accent-teal: #2F6F4E;
-  --accent-teal-hover: #24583D;
-  --accent-trap: #E11D48;
-
-  /* Butter Yellow Highlighter */
-  --highlight-yellow: #FDE46B;
-
-  /* Hard Offset Sticker Shadows (Zero Blur) */
-  --card-shadow: #1B2430;
-  --shadow-math: #BDDDFB;
-  --label-math: #335C81;
-  --shadow-chem: #FFD5B8;
-  --label-chem: #8A4B2A;
-  --shadow-bio: #B8F0A8;
-  --label-bio: #3F6A44;
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-inverse: var(--inverse);
+  --color-on-inverse: var(--on-inverse);
+  --color-scrim: var(--scrim);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-selected: var(--selected);
+  --color-success: var(--success);
+  --color-success-ink: var(--success-ink);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-ink: var(--danger-ink);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-warn-ink: var(--warn-ink);
+  --color-warn-soft: var(--warn-soft);
+  --color-math: var(--math);
+  --color-math-ink: var(--math-ink);
+  --color-math-soft: var(--math-soft);
+  --color-chem: var(--chem);
+  --color-chem-ink: var(--chem-ink);
+  --color-chem-soft: var(--chem-soft);
+  --color-bio: var(--bio);
+  --color-bio-ink: var(--bio-ink);
+  --color-bio-soft: var(--bio-soft);
+  --color-pair-5: var(--pair-5);
+  --color-subject: var(--subject, var(--primary));
+  --color-subject-ink: var(--subject-ink, var(--primary-ink));
+  --color-subject-soft: var(--subject-soft, var(--primary-soft));
 }
 
-html.dark {
-  /* Dark Mode (Night Notebook — calm, zero neon) */
-  --bg-main: #171B22;
-  --bg-card: #212731;
-  --bg-soft: #28303D;
-  --ink: #0E1116;
-  --border-soft: #3E4A5E;
-  --border-subtle: #3E4A5E;
-  --text-main: #F1EFE9;
-  --text-muted: #AEB7C4;
+@layer base {
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
 
-  --accent-primary: #3A875F;
-  --accent-primary-hover: #2F6F4E;
-  --accent-teal: #3A875F;
-  --accent-teal-hover: #2F6F4E;
-  --accent-trap: #FB7185;
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
 
-  --highlight-yellow: #E5C54A;
+  button, a, input, select, textarea {
+    touch-action: manipulation;
+  }
 
-  --card-shadow: #0E1116;
-  --shadow-math: #2B4560;
-  --label-math: #9EC8F5;
-  --shadow-chem: #5A3825;
-  --label-chem: #F9C09A;
-  --shadow-bio: #264A2D;
-  --label-bio: #9CE090;
+  /* Vùng chạm tối thiểu 44px (iPad) */
+  button,
+  .nb-btn,
+  select,
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]) {
+    min-height: 44px;
+  }
+  button {
+    min-width: 44px;
+  }
+  button:has(> svg:only-child) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  ::placeholder {
+    color: var(--ink-muted);
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--primary-ink);
+    outline-offset: 2px;
+  }
 }
 
-body {
-  background-color: var(--bg-main);
-  color: var(--text-main);
-  font-family: var(--font-sans);
-  font-size: 15.5px;
-  line-height: 1.65;
-  -webkit-font-smoothing: antialiased;
-  transition: background-color 180ms ease, color 180ms ease;
+@layer components {
+  .surface-card {
+    background-color: var(--surface);
+    border-color: var(--line);
+  }
+  .surface-soft {
+    background-color: var(--sunken);
+    border-color: var(--line);
+  }
+
+  .nb-card,
+  .nb-card-sm {
+    background-color: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+
+  /* Thẻ thuộc một môn: vạch màu ở mép trên, luôn đi cùng nhãn chữ */
+  .nb-card-math,
+  .nb-card-chem,
+  .nb-card-bio {
+    border-top: 3px solid var(--subject);
+  }
+
+  .nb-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-width: 44px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+  .nb-btn:disabled {
+    cursor: not-allowed;
+  }
+  .nb-btn-primary {
+    background-color: var(--primary);
+    border-color: var(--primary);
+    color: #FFFFFF;
+  }
+  .nb-btn-primary:hover:not(:disabled) {
+    background-color: var(--primary-hover);
+  }
+  .nb-btn-soft {
+    background-color: var(--surface);
+    color: var(--ink);
+  }
+  .nb-btn-soft:hover:not(:disabled) {
+    background-color: var(--sunken);
+    border-color: var(--line-strong);
+  }
+  .nb-btn:active:not(:disabled) {
+    border-color: var(--ink);
+  }
+
+  /* Trạng thái đang chọn */
+  .nb-btn-yellow {
+    background-color: var(--selected);
+    border-color: var(--primary-ink);
+    color: var(--ink);
+  }
+
+  /* Nút lọc theo môn: chấm màu + nhãn chữ */
+  .nb-btn[data-subject="Toán học"]::before,
+  .nb-btn[data-subject="Hóa học"]::before,
+  .nb-btn[data-subject="Sinh học"]::before {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background-color: var(--subject);
+  }
+  .nb-btn-yellow[data-subject="Toán học"],
+  .nb-btn-yellow[data-subject="Hóa học"],
+  .nb-btn-yellow[data-subject="Sinh học"] {
+    background-color: var(--subject-soft);
+    border-color: var(--subject);
+    color: var(--subject-ink);
+  }
+
+  .nb-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .subject-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.0625rem 0.5rem;
+    border-radius: 4px;
+    background-color: var(--subject-soft, var(--sunken));
+    color: var(--subject-ink, var(--ink-muted));
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+
+  .mark-yellow {
+    background: none;
+    color: inherit;
+  }
+
+  .nb-eyebrow {
+    font-size: 0.75rem;
+    letter-spacing: 0.03em;
+    font-weight: 600;
+  }
+
+  .nb-link-sketch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    text-decoration-color: var(--line-strong);
+    cursor: pointer;
+  }
+  .nb-link-sketch:hover {
+    color: var(--primary-ink);
+    text-decoration-color: currentColor;
+  }
+
+  .nb-trap-box {
+    background-color: var(--danger-soft);
+    border: 1px solid var(--danger);
+    border-radius: 6px;
+    color: var(--danger-ink);
+  }
+
+  .nb-reading-zone {
+    background-color: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+
+  /* Vùng đọc nằm trong thẻ không vẽ thêm khung (class border/bg riêng vẫn thắng) */
+  .nb-card .nb-reading-zone,
+  .nb-card-sm .nb-reading-zone {
+    border-width: 0;
+    background-color: transparent;
+  }
+
+  .formula-math-box {
+    background-color: var(--sunken);
+    color: var(--ink);
+    border-color: var(--line);
+    font-size: 17px;
+    line-height: 1.8;
+  }
 }
 
-h1, h2, h3, h4 {
-  font-family: var(--font-display);
-  letter-spacing: -0.02em;
-}
-
-button, a, input, select, textarea {
-  touch-action: manipulation;
-}
-
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
-  outline: 2.5px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-/* Base Surface Helpers (keep legacy classes styled in Warm Ivory / Night Notebook) */
-.surface-card {
-  background-color: var(--bg-card);
-  border-color: var(--border-subtle);
-}
-
-.surface-soft {
-  background-color: var(--bg-soft);
-  border-color: var(--border-subtle);
-}
-
-/* Neo-Brutalist Study Notebook Cards (Flat Zero-Blur Sticker Shadows) */
-.nb-card {
-  background-color: var(--bg-card);
-  border: 2.5px solid var(--border-soft);
-  border-radius: 22px;
-  box-shadow: 6px 6px 0 0 var(--card-shadow);
-}
-
-.nb-card-sm {
-  background-color: var(--bg-card);
-  border: 2px solid var(--border-soft);
-  border-radius: 18px;
-  box-shadow: 3px 3px 0 0 var(--card-shadow);
-}
-
-.nb-card-math {
-  --card-shadow: var(--shadow-math);
-}
-
-.nb-card-chem {
-  --card-shadow: var(--shadow-chem);
-}
-
-.nb-card-bio {
-  --card-shadow: var(--shadow-bio);
-}
-
-/* Neo-Brutalist Tactile Buttons & Badges */
-.nb-btn {
-  border: 2.5px solid var(--border-soft);
-  border-radius: 14px;
-  font-weight: 700;
-  box-shadow: 3px 3px 0 0 var(--ink);
-  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 110ms ease,
-    background-color 120ms ease;
-}
-
-.nb-btn:active:not(:disabled) {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 0 var(--ink);
-}
-
-.nb-btn-primary {
-  background-color: var(--accent-primary);
-  color: #FFFFFF;
-}
-
-.nb-btn-primary:hover:not(:disabled) {
-  background-color: var(--accent-primary-hover);
-}
-
-.nb-btn-soft {
-  background-color: var(--bg-card);
-  color: var(--text-main);
-}
-
-.nb-btn-soft:hover:not(:disabled) {
-  background-color: var(--bg-soft);
-}
-
-.nb-btn-yellow {
-  background-color: var(--highlight-yellow);
-  color: #1B2430;
-}
-
-.nb-badge {
-  border: 2.5px solid var(--border-soft);
-  border-radius: 12px;
-  font-weight: 800;
-  box-shadow: 2.5px 2.5px 0 0 var(--ink);
-}
-
-/* Hand-Drawn Butter Yellow Highlighter Swipe (Bottom Half of Word) */
-.mark-yellow {
-  background: linear-gradient(
-    180deg,
-    transparent 46%,
-    var(--highlight-yellow) 46%,
-    var(--highlight-yellow) 92%,
-    transparent 92%
-  );
-  color: inherit;
-  padding: 0 0.16em;
-  border-radius: 4px;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-
-html.dark .mark-yellow {
-  background: var(--highlight-yellow);
-  color: #171B22;
-  padding: 0.04em 0.24em;
-  border-radius: 6px;
-}
-
-.nb-eyebrow {
-  font-size: 11.5px;
-  letter-spacing: 0.08em;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.nb-link-sketch {
-  text-decoration: underline;
-  text-decoration-thickness: 2.5px;
-  text-underline-offset: 4px;
-  text-decoration-color: var(--accent-primary);
-  font-weight: 700;
-}
-
-.nb-link-sketch:hover {
-  color: var(--accent-primary);
-}
-
-/* Long-Form Reading Zone (Clean paper, gentle border, max 740px measure) */
+/* Ngoài layer: cỡ chữ và độ rộng vùng đọc không bị utility ghi đè */
 .nb-reading-zone {
-  background-color: var(--bg-card);
-  border: 1.5px solid var(--border-subtle);
-  border-radius: 18px;
   max-width: 740px;
-  font-size: 15.5px;
-  line-height: 1.65;
+  font-size: 1rem;
+  line-height: 1.7;
 }
 
-/* Dashed Crimson Exam Trap Box */
-.nb-trap-box {
-  background-color: #FFF5F7;
-  border: 2px dashed #E11D48;
-  border-radius: 14px;
-  color: #881337;
+/* Nút nằm giữa dòng chữ (từ khóa che mờ) giữ chiều cao của dòng */
+button.inline-term {
+  display: inline;
+  min-width: 0;
+  min-height: 0;
 }
 
-html.dark .nb-trap-box {
-  background-color: rgba(136, 19, 55, 0.22);
-  border: 2px dashed #FB7185;
-  color: #FFE4E6;
+.no-scrollbar {
+  scrollbar-width: none;
 }
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @keyframes dashFlow {
@@ -268,26 +431,9 @@ html.dark .nb-trap-box {
   .animate-dash-flow-reverse {
     animation: none;
   }
-  .nb-btn:active:not(:disabled) {
-    transform: none;
-  }
 }
 
-/* KaTeX High-Contrast Formula Typography & Mobile Swipe Support */
-.formula-math-box {
-  background-color: #FCF9F2;
-  color: #1B2430;
-  border-color: #D8D1C2;
-  font-size: 17px;
-  line-height: 1.8;
-}
-
-html.dark .formula-math-box {
-  background-color: #171B22;
-  color: #F1EFE9;
-  border-color: #3E4A5E;
-}
-
+/* KaTeX */
 .formula-math-scroll {
   overflow-x: auto;
   overflow-y: hidden;

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SubjectBadge } from './SubjectBadge';
 import {
   ArrowLeft,
   BookOpen,
@@ -1188,7 +1189,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
         return (
           <strong
             key={keyId}
-            className="font-bold text-[#1B2430] dark:text-[#F1EFE9] bg-[#FDE46B]/55 dark:bg-[#E5C54A]/25 px-1 rounded"
+            className="font-semibold text-ink bg-selected px-1 rounded"
           >
             <MathText text={inner} />
           </strong>
@@ -1203,10 +1204,10 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
             setRevealedKeys((prev) => ({ ...prev, [keyId]: !prev[keyId] }))
           }
           title="Chạm để hiện/ẩn từ khóa"
-          className={`inline mx-0.5 px-1.5 py-0.5 rounded font-bold transition-all cursor-pointer ${
+          className={`inline-term mx-0.5 px-1.5 py-0.5 rounded font-semibold transition-all cursor-pointer ${
             revealed
-              ? 'bg-[#2F6F4E]/15 text-[#2F6F4E] dark:text-[#6EE7A8]'
-              : 'bg-[#FDE46B]/65 dark:bg-[#E5C54A]/30 text-[#1B2430] dark:text-[#F1EFE9] select-none blur-[4.5px] hover:blur-[2px]'
+              ? 'bg-primary-soft text-primary-ink'
+              : 'bg-selected text-ink select-none blur-[4.5px] hover:blur-[2px]'
           }`}
         >
           <MathText text={inner} />
@@ -1227,14 +1228,14 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => setTeacherDropdownZone(isOpen ? null : zone)}
-            className="nb-btn nb-btn-yellow px-2.5 py-1.5 text-xs min-h-[36px] max-w-full inline-flex items-center gap-1.5"
+            className="nb-btn nb-btn-yellow px-2.5 py-1.5 text-xs min-h-[44px] max-w-full inline-flex items-center gap-1.5"
             title="Đổi nhanh thầy/cô cùng môn (nhớ vị trí học dở từng người)"
           >
             <span aria-hidden="true">👨‍🏫</span>
-            <span className="font-bold text-[#1B2430]/75 hidden sm:inline">
+            <span className="font-semibold text-ink hidden sm:inline">
               Đổi thầy/cô:
             </span>
-            <span className="font-extrabold text-[#1B2430] truncate max-w-[165px]">
+            <span className="font-bold text-ink truncate max-w-[165px]">
               {activeCourseShortName}
             </span>
             <ChevronDown
@@ -1271,7 +1272,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
               e.preventDefault();
               handleSaveAlias(activeCourseKey);
             }}
-            className="mt-2 p-2.5 rounded-xl bg-white dark:bg-[#212731] border-2 border-[#1B2430] dark:border-[#E5C54A] shadow-[3px_3px_0_0_#1B2430] flex items-center gap-1.5"
+            className="mt-2 p-2.5 rounded-xl bg-surface border border-line flex items-center gap-1.5"
           >
             <input
               type="text"
@@ -1280,11 +1281,11 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
               placeholder="VD: Cô Ngọc Huyền, Thầy Phạm Thắng..."
               maxLength={40}
               autoFocus
-              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg surface-soft border border-[#1B2430]/30 dark:border-[#3E4A5E] text-xs font-semibold"
+              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg surface-soft border border-line text-xs font-semibold"
             />
             <button
               type="submit"
-              className="nb-btn nb-btn-primary px-2.5 py-1.5 text-[11px] shrink-0"
+              className="nb-btn nb-btn-primary px-2.5 py-1.5 text-2xs shrink-0"
             >
               Lưu
             </button>
@@ -1301,8 +1302,8 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
 
         {/* Same-Subject Teacher Dropdown Menu */}
         {isOpen && (
-          <div className="mt-2 absolute left-0 right-0 sm:right-auto sm:min-w-[300px] max-w-[340px] z-30 rounded-2xl bg-[#FCF9F2] dark:bg-[#212731] border-2 border-[#1B2430] dark:border-[#E5C54A] shadow-[5px_5px_0_0_#1B2430] overflow-hidden">
-            <div className="px-3 py-2 border-b-2 border-[#1B2430]/20 dark:border-[#3E4A5E] bg-[#F3EEE2] dark:bg-[#171B22] flex items-center justify-between text-[11px] font-extrabold text-[#1B2430] dark:text-[#F1EFE9]">
+          <div className="mt-2 absolute left-0 right-0 sm:right-auto sm:min-w-[300px] max-w-[340px] z-30 rounded-2xl bg-canvas border border-line overflow-hidden">
+            <div className="px-3 py-2 border-b border-line bg-sunken flex items-center justify-between text-2xs font-bold text-ink">
               <span>
                 Thầy/Cô môn {activeCourse.subject} ({sameSubjectCourses.length})
               </span>
@@ -1335,46 +1336,46 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                         void handleOpenCourse(c, false);
                       }
                     }}
-                    className={`w-full text-left px-2.5 py-2 rounded-xl border-2 transition-all cursor-pointer flex items-start justify-between gap-2 ${
+                    className={`w-full text-left px-2.5 py-2 rounded-xl border transition-all cursor-pointer flex items-start justify-between gap-2 ${
                       isSelected
-                        ? 'bg-[#FDE46B]/70 dark:bg-[#2F6F4E]/40 border-[#1B2430] dark:border-[#E5C54A]'
-                        : 'bg-white dark:bg-[#171B22] border-transparent hover:border-[#1B2430]/40'
+                        ? 'bg-selected border-primary'
+                        : 'bg-surface border-transparent hover:border-line-strong'
                     }`}
                   >
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex items-center gap-1.5 text-xs font-display font-extrabold text-[#1B2430] dark:text-[#F1EFE9]">
+                      <div className="flex items-center gap-1.5 text-xs font-display font-bold text-ink">
                         {pinned && (
-                          <span aria-hidden="true" className="text-[11px]">
+                          <span aria-hidden="true" className="text-2xs">
                             ⭐
                           </span>
                         )}
                         <span className="truncate">{shortName}</span>
                       </div>
-                      <div className="text-[10.5px] text-[#596473] dark:text-[#A8B2C1] line-clamp-1">
+                      <div className="text-2xs text-ink-muted line-clamp-1">
                         {c.title}
                       </div>
                       {savedPos?.tabName && (
-                        <div className="text-[10px] font-mono text-[#2F6F4E] dark:text-[#6EE7A8] truncate">
+                        <div className="text-2xs font-mono text-primary-ink truncate">
                           Đang dở: {savedPos.tabName}
                           {savedPos.lessonTitle ? ` · ${savedPos.lessonTitle}` : ''}
                         </div>
                       )}
                     </div>
                     {isSelected && (
-                      <Check className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
+                      <Check className="w-4 h-4 text-success-ink shrink-0 mt-0.5" />
                     )}
                   </button>
                 );
               })}
             </div>
-            <div className="p-2 border-t border-[#1B2430]/15 dark:border-[#3E4A5E] bg-[#F3EEE2]/70 dark:bg-[#171B22]">
+            <div className="p-2 border-t border-line bg-sunken">
               <button
                 type="button"
                 onClick={() => {
                   setTeacherDropdownZone(null);
                   setNavLevel(1);
                 }}
-                className="w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold text-[#2F6F4E] dark:text-[#6EE7A8] hover:bg-white dark:hover:bg-[#212731] transition-colors cursor-pointer text-left"
+                className="w-full py-1.5 px-2.5 rounded-lg text-2xs font-semibold text-primary-ink hover:bg-surface transition-colors cursor-pointer text-left"
               >
                 ← Tất cả khóa trong Sheet tổng
               </button>
@@ -1402,24 +1403,24 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
         className={`nb-card-sm ${activeSubjectAccent.cardClass} p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3`}
       >
         <div className="min-w-0 space-y-1">
-          <div className="nb-eyebrow text-[#2F6F4E] dark:text-[#6EE7A8]">
+          <div className="nb-eyebrow text-primary-ink">
             KHO KHÓA HỌC 2K9 XPS · SHEET TỔNG → KHÓA → DRIVE VIDEO &amp; PDF
           </div>
-          <h1 className="font-display font-extrabold text-xl sm:text-2xl tracking-tight text-[#1B2430] dark:text-[#F1EFE9]">
-            🎓 <mark className="mark-yellow">Kho Khóa 2K9 XPS</mark>
+          <h1 className="font-display font-bold text-xl sm:text-2xl tracking-tight text-ink">
+            <mark className="mark-yellow">Kho Khóa 2K9 XPS</mark>
           </h1>
-          <p className="text-xs sm:text-sm text-[#4A5568] dark:text-[#AEB7C4]">
+          <p className="text-xs sm:text-sm text-ink-muted">
             Đổi nhanh thầy/cô cùng môn, tick hoàn thành từng bài/Video/PDF và đồng bộ tiến độ xuyên thiết bị qua <code className="font-mono">B00_AppSync</code>.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowScriptHint((prev) => !prev)}
             className="nb-btn nb-btn-soft px-3 py-2 text-xs whitespace-nowrap"
           >
-            <Code2 className="w-3.5 h-3.5 text-[#2F6F4E] dark:text-[#6EE7A8]" />
+            <Code2 className="w-3.5 h-3.5 text-primary-ink" />
             <span>{showScriptHint ? 'Ẩn API Schema' : '3 Action Apps Script'}</span>
           </button>
           <button
@@ -1437,7 +1438,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
       {showScriptHint && (
         <div className="nb-card-sm p-4 space-y-2 text-xs">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+            <span className="font-bold text-primary-ink">
               Định dạng POST (text/plain;charset=utf-8) cho 3 Action Apps Script
             </span>
             <button
@@ -1446,13 +1447,13 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                 void copyTextSafe(XPS_APPS_SCRIPT_SNIPPET);
                 onNotify('Đã sao chép mẫu cấu trúc 3 action XPS.');
               }}
-              className="nb-btn nb-btn-soft px-2.5 py-1 text-[11px]"
+              className="nb-btn nb-btn-soft px-2.5 py-1 text-2xs"
             >
               <Copy className="w-3 h-3" />
               <span>Copy</span>
             </button>
           </div>
-          <pre className="p-3 rounded-xl surface-soft border border-[#1B2430]/20 dark:border-[#3E4A5E] font-mono text-[11px] overflow-x-auto leading-relaxed">
+          <pre className="p-3 rounded-xl surface-soft border border-line font-mono text-2xs overflow-x-auto leading-relaxed">
             {XPS_APPS_SCRIPT_SNIPPET}
           </pre>
         </div>
@@ -1460,13 +1461,13 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
 
       {/* Unconfigured Banner */}
       {!isConfigured && (
-        <div className="nb-card nb-card-math p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="nb-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="font-display font-extrabold text-base text-[#1B2430] dark:text-[#F1EFE9]">
+            <div className="font-display font-bold text-base text-ink">
               Chưa gắn đủ Link kết nối Kho Khóa 2K9 XPS
             </div>
-            <p className="text-xs sm:text-sm text-[#4A5568] dark:text-[#AEB7C4] leading-relaxed">
-              Vào <strong>⚙️ Cài đặt</strong> để dán <strong>Google Apps Script URL (/exec)</strong>
+            <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+              Vào <strong>Cài đặt</strong> để dán <strong>Google Apps Script URL (/exec)</strong>
               {!hasValidScript ? ' (chưa có)' : ' (đã có ✓)'} và{' '}
               <strong>Link Sheet tổng 2K9 XPS</strong>
               {!masterSheetUrl ? ' (chưa có)' : ' (đã có ✓)'}. Cấu hình tự lưu vào{' '}
@@ -1493,7 +1494,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
           className="lg:col-span-5 xl:col-span-4 nb-card-sm flex flex-col overflow-hidden lg:sticky lg:top-[74px] lg:max-h-[calc(100vh-96px)]"
         >
           {/* Left Pane Navigation Bar */}
-          <div className="p-3 border-b-2 border-[#1B2430] dark:border-[#3E4A5E] bg-[#F3EEE2] dark:bg-[#1C222B] space-y-2.5">
+          <div className="p-3 border-b border-line bg-sunken space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 {navLevel > 1 ? (
@@ -1507,12 +1508,12 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                     <span>{navLevel === 2 ? 'Tất cả khóa' : 'Quay lại'}</span>
                   </button>
                 ) : (
-                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-[10px] bg-[#FDE46B] border-2 border-[#1B2430] text-[#1B2430] shrink-0">
+                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-selected border border-primary text-ink shrink-0">
                     <GraduationCap className="w-4 h-4" />
                   </span>
                 )}
                 <div className="min-w-0">
-                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#596473] dark:text-[#A8B2C1]">
+                  <div className="text-2xs font-semibold uppercase tracking-wider text-ink-muted">
                     {navLevel === 1
                       ? 'Cấp 1 · Danh sách khóa'
                       : navLevel === 2
@@ -1521,7 +1522,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                           ? `Cấp 3 · Thư mục con (${folderStack.length - 1})`
                           : 'Cấp 3 · Video & PDF bài học'}
                   </div>
-                  <div className="font-display font-extrabold text-xs text-[#1B2430] dark:text-[#F1EFE9] truncate">
+                  <div className="font-display font-bold text-xs text-ink truncate">
                     {navLevel === 1
                       ? `${courses.length} khóa 2K9 XPS${catalogFetchedAt ? ` · ${catalogFetchedAt}` : ''}`
                       : navLevel === 2
@@ -1554,17 +1555,17 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                 {/* Thin Course Completion Progress Bar */}
                 {courseProgressStats.total > 0 && (
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px] font-mono font-bold tabular-nums">
-                      <span className="text-[#16A34A] dark:text-[#4ADE80]">
+                    <div className="flex items-center justify-between text-2xs font-mono font-semibold tabular-nums">
+                      <span className="text-success-ink">
                         Tiến độ khóa: {courseProgressStats.done}/{courseProgressStats.total} bài
                       </span>
-                      <span className="text-[#1B2430] dark:text-[#F1EFE9]">
+                      <span className="text-ink">
                         {courseProgressStats.pct}%
                       </span>
                     </div>
-                    <div className="w-full h-1.5 rounded-full bg-[#1B2430]/10 dark:bg-[#3E4A5E]/60 overflow-hidden">
+                    <div data-subject={activeCourse.subject} className="w-full h-1.5 rounded-full bg-line overflow-hidden">
                       <div
-                        className="h-full bg-[#16A34A] transition-all duration-200"
+                        className="h-full bg-subject transition-all duration-200"
                         style={{ width: `${courseProgressStats.pct}%` }}
                       />
                     </div>
@@ -1577,7 +1578,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
           {/* LEVEL 1: COURSE CATALOG */}
           {navLevel === 1 && (
             <div className="flex-1 flex flex-col min-h-0">
-              <div className="p-3 border-b border-[#1B2430]/15 dark:border-[#3E4A5E] space-y-2.5 bg-[#FCF9F2] dark:bg-[#171B22]">
+              <div className="p-3 border-b border-line space-y-2.5 bg-canvas">
                 {/* Quick Subject Filter Pills (Toán / Hoá / Sinh jumps to saved default teacher if set) */}
                 <div className="flex flex-wrap gap-1.5">
                   {FILTER_OPTIONS.map((opt) => {
@@ -1589,10 +1590,10 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                         key={opt.key}
                         type="button"
                         onClick={() => handleSelectCatalogFilter(opt.key)}
-                        className={`px-2.5 py-1.5 rounded-[10px] border-2 text-[11px] font-display font-bold transition-all cursor-pointer whitespace-nowrap ${
+                        className={`px-2.5 py-1.5 rounded-lg border text-2xs font-display font-semibold transition-all cursor-pointer whitespace-nowrap ${
                           active
-                            ? 'bg-[#FDE46B] text-[#1B2430] border-[#1B2430] shadow-[2px_2px_0_0_#1B2430]'
-                            : 'bg-white dark:bg-[#212731] text-[#4A5568] dark:text-[#CBD5E1] border-[#1B2430]/25 dark:border-[#3E4A5E] hover:border-[#1B2430]'
+                            ? 'bg-selected text-ink border-primary'
+                            : 'bg-surface text-ink-muted border-line hover:border-line-strong'
                         }`}
                       >
                         {opt.label}
@@ -1605,7 +1606,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                 {/* Quick Resume Default Teacher per Subject Strip */}
                 {savedDefaultShortcuts.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span className="text-[10.5px] font-bold text-[#596473] dark:text-[#A8B2C1]">
+                    <span className="text-2xs font-semibold text-ink-muted">
                       Đang theo học:
                     </span>
                     {savedDefaultShortcuts.map((item) => (
@@ -1613,7 +1614,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                         key={item.subject}
                         type="button"
                         onClick={() => void handleOpenCourse(item.course, false)}
-                        className="px-2 py-1 rounded-lg bg-[#2F6F4E]/10 dark:bg-[#2F6F4E]/30 border border-[#2F6F4E]/40 text-[10.5px] font-bold text-[#2F6F4E] dark:text-[#6EE7A8] hover:bg-[#2F6F4E]/20 transition-colors cursor-pointer truncate max-w-[180px]"
+                        className="px-2 py-1 rounded-lg bg-primary-soft border border-primary text-2xs font-semibold text-primary-ink hover:bg-primary-soft transition-colors cursor-pointer truncate max-w-[180px]"
                         title={`Mở thẳng khóa ${item.subject}: ${item.shortName}`}
                       >
                         {item.subject.replace(' học', '')}: {item.shortName} →
@@ -1624,39 +1625,39 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
 
                 {/* Teacher / Course Search Box */}
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#596473] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Tìm tên khóa học, thầy/cô..."
-                    className="w-full pl-8 pr-3 py-2 rounded-xl bg-white dark:bg-[#212731] border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs font-medium"
+                    className="w-full pl-8 pr-3 py-2 rounded-xl bg-surface border border-line text-xs font-medium"
                   />
                 </div>
               </div>
 
               <div className="flex-1 overflow-y-auto p-3 space-y-2 max-h-[520px] lg:max-h-none">
                 {catalogLoading && courses.length === 0 && (
-                  <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-[#596473] dark:text-[#A8B2C1]">
-                    <Loader2 className="w-5 h-5 animate-spin text-[#2F6F4E]" />
+                  <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-ink-muted">
+                    <Loader2 className="w-5 h-5 animate-spin text-primary-ink" />
                     <span>Đang tải danh sách khóa từ Sheet tổng 2K9 XPS...</span>
                   </div>
                 )}
 
                 {catalogError && (
                   <div className="nb-trap-box text-xs space-y-2">
-                    <div className="font-bold text-[#E11D48] dark:text-rose-400">
+                    <div className="font-semibold text-danger-ink">
                       ⚠️ Không tải được danh sách khóa
                     </div>
-                    <p className="text-[#4C0519] dark:text-rose-100 leading-relaxed">
+                    <p className="text-danger-ink leading-relaxed">
                       {catalogError}
                     </p>
                   </div>
                 )}
 
                 {!catalogLoading && !catalogError && filteredCourses.length === 0 && (
-                  <div className="py-10 px-4 text-center space-y-2 text-xs text-[#596473] dark:text-[#A8B2C1]">
-                    <div className="font-display font-bold text-sm text-[#1B2430] dark:text-[#F1EFE9]">
+                  <div className="py-10 px-4 text-center space-y-2 text-xs text-ink-muted">
+                    <div className="font-display font-semibold text-sm text-ink">
                       {courses.length === 0
                         ? 'Chưa có khóa học nào được nạp'
                         : subjectFilter === 'PINNED'
@@ -1689,7 +1690,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                   return (
                     <div
                       key={cKey}
-                      className="rounded-[16px] bg-white dark:bg-[#171B22] border-2 border-[#1B2430]/80 dark:border-[#3E4A5E] hover:border-[#1B2430] hover:shadow-[3px_3px_0_0_#1B2430] dark:hover:shadow-[3px_3px_0_0_#0E1116] transition-all overflow-hidden"
+                      className="rounded-lg bg-surface border border-line hover:border-line-strong transition-all overflow-hidden"
                     >
                       <div
                         onClick={() => void handleOpenCourse(course, false)}
@@ -1704,27 +1705,25 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                         className="group w-full text-left p-3 cursor-pointer flex items-start justify-between gap-2"
                       >
                         <div className="min-w-0 space-y-1 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                            <span className={accent.textColor}>
-                              {course.subjectRaw || course.subject}
-                            </span>
-                            <span aria-hidden="true" className="text-[#94A3B8]">
+                          <div className="flex flex-wrap items-center gap-1.5 text-2xs font-semibold">
+                            <SubjectBadge subject={course.subject} />
+                            <span aria-hidden="true" className="text-ink-muted">
                               ·
                             </span>
-                            <span className="text-[#1B2430] dark:text-[#F1EFE9] font-extrabold truncate">
+                            <span className="text-ink font-bold truncate">
                               {shortName}
                             </span>
                             {isDefaultForSubj && (
-                              <span className="text-[10px] font-bold text-[#16A34A] dark:text-[#4ADE80]">
+                              <span className="text-2xs font-semibold text-success-ink">
                                 · Mặc định
                               </span>
                             )}
                           </div>
-                          <div className="font-display font-bold text-[12.5px] leading-snug text-[#4A5568] dark:text-[#CBD5E1] group-hover:text-[#2F6F4E] dark:group-hover:text-[#6EE7A8] transition-colors line-clamp-2">
+                          <div className="font-display font-semibold text-xs leading-snug text-ink-muted group-hover:text-primary-ink transition-colors line-clamp-2">
                             {course.title}
                           </div>
                           {savedPos?.tabName && (
-                            <div className="text-[10.5px] font-mono text-[#2F6F4E] dark:text-[#6EE7A8] truncate">
+                            <div className="text-2xs font-mono text-primary-ink truncate">
                               Đang dở: {savedPos.tabName}
                               {savedPos.lessonTitle ? ` · ${savedPos.lessonTitle}` : ''}
                             </div>
@@ -1743,7 +1742,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                             }}
                             title="Sửa tên hiển thị ngắn"
                             aria-label="Sửa tên hiển thị ngắn"
-                            className="w-8 h-8 rounded-[10px] border-2 bg-[#FCF9F2] dark:bg-[#212731] border-[#1B2430]/20 dark:border-[#3E4A5E] text-[#64748B] hover:border-[#1B2430] flex items-center justify-center cursor-pointer"
+                            className="w-8 h-8 rounded-lg border bg-canvas border-line text-ink-muted hover:border-line-strong flex items-center justify-center cursor-pointer"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -1755,17 +1754,17 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                             }}
                             title={isPinned ? 'Bỏ ghim khóa này' : 'Ghim khóa đang học'}
                             aria-label={isPinned ? 'Bỏ ghim khóa này' : 'Ghim khóa đang học'}
-                            className={`w-8 h-8 rounded-[10px] border-2 flex items-center justify-center transition-colors cursor-pointer ${
+                            className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                               isPinned
-                                ? 'bg-[#FDE46B] border-[#1B2430] text-[#1B2430]'
-                                : 'bg-[#FCF9F2] dark:bg-[#212731] border-[#1B2430]/25 dark:border-[#3E4A5E] text-[#64748B] hover:border-[#1B2430]'
+                                ? 'bg-selected border-primary text-ink'
+                                : 'bg-canvas border-line text-ink-muted hover:border-line-strong'
                             }`}
                           >
                             <Star
                               className={`w-3.5 h-3.5 ${isPinned ? 'fill-current' : ''}`}
                             />
                           </button>
-                          <ChevronRight className="w-4 h-4 text-[#64748B] group-hover:translate-x-0.5 transition-transform" />
+                          <ChevronRight className="w-4 h-4 text-ink-muted group-hover:translate-x-0.5 transition-transform" />
                         </div>
                       </div>
 
@@ -1775,7 +1774,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                             e.preventDefault();
                             handleSaveAlias(cKey);
                           }}
-                          className="px-3 pb-3 pt-1 flex items-center gap-1.5 border-t border-dashed border-[#1B2430]/15 dark:border-[#3E4A5E]"
+                          className="px-3 pb-3 pt-1 flex items-center gap-1.5 border-t border-dashed border-line"
                         >
                           <input
                             type="text"
@@ -1784,11 +1783,11 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                             placeholder="Đặt tên ngắn (VD: Cô Ngọc Huyền)..."
                             maxLength={40}
                             autoFocus
-                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg surface-soft border border-[#1B2430]/30 dark:border-[#3E4A5E] text-xs"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg surface-soft border border-line text-xs"
                           />
                           <button
                             type="submit"
-                            className="nb-btn nb-btn-primary px-2.5 py-1.5 text-[11px]"
+                            className="nb-btn nb-btn-primary px-2.5 py-1.5 text-2xs"
                           >
                             Lưu
                           </button>
@@ -1813,7 +1812,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
           {navLevel === 2 && (
             <div className="flex-1 flex flex-col min-h-0">
               {activeCourse && (
-                <div className="p-3 border-b border-[#1B2430]/15 dark:border-[#3E4A5E] bg-[#FCF9F2] dark:bg-[#171B22] space-y-2.5">
+                <div className="p-3 border-b border-line bg-canvas space-y-2.5">
                   {/* Pill Tab Bar (STEP 1, LIVE C, CHUYÊN ĐỀ...) */}
                   {courseDetail && courseDetail.tabs.length > 0 && (
                     <div
@@ -1828,10 +1827,10 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                             key={tab.name}
                             type="button"
                             onClick={() => handleSelectCourseTab(tab.name)}
-                            className={`px-3 py-1.5 rounded-full border-2 text-[11px] font-display font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                            className={`px-3 py-1.5 rounded-full border text-2xs font-display font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                               isActive
-                                ? 'bg-[#2F6F4E] text-white border-[#1B2430] shadow-[2px_2px_0_0_#1B2430]'
-                                : 'bg-white dark:bg-[#212731] text-[#1B2430] dark:text-[#F1EFE9] border-[#1B2430]/30 dark:border-[#3E4A5E] hover:border-[#1B2430]'
+                                ? 'bg-primary text-white border-line'
+                                : 'bg-surface text-ink border-line hover:border-line-strong'
                             }`}
                           >
                             {tab.name}{' '}
@@ -1844,7 +1843,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
 
                   {/* 3 Progress Filter Pills: Tất cả | Chưa học | Đã xong */}
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F3EEE2] dark:bg-[#212731] border border-[#1B2430]/20 dark:border-[#3E4A5E]">
+                    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-sunken border border-line">
                       {LESSON_PROGRESS_FILTERS.map((f) => {
                         const active = lessonProgressFilter === f.key;
                         const count =
@@ -1858,14 +1857,14 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                             key={f.key}
                             type="button"
                             onClick={() => setLessonProgressFilter(f.key)}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-display font-bold transition-all cursor-pointer whitespace-nowrap ${
+                            className={`px-2.5 py-1 rounded-lg text-2xs font-display font-semibold transition-all cursor-pointer whitespace-nowrap ${
                               active
-                                ? 'bg-white dark:bg-[#171B22] text-[#1B2430] dark:text-[#F1EFE9] shadow-xs border border-[#1B2430]/30 dark:border-[#E5C54A]'
-                                : 'text-[#596473] dark:text-[#A8B2C1] hover:text-[#1B2430]'
+                                ? 'bg-surface text-ink shadow-xs border border-line'
+                                : 'text-ink-muted hover:text-ink'
                             }`}
                           >
                             {f.label}{' '}
-                            <span className="font-mono text-[10px] tabular-nums opacity-80">
+                            <span className="font-mono text-2xs tabular-nums opacity-80">
                               {count}
                             </span>
                           </button>
@@ -1876,10 +1875,10 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => handleTogglePinCourse(activeCourse)}
-                      className={`px-2.5 py-1 rounded-[10px] border-2 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-lg border text-2xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
                         isCoursePinned(activeCourse)
-                          ? 'bg-[#FDE46B] border-[#1B2430] text-[#1B2430]'
-                          : 'bg-white dark:bg-[#212731] border-[#1B2430]/30 dark:border-[#3E4A5E]'
+                          ? 'bg-selected border-primary text-ink'
+                          : 'bg-surface border-line'
                       }`}
                     >
                       <Star
@@ -1893,13 +1892,13 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
 
                   {/* Quick filter lessons inside tab */}
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-[#596473] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="w-3.5 h-3.5 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={lessonSearch}
                       onChange={(e) => setLessonSearch(e.target.value)}
                       placeholder="Lọc bài học hoặc tên chương..."
-                      className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white dark:bg-[#212731] border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+                      className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-surface border border-line text-xs"
                     />
                   </div>
                 </div>
@@ -1907,8 +1906,8 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
 
               {/* Inline Confirmation Bar for Bulk Unticking a Chapter */}
               {confirmUntickChapter && (
-                <div className="mx-3 mt-3 p-3 rounded-xl border-2 border-dashed border-[#E11D48] bg-rose-50 dark:bg-rose-950/35 text-xs space-y-2">
-                  <div className="font-bold text-[#9F1239] dark:text-rose-200">
+                <div className="mx-3 mt-3 p-3 rounded-xl border border-dashed border-danger bg-danger-soft text-xs space-y-2">
+                  <div className="font-semibold text-danger-ink">
                     Bỏ tick toàn bộ {confirmUntickChapter.lessons.length} bài trong chương &ldquo;{confirmUntickChapter.chapter}&rdquo;?
                   </div>
                   <div className="flex items-center gap-2">
@@ -1921,14 +1920,14 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                           false
                         )
                       }
-                      className="px-3 py-1.5 rounded-lg bg-[#E11D48] text-white font-bold text-[11px] cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-danger text-white font-semibold text-2xs cursor-pointer"
                     >
                       Xác nhận bỏ tick
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmUntickChapter(null)}
-                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#212731] border border-[#1B2430]/30 font-bold text-[11px] cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-surface border border-line font-semibold text-2xs cursor-pointer"
                     >
                       Hủy
                     </button>
@@ -1938,23 +1937,23 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
 
               <div className="flex-1 overflow-y-auto p-3 space-y-4 max-h-[540px] lg:max-h-none">
                 {courseLoading && (
-                  <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-[#596473] dark:text-[#A8B2C1]">
-                    <Loader2 className="w-5 h-5 animate-spin text-[#2F6F4E]" />
+                  <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-ink-muted">
+                    <Loader2 className="w-5 h-5 animate-spin text-primary-ink" />
                     <span>Đang tải các tab &amp; danh sách bài học (getXpsCourse)...</span>
                   </div>
                 )}
 
                 {courseError && (
                   <div className="nb-trap-box text-xs space-y-1.5">
-                    <div className="font-bold text-[#E11D48] dark:text-rose-400">
+                    <div className="font-semibold text-danger-ink">
                       ⚠️ Không mở được Sheet khóa học
                     </div>
-                    <p className="text-[#4C0519] dark:text-rose-100">{courseError}</p>
+                    <p className="text-danger-ink">{courseError}</p>
                   </div>
                 )}
 
                 {!courseLoading && !courseError && activeTabLessonsGrouped.length === 0 && (
-                  <div className="py-10 text-center text-xs text-[#596473] dark:text-[#A8B2C1]">
+                  <div className="py-10 text-center text-xs text-ink-muted">
                     {lessonProgressFilter === 'todo'
                       ? '🎉 Bạn đã hoàn thành hết các bài trong tab này!'
                       : lessonProgressFilter === 'done'
@@ -1972,11 +1971,11 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                         {/* Chapter Header + Progress Bar + Bulk "Tick cả chương" */}
                         <div className="px-1 space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <h3 className="text-[11px] font-display font-extrabold uppercase tracking-wider text-[#2F6F4E] dark:text-[#6EE7A8] truncate">
+                            <h3 className="text-2xs font-display font-bold uppercase tracking-wider text-primary-ink truncate">
                               {group.chapter}
                             </h3>
                             <div className="flex items-center gap-2 shrink-0">
-                              <span className="font-mono text-[10.5px] font-bold tabular-nums text-[#596473] dark:text-[#A8B2C1]">
+                              <span className="font-mono text-2xs font-semibold tabular-nums text-ink-muted">
                                 {group.doneCount}/{group.totalCount} · {group.pct}%
                               </span>
                               <button
@@ -1995,10 +1994,10 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                                     );
                                   }
                                 }}
-                                className={`px-2 py-0.5 rounded-md border text-[10px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                                className={`px-2 py-0.5 rounded-md border text-2xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                                   allChapterDone
-                                    ? 'bg-[#DCFCE7] dark:bg-emerald-950/50 border-[#16A34A] text-[#15803D] dark:text-emerald-300'
-                                    : 'bg-white dark:bg-[#212731] border-[#1B2430]/25 dark:border-[#3E4A5E] text-[#4A5568] dark:text-[#CBD5E1] hover:border-[#16A34A] hover:text-[#16A34A]'
+                                    ? 'bg-success-soft border-success text-success-ink'
+                                    : 'bg-surface border-line text-ink-muted hover:border-success hover:text-success-ink'
                                 }`}
                               >
                                 {allChapterDone ? 'Bỏ tick chương' : 'Tick cả chương'}
@@ -2006,9 +2005,9 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                             </div>
                           </div>
                           {/* Thin Chapter Progress Bar */}
-                          <div className="w-full h-1 rounded-full bg-[#1B2430]/10 dark:bg-[#3E4A5E]/50 overflow-hidden">
+                          <div data-subject={activeCourse?.subject} className="w-full h-1 rounded-full bg-line overflow-hidden">
                             <div
-                              className="h-full bg-[#16A34A] transition-all duration-200"
+                              className="h-full bg-subject transition-all duration-200"
                               style={{ width: `${group.pct}%` }}
                             />
                           </div>
@@ -2032,12 +2031,12 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                             return (
                               <div
                                 key={`${lessonKey}_${idx}`}
-                                className={`rounded-[14px] border-2 transition-all flex items-stretch overflow-hidden ${
+                                className={`rounded-lg border transition-all flex items-stretch overflow-hidden ${
                                   isCurrent
-                                    ? 'bg-[#FDE46B]/45 dark:bg-[#2F6F4E]/30 border-[#1B2430] dark:border-[#E5C54A] shadow-[2px_2px_0_0_#1B2430]'
+                                    ? 'bg-selected border-primary'
                                     : isDone
-                                      ? 'bg-[#F0FDF4]/85 dark:bg-emerald-950/20 border-[#16A34A]/50 dark:border-emerald-700/60'
-                                      : 'bg-white dark:bg-[#171B22] border-[#1B2430]/25 dark:border-[#3E4A5E] hover:border-[#1B2430]'
+                                      ? 'bg-success-soft border-success'
+                                      : 'bg-surface border-line hover:border-line-strong'
                                 }`}
                               >
                                 {/* Direct 40x40px iPad / Apple Pencil Checkbox */}
@@ -2054,13 +2053,13 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                                   }
                                   aria-pressed={isDone}
                                   title={isDone ? 'Đã học xong (chạm để bỏ tick)' : 'Chạm để tick đã học xong'}
-                                  className="min-w-[42px] min-h-[42px] w-[42px] shrink-0 flex items-center justify-center cursor-pointer hover:bg-[#16A34A]/10 transition-colors"
+                                  className="min-w-[44px] min-h-[44px] w-[42px] shrink-0 flex items-center justify-center cursor-pointer hover:bg-success-soft transition-colors"
                                 >
                                   <span
-                                    className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-colors ${
+                                    className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${
                                       isDone
-                                        ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                                        : 'bg-white dark:bg-[#212731] border-[#1B2430]/45 dark:border-[#64748B]'
+                                        ? 'bg-success border-success text-white'
+                                        : 'bg-surface border-line'
                                     }`}
                                   >
                                     {isDone && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -2077,24 +2076,24 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                                     <div
                                       className={`text-xs font-display leading-snug ${
                                         isDone
-                                          ? 'font-semibold text-[#15803D] dark:text-[#86EFAC]'
-                                          : 'font-bold text-[#1B2430] dark:text-[#F1EFE9]'
+                                          ? 'font-semibold text-success-ink'
+                                          : 'font-semibold text-ink'
                                       }`}
                                     >
                                       {lesson.title}
                                     </div>
-                                    <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[#596473] dark:text-[#A8B2C1]">
+                                    <div className="flex flex-wrap items-center gap-1.5 text-2xs text-ink-muted">
                                       {lesson.note && (
                                         <span className="truncate">{lesson.note}</span>
                                       )}
                                       {lastSavedLessonKey === lessonKey && (
-                                        <span className="font-bold text-[#2F6F4E] dark:text-[#6EE7A8]">
+                                        <span className="font-semibold text-primary-ink">
                                           · Đang học dở
                                         </span>
                                       )}
                                     </div>
                                   </div>
-                                  <ChevronRight className="w-4 h-4 text-[#64748B] shrink-0" />
+                                  <ChevronRight className="w-4 h-4 text-ink-muted shrink-0" />
                                 </button>
                               </div>
                             );
@@ -2112,7 +2111,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
             <div className="flex-1 overflow-y-auto p-3 space-y-4 max-h-[540px] lg:max-h-none">
               {/* Subfolder breadcrumb if drilled down */}
               {folderStack.length > 1 && (
-                <div className="flex flex-wrap items-center gap-1 text-[11px] text-[#596473] dark:text-[#A8B2C1] px-1">
+                <div className="flex flex-wrap items-center gap-1 text-2xs text-ink-muted px-1">
                   {folderStack.map((entry, idx) => (
                     <React.Fragment key={`${entry.url}_${idx}`}>
                       {idx > 0 && <span aria-hidden="true">/</span>}
@@ -2121,7 +2120,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                         onClick={() => setFolderStack((prev) => prev.slice(0, idx + 1))}
                         className={`hover:underline cursor-pointer truncate max-w-[140px] ${
                           idx === folderStack.length - 1
-                            ? 'font-bold text-[#1B2430] dark:text-[#F1EFE9]'
+                            ? 'font-semibold text-ink'
                             : ''
                         }`}
                       >
@@ -2133,18 +2132,18 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
               )}
 
               {assetsLoading && (
-                <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-[#596473] dark:text-[#A8B2C1]">
-                  <Loader2 className="w-5 h-5 animate-spin text-[#2F6F4E]" />
+                <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-ink-muted">
+                  <Loader2 className="w-5 h-5 animate-spin text-primary-ink" />
                   <span>Đang quét Video, PDF &amp; Thư mục con (getDriveAssets)...</span>
                 </div>
               )}
 
               {assetsError && (
                 <div className="nb-trap-box text-xs space-y-1.5">
-                  <div className="font-bold text-[#E11D48] dark:text-rose-400">
+                  <div className="font-semibold text-danger-ink">
                     ⚠️ Lỗi đọc tài nguyên Drive
                   </div>
-                  <p className="text-[#4C0519] dark:text-rose-100">{assetsError}</p>
+                  <p className="text-danger-ink">{assetsError}</p>
                 </div>
               )}
 
@@ -2153,15 +2152,15 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                   {/* 1. 🎬 Video giảng */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between px-1">
-                      <h3 className="text-xs font-display font-extrabold text-[#1B2430] dark:text-[#F1EFE9]">
-                        🎬 Video giảng
+                      <h3 className="text-xs font-display font-bold text-ink">
+                        Video giảng
                       </h3>
-                      <span className="px-2 py-0.5 rounded-[8px] border-[1.5px] border-[#1B2430] dark:border-[#3E4A5E] bg-[#FDE46B] text-[#1B2430] font-mono text-[10.5px] font-bold tabular-nums">
+                      <span className="px-2 py-0.5 rounded-md border border-primary bg-selected text-ink font-mono text-2xs font-semibold tabular-nums">
                         {currentAssetsBundle.videos.length}
                       </span>
                     </div>
                     {currentAssetsBundle.videos.length === 0 ? (
-                      <div className="px-3 py-2 rounded-xl surface-soft text-[11px] text-[#596473] dark:text-[#A8B2C1]">
+                      <div className="px-3 py-2 rounded-xl surface-soft text-2xs text-ink-muted">
                         Không có video trực tiếp trong thư mục này.
                       </div>
                     ) : (
@@ -2174,12 +2173,12 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                           return (
                             <div
                               key={vid.id}
-                              className={`rounded-[14px] border-2 transition-all flex items-stretch overflow-hidden ${
+                              className={`rounded-lg border transition-all flex items-stretch overflow-hidden ${
                                 selected
-                                  ? 'bg-[#2F6F4E] text-white border-[#1B2430] shadow-[3px_3px_0_0_#1B2430]'
+                                  ? 'bg-primary text-white border-line'
                                   : assetDone
-                                    ? 'bg-[#F0FDF4]/85 dark:bg-emerald-950/20 text-[#15803D] dark:text-[#86EFAC] border-[#16A34A]/50'
-                                    : 'bg-white dark:bg-[#171B22] text-[#1B2430] dark:text-[#F1EFE9] border-[#1B2430]/25 dark:border-[#3E4A5E] hover:border-[#1B2430]'
+                                    ? 'bg-success-soft text-success-ink border-success'
+                                    : 'bg-surface text-ink border-line hover:border-line-strong'
                               }`}
                             >
                               <button
@@ -2190,15 +2189,15 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                                 }}
                                 aria-label={`Tick hoàn thành video ${vid.name}`}
                                 aria-pressed={assetDone}
-                                className="min-w-[40px] min-h-[40px] w-[40px] shrink-0 flex items-center justify-center cursor-pointer hover:bg-black/5"
+                                className="min-w-[44px] min-h-[44px] w-[40px] shrink-0 flex items-center justify-center cursor-pointer hover:bg-black/5"
                               >
                                 <span
-                                  className={`w-5 h-5 rounded-md border-2 flex items-center justify-center ${
+                                  className={`w-5 h-5 rounded-md border flex items-center justify-center ${
                                     assetDone
-                                      ? 'bg-[#16A34A] border-[#16A34A] text-white'
+                                      ? 'bg-success border-success text-white'
                                       : selected
                                         ? 'bg-white/15 border-white/80'
-                                        : 'bg-white dark:bg-[#212731] border-[#1B2430]/45 dark:border-[#64748B]'
+                                        : 'bg-surface border-line'
                                   }`}
                                 >
                                   {assetDone && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -2228,15 +2227,15 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                   {/* 2. 📄 Tài liệu PDF */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between px-1">
-                      <h3 className="text-xs font-display font-extrabold text-[#1B2430] dark:text-[#F1EFE9]">
-                        📄 Tài liệu PDF
+                      <h3 className="text-xs font-display font-bold text-ink">
+                        Tài liệu PDF
                       </h3>
-                      <span className="px-2 py-0.5 rounded-[8px] border-[1.5px] border-[#1B2430] dark:border-[#3E4A5E] bg-[#BDDDFB] text-[#1B2430] font-mono text-[10.5px] font-bold tabular-nums">
+                      <span className="px-2 py-0.5 rounded-md border border-line bg-primary-soft text-ink font-mono text-2xs font-semibold tabular-nums">
                         {currentAssetsBundle.pdfs.length}
                       </span>
                     </div>
                     {currentAssetsBundle.pdfs.length === 0 ? (
-                      <div className="px-3 py-2 rounded-xl surface-soft text-[11px] text-[#596473] dark:text-[#A8B2C1]">
+                      <div className="px-3 py-2 rounded-xl surface-soft text-2xs text-ink-muted">
                         Không có file PDF / tài liệu trực tiếp trong thư mục này.
                       </div>
                     ) : (
@@ -2251,12 +2250,12 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                           return (
                             <div
                               key={doc.id}
-                              className={`rounded-[14px] border-2 transition-all flex items-stretch overflow-hidden ${
+                              className={`rounded-lg border transition-all flex items-stretch overflow-hidden ${
                                 selected
-                                  ? 'bg-[#FDE46B] text-[#1B2430] border-[#1B2430] shadow-[3px_3px_0_0_#1B2430]'
+                                  ? 'bg-selected text-ink border-primary'
                                   : assetDone
-                                    ? 'bg-[#F0FDF4]/85 dark:bg-emerald-950/20 text-[#15803D] dark:text-[#86EFAC] border-[#16A34A]/50'
-                                    : 'bg-white dark:bg-[#171B22] text-[#1B2430] dark:text-[#F1EFE9] border-[#1B2430]/25 dark:border-[#3E4A5E] hover:border-[#1B2430]'
+                                    ? 'bg-success-soft text-success-ink border-success'
+                                    : 'bg-surface text-ink border-line hover:border-line-strong'
                               }`}
                             >
                               <button
@@ -2267,13 +2266,13 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                                 }}
                                 aria-label={`Tick hoàn thành PDF ${doc.name}`}
                                 aria-pressed={assetDone}
-                                className="min-w-[40px] min-h-[40px] w-[40px] shrink-0 flex items-center justify-center cursor-pointer hover:bg-black/5"
+                                className="min-w-[44px] min-h-[44px] w-[40px] shrink-0 flex items-center justify-center cursor-pointer hover:bg-black/5"
                               >
                                 <span
-                                  className={`w-5 h-5 rounded-md border-2 flex items-center justify-center ${
+                                  className={`w-5 h-5 rounded-md border flex items-center justify-center ${
                                     assetDone
-                                      ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                                      : 'bg-white dark:bg-[#212731] border-[#1B2430]/45 dark:border-[#64748B]'
+                                      ? 'bg-success border-success text-white'
+                                      : 'bg-surface border-line'
                                   }`}
                                 >
                                   {assetDone && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -2297,10 +2296,10 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                                 {pdfBadge && (
                                   <div className="pl-6">
                                     <span
-                                      className={`inline-block px-1.5 py-0.5 rounded-md border font-mono text-[10px] font-bold tabular-nums ${
+                                      className={`inline-block px-1.5 py-0.5 rounded-md border font-mono text-2xs font-semibold tabular-nums ${
                                         pdfBadge.done
-                                          ? 'bg-[#DCFCE7] dark:bg-emerald-950/60 border-[#16A34A] text-[#15803D] dark:text-emerald-300'
-                                          : 'bg-[#CCFBF1] dark:bg-teal-950/60 border-[#0D9488] text-[#0F766E] dark:text-teal-300'
+                                          ? 'bg-success-soft border-success text-success-ink'
+                                          : 'bg-primary-soft border-primary text-primary-ink'
                                       }`}
                                     >
                                       {pdfBadge.label}
@@ -2318,15 +2317,15 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                   {/* 3. 📁 Thư mục con (drill down 1 more level) */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between px-1">
-                      <h3 className="text-xs font-display font-extrabold text-[#1B2430] dark:text-[#F1EFE9]">
+                      <h3 className="text-xs font-display font-bold text-ink">
                         📁 Thư mục con
                       </h3>
-                      <span className="px-2 py-0.5 rounded-[8px] border-[1.5px] border-[#1B2430] dark:border-[#3E4A5E] bg-[#FFD5B8] text-[#1B2430] font-mono text-[10.5px] font-bold tabular-nums">
+                      <span className="px-2 py-0.5 rounded-md border border-line bg-primary-soft text-ink font-mono text-2xs font-semibold tabular-nums">
                         {currentAssetsBundle.folders.length}
                       </span>
                     </div>
                     {currentAssetsBundle.folders.length === 0 ? (
-                      <div className="px-3 py-2 rounded-xl surface-soft text-[11px] text-[#596473] dark:text-[#A8B2C1]">
+                      <div className="px-3 py-2 rounded-xl surface-soft text-2xs text-ink-muted">
                         Không có thư mục con.
                       </div>
                     ) : (
@@ -2336,13 +2335,13 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                             key={fld.id}
                             type="button"
                             onClick={() => void handleOpenSubfolder(fld)}
-                            className="w-full text-left p-2.5 rounded-[14px] border-2 bg-white dark:bg-[#171B22] text-[#1B2430] dark:text-[#F1EFE9] border-[#1B2430]/25 dark:border-[#3E4A5E] hover:border-[#1B2430] hover:bg-[#FCF9F2] dark:hover:bg-[#212731] transition-all cursor-pointer flex items-center justify-between gap-2"
+                            className="w-full text-left p-2.5 rounded-lg border bg-surface text-ink border-line hover:border-line-strong hover:bg-canvas transition-all cursor-pointer flex items-center justify-between gap-2"
                           >
                             <span className="flex items-center gap-2.5 min-w-0">
-                              <Folder className="w-4 h-4 text-[#D97706] shrink-0" />
-                              <span className="text-xs font-bold truncate">{fld.name}</span>
+                              <Folder className="w-4 h-4 text-warn-ink shrink-0" />
+                              <span className="text-xs font-semibold truncate">{fld.name}</span>
                             </span>
-                            <ChevronRight className="w-4 h-4 text-[#64748B] shrink-0" />
+                            <ChevronRight className="w-4 h-4 text-ink-muted shrink-0" />
                           </button>
                         ))}
                       </div>
@@ -2363,12 +2362,12 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
           <div className="nb-card-sm p-3.5 sm:p-4 space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-2.5">
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="text-[11px] font-bold text-[#596473] dark:text-[#A8B2C1] truncate">
+                <div className="text-2xs font-semibold text-ink-muted truncate">
                   {activeCourse
                     ? `${activeCourse.subject} · ${activeCourseShortName}${activeLesson ? ` · ${activeLesson.chapter}` : ''}`
                     : 'Chọn khóa học & bài giảng ở cột trái để bắt đầu học trực tiếp'}
                 </div>
-                <h2 className="font-display font-extrabold text-sm sm:text-base text-[#1B2430] dark:text-[#F1EFE9] truncate">
+                <h2 className="font-display font-bold text-sm sm:text-base text-ink truncate">
                   {activeAsset?.name ||
                     activeLesson?.title ||
                     activeCourse?.title ||
@@ -2376,13 +2375,13 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                 </h2>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
                 {activeCourse && renderTeacherSwitcher('right')}
                 {activeAsset && (
                   <button
                     type="button"
                     onClick={() => setViewerTallMode((prev) => !prev)}
-                    className="nb-btn nb-btn-soft px-2.5 py-1.5 min-h-[36px] text-[11px] whitespace-nowrap shrink-0"
+                    className="nb-btn nb-btn-soft px-2.5 py-1.5 min-h-[44px] text-2xs whitespace-nowrap shrink-0"
                     title="Đổi chiều cao khung xem giữa Video 16:9 và Đọc PDF cao"
                   >
                     <Maximize2 className="w-3.5 h-3.5" />
@@ -2398,10 +2397,10 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => handleToggleLessonCompleted(activeLesson)}
-                  className={`nb-btn min-h-[40px] px-3.5 py-2 text-xs font-extrabold whitespace-nowrap transition-colors ${
+                  className={`nb-btn min-h-[44px] px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-colors ${
                     activeLessonCompleted
-                      ? 'bg-[#16A34A] hover:bg-[#15803D] text-white border-[#1B2430]'
-                      : 'nb-btn-soft text-[#1B2430] dark:text-[#F1EFE9]'
+                      ? 'bg-success hover:bg-success text-white border-line'
+                      : 'nb-btn-soft text-ink'
                   }`}
                 >
                   <span>
@@ -2413,11 +2412,11 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenFormulaForSubject(activeFormulaSubjectFilter, '')}
-                className="nb-btn nb-btn-soft min-h-[40px] px-3 py-2 text-xs whitespace-nowrap"
+                className="nb-btn nb-btn-soft min-h-[44px] px-3 py-2 text-xs whitespace-nowrap"
               >
-                <BookOpen className="w-3.5 h-3.5 text-[#2F6F4E] dark:text-[#6EE7A8]" />
+                <BookOpen className="w-3.5 h-3.5 text-primary-ink" />
                 <span>
-                  📐 Tra công thức
+                  Tra công thức
                   {activeFormulaSubjectFilter !== 'Tất cả'
                     ? ` (${activeFormulaSubjectFilter.replace(' học', '')})`
                     : ''}
@@ -2428,20 +2427,20 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                 type="button"
                 disabled={aiNoteLoading}
                 onClick={() => void handleGenerateAiNoteAndAnki()}
-                className="nb-btn nb-btn-primary min-h-[40px] px-3.5 py-2 text-xs whitespace-nowrap disabled:opacity-60"
+                className="nb-btn nb-btn-primary min-h-[44px] px-3.5 py-2 text-xs whitespace-nowrap disabled:opacity-60"
               >
                 {aiNoteLoading ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <Sparkles className="w-3.5 h-3.5" />
                 )}
-                <span>✨ AI tạo Note 5 tầng &amp; Anki</span>
+                <span>AI tạo Note 5 tầng &amp; Anki</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => void handleCopyExtractPrompt()}
-                className="nb-btn nb-btn-yellow min-h-[40px] px-3 py-2 text-xs whitespace-nowrap"
+                className="nb-btn nb-btn-yellow min-h-[44px] px-3 py-2 text-xs whitespace-nowrap"
               >
                 {copiedPrompt ? (
                   <Check className="w-3.5 h-3.5" />
@@ -2451,7 +2450,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                 <span>
                   {copiedPrompt
                     ? 'Đã copy Prompt!'
-                    : '✨ Copy Prompt bóc đề sang Gemini Pro'}
+                    : 'Copy Prompt bóc đề sang Gemini Pro'}
                 </span>
               </button>
 
@@ -2460,19 +2459,19 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                   href={originalDriveHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="nb-btn nb-btn-soft min-h-[40px] px-3 py-2 text-xs whitespace-nowrap"
+                  className="nb-btn nb-btn-soft min-h-[44px] px-3 py-2 text-xs whitespace-nowrap"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>↗️ Mở Drive gốc</span>
+                  <span>Mở Drive gốc</span>
                 </a>
               ) : (
                 <button
                   type="button"
                   disabled
-                  className="nb-btn nb-btn-soft min-h-[40px] px-3 py-2 text-xs whitespace-nowrap opacity-50 cursor-not-allowed"
+                  className="nb-btn nb-btn-soft min-h-[44px] px-3 py-2 text-xs whitespace-nowrap opacity-50 cursor-not-allowed"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>↗️ Mở Drive gốc</span>
+                  <span>Mở Drive gốc</span>
                 </button>
               )}
             </div>
@@ -2482,7 +2481,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setShowPasteContext((prev) => !prev)}
-                className="text-[11px] font-bold text-[#2F6F4E] dark:text-[#6EE7A8] hover:underline cursor-pointer"
+                className="text-2xs font-semibold text-primary-ink hover:underline cursor-pointer"
               >
                 {showPasteContext
                   ? '▾ Ẩn ô dán nội dung bài giảng / tóm tắt PDF cho AI'
@@ -2495,7 +2494,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                     value={pastedSummaryText}
                     onChange={(e) => setPastedSummaryText(e.target.value)}
                     placeholder="Dán dàn ý bài học, ghi chú thầy cô hoặc đoạn trích PDF tại đây rồi bấm '✨ AI tạo Note 5 tầng & Anki'..."
-                    className="w-full px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs leading-relaxed resize-y"
+                    className="w-full px-3 py-2 rounded-xl surface-soft border border-line text-xs leading-relaxed resize-y"
                   />
                 </div>
               )}
@@ -2503,7 +2502,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
           </div>
 
           {/* Embedded Video Player (Drive iframe) OR Internal PDF.js Canvas Reader for PDFs */}
-          <div className="nb-card-sm overflow-hidden bg-white dark:bg-[#171B22]">
+          <div className="nb-card-sm overflow-hidden bg-surface">
             {activeAsset && activeAsset.kind === 'pdf' ? (
               <PdfCanvasReader
                 key={buildDrivePdfDocKey(activeAsset.id, activeAsset.url)}
@@ -2534,7 +2533,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
               />
             ) : activeAsset?.previewUrl ? (
               <div
-                className={`w-full bg-[#1B2430]/5 dark:bg-[#0E1116] ${
+                className={`w-full bg-line ${
                   viewerTallMode
                     ? 'h-[560px] sm:h-[640px]'
                     : 'aspect-video min-h-[320px] sm:min-h-[420px]'
@@ -2550,17 +2549,17 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                 />
               </div>
             ) : (
-              <div className="py-16 px-6 text-center space-y-3 bg-[#FCF9F2] dark:bg-[#1C222B]">
-                <div className="mx-auto w-12 h-12 rounded-2xl bg-[#FDE46B] border-2 border-[#1B2430] shadow-[3px_3px_0_0_#1B2430] flex items-center justify-center text-[#1B2430]">
+              <div className="py-16 px-6 text-center space-y-3 bg-canvas">
+                <div className="mx-auto w-12 h-12 rounded-2xl bg-selected border border-primary flex items-center justify-center text-ink">
                   <PlayCircle className="w-6 h-6" />
                 </div>
                 <div className="space-y-1 max-w-md mx-auto">
-                  <h3 className="font-display font-extrabold text-base text-[#1B2430] dark:text-[#F1EFE9]">
+                  <h3 className="font-display font-bold text-base text-ink">
                     Khung học trực tiếp Video &amp; Trình Đọc PDF.js 2K9 XPS
                   </h3>
-                  <p className="text-xs text-[#596473] dark:text-[#A8B2C1] leading-relaxed">
+                  <p className="text-xs text-ink-muted leading-relaxed">
                     Chọn một <strong>Khóa học</strong> → <strong>Bài học</strong> → bấm vào{' '}
-                    <strong>🎬 Video giảng</strong> hoặc <strong>📄 Tài liệu PDF</strong> ở cột trái để mở trực tiếp tại đây (PDF tự lưu đúng trang đang đọc!).
+                    <strong>Video giảng</strong> hoặc <strong>Tài liệu PDF</strong> ở cột trái để mở trực tiếp tại đây (PDF tự lưu đúng trang đang đọc!).
                   </p>
                 </div>
               </div>
@@ -2570,7 +2569,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
           {/* BOTTOM 2 SWITCHABLE TABS: 📝 Note 5 tầng | 🔍 Tra khái niệm & Nạp Anki 1 chạm */}
           <div className="nb-card-sm overflow-hidden">
             {/* Tab Bar */}
-            <div className="p-2.5 border-b-2 border-[#1B2430] dark:border-[#3E4A5E] bg-[#F3EEE2] dark:bg-[#1C222B] flex flex-wrap items-center justify-between gap-2">
+            <div className="p-2.5 border-b border-line bg-sunken flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -2579,7 +2578,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                     bottomTab === 'note5' ? 'nb-btn-yellow' : 'nb-btn-soft'
                   }`}
                 >
-                  📝 Note 5 tầng (Che từ khóa)
+                  Note 5 tầng (Che từ khóa)
                 </button>
                 <button
                   type="button"
@@ -2588,7 +2587,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                     bottomTab === 'lookup' ? 'nb-btn-yellow' : 'nb-btn-soft'
                   }`}
                 >
-                  🔍 Tra khái niệm &amp; Nạp Anki 1 chạm
+                  Tra khái niệm &amp; Nạp Anki 1 chạm
                 </button>
               </div>
 
@@ -2611,7 +2610,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                   ) : (
                     <>
                       <EyeOff className="w-3.5 h-3.5" />
-                      <span>👁️ Che từ khóa ôn bài</span>
+                      <span>Che từ khóa ôn bài</span>
                     </>
                   )}
                 </button>
@@ -2620,63 +2619,63 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
 
             {/* TAB 1: NOTE 5 TẦNG WITH CLOZE BLUR */}
             {bottomTab === 'note5' && (
-              <div className="p-4 sm:p-5 bg-white dark:bg-[#171B22]">
+              <div className="p-4 sm:p-5 bg-surface">
                 {aiNoteError && (
                   <div className="nb-trap-box text-xs mb-4">
-                    <div className="font-bold text-[#E11D48] dark:text-rose-400">
+                    <div className="font-semibold text-danger-ink">
                       ⚠️ Không tạo được Note 5 tầng
                     </div>
-                    <p className="mt-1 text-[#4C0519] dark:text-rose-100">{aiNoteError}</p>
+                    <p className="mt-1 text-danger-ink">{aiNoteError}</p>
                   </div>
                 )}
 
                 {activeNote5 ? (
                   <div className="nb-reading-zone space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#596473] dark:text-[#A8B2C1] pb-2 border-b border-[#E6DFCF] dark:border-[#3E4A5E]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted pb-2 border-b border-line">
                       <span>
                         Chủ đề:{' '}
-                        <strong className="text-[#1B2430] dark:text-[#F1EFE9]">
+                        <strong className="text-ink">
                           {activeLesson?.title || activeCourse?.title}
                         </strong>
                       </span>
                       {activeNote5.updatedAt && (
-                        <span className="font-mono text-[11px]">{activeNote5.updatedAt}</span>
+                        <span className="font-mono text-2xs">{activeNote5.updatedAt}</span>
                       )}
                     </div>
 
-                    <div className="space-y-3 text-sm leading-relaxed text-[#1B2430] dark:text-[#F1EFE9]">
-                      <div className="p-3.5 rounded-xl bg-[#FCF9F2] dark:bg-[#212731] border border-[#E6DFCF] dark:border-[#3E4A5E] space-y-1">
-                        <div className="text-xs font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+                    <div className="space-y-3 text-sm leading-relaxed text-ink">
+                      <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-1">
+                        <div className="text-xs font-bold text-primary-ink">
                           1. Tổng quan &amp; Bản chất cốt lõi
                         </div>
                         <div>{renderClozeText(activeNote5.overview, 'overview')}</div>
                       </div>
 
-                      <div className="p-3.5 rounded-xl bg-[#FCF9F2] dark:bg-[#212731] border border-[#E6DFCF] dark:border-[#3E4A5E] space-y-1">
-                        <div className="text-xs font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+                      <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-1">
+                        <div className="text-xs font-bold text-primary-ink">
                           2. Cơ chế / Quy luật &amp; Công thức trọng tâm
                         </div>
                         <div>{renderClozeText(activeNote5.mechanism, 'mechanism')}</div>
                       </div>
 
-                      <div className="p-3.5 rounded-xl bg-[#FCF9F2] dark:bg-[#212731] border border-[#E6DFCF] dark:border-[#3E4A5E] space-y-1">
-                        <div className="text-xs font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+                      <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-1">
+                        <div className="text-xs font-bold text-primary-ink">
                           3. Phân dạng bài tập &amp; Giải nhanh
                         </div>
                         <div>{renderClozeText(activeNote5.problemTypes, 'problemTypes')}</div>
                       </div>
 
                       <div className="nb-trap-box space-y-1">
-                        <div className="text-xs font-extrabold text-[#E11D48] dark:text-rose-400">
+                        <div className="text-xs font-bold text-danger-ink">
                           4. ⚠️ Bẫy đề thi THPTQG &amp; VSAT
                         </div>
-                        <div className="text-[#4C0519] dark:text-rose-100">
+                        <div className="text-danger-ink">
                           {renderClozeText(activeNote5.examTraps, 'examTraps')}
                         </div>
                       </div>
 
-                      <div className="p-3.5 rounded-xl bg-[#FDE46B]/30 dark:bg-[#E5C54A]/15 border border-[#1B2430]/20 dark:border-[#E5C54A]/40 space-y-1">
-                        <div className="text-xs font-extrabold text-[#1B2430] dark:text-[#FDE46B]">
+                      <div className="p-3.5 rounded-xl bg-selected border border-primary space-y-1">
+                        <div className="text-xs font-bold text-ink">
                           5. Tóm tắt 3 dòng chốt hạ
                         </div>
                         <div className="whitespace-pre-line">
@@ -2687,9 +2686,9 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                   </div>
                 ) : (
                   <div className="py-8 text-center space-y-3">
-                    <p className="text-xs sm:text-sm text-[#596473] dark:text-[#A8B2C1] max-w-md mx-auto">
+                    <p className="text-xs sm:text-sm text-ink-muted max-w-md mx-auto">
                       Chưa có Note 5 tầng cho bài học này. Bấm{' '}
-                      <strong>✨ AI tạo Note 5 tầng &amp; Anki</strong> ở thanh trên (có thể dán thêm nội dung PDF/ghi chú) để AI đóng gói sẵn từ khóa ôn bài và tự nạp thẻ Anki!
+                      <strong>AI tạo Note 5 tầng &amp; Anki</strong> ở thanh trên (có thể dán thêm nội dung PDF/ghi chú) để AI đóng gói sẵn từ khóa ôn bài và tự nạp thẻ Anki!
                     </p>
                     <button
                       type="button"
@@ -2702,7 +2701,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                       ) : (
                         <Sparkles className="w-3.5 h-3.5" />
                       )}
-                      <span>✨ Tạo Note 5 tầng &amp; Anki ngay</span>
+                      <span>Tạo Note 5 tầng &amp; Anki ngay</span>
                     </button>
                   </div>
                 )}
@@ -2711,9 +2710,9 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
 
             {/* TAB 2: TRA KHÁI NIỆM & NẠP ANKI 1 CHẠM */}
             {bottomTab === 'lookup' && (
-              <div className="p-4 sm:p-5 bg-white dark:bg-[#171B22] space-y-5">
+              <div className="p-4 sm:p-5 bg-surface space-y-5">
                 <form onSubmit={(e) => void handleLookupConcept(e)} className="space-y-2.5">
-                  <label className="block text-xs font-extrabold text-[#1B2430] dark:text-[#F1EFE9]">
+                  <label className="block text-xs font-bold text-ink">
                     Tra nhanh khái niệm / định luật môn{' '}
                     <span className={activeSubjectAccent.textColor}>{activeB00Subject}</span>{' '}
                     (Cache 0ms <code className="font-mono font-normal">b00_ai_cache_v1</code>)
@@ -2724,7 +2723,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                       value={lookupInput}
                       onChange={(e) => setLookupInput(e.target.value)}
                       placeholder="VD: Pin điện hóa Daniell, Xác suất toàn phần, Operon Lac..."
-                      className="flex-1 px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+                      className="flex-1 px-3 py-2 rounded-xl surface-soft border border-line text-xs"
                     />
                     <button
                       type="submit"
@@ -2742,20 +2741,20 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                 </form>
 
                 {lookupError && (
-                  <div className="nb-trap-box text-xs text-[#4C0519] dark:text-rose-100">
+                  <div className="nb-trap-box text-xs text-danger-ink">
                     ⚠️ {lookupError}
                   </div>
                 )}
 
                 {lookupResult && (
-                  <div className="nb-reading-zone p-4 rounded-2xl bg-[#FCF9F2] dark:bg-[#212731] border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-3 text-xs sm:text-sm">
+                  <div className="nb-reading-zone p-4 rounded-2xl bg-canvas border border-line space-y-3 text-xs sm:text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h4 className="font-display font-extrabold text-base text-[#1B2430] dark:text-[#F1EFE9]">
+                        <h4 className="font-display font-bold text-base text-ink">
                           {lookupResult.term}
                         </h4>
-                        <div className="text-[11px] text-[#596473] dark:text-[#A8B2C1]">
-                          {lookupResult.subject}
+                        <div className="text-2xs text-ink-muted">
+                          <SubjectBadge subject={lookupResult.subject} />
                           {lookupMeta?.model ? ` · ${lookupMeta.model}` : ''}
                         </div>
                       </div>
@@ -2775,26 +2774,26 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                         <span>
                           {savedFronts.has(lookupResult.ankiFront.trim().toLowerCase())
                             ? 'Đã có trong Anki'
-                            : '➕ Nạp Anki 1 chạm'}
+                            : 'Nạp Anki 1 chạm'}
                         </span>
                       </button>
                     </div>
 
                     <div className="space-y-2 leading-relaxed">
                       <div>
-                        <span className="font-bold text-[#2F6F4E] dark:text-[#6EE7A8]">
+                        <span className="font-semibold text-primary-ink">
                           Định nghĩa:{' '}
                         </span>
                         <MathText text={lookupResult.definition} />
                       </div>
                       <div>
-                        <span className="font-bold text-[#2F6F4E] dark:text-[#6EE7A8]">
+                        <span className="font-semibold text-primary-ink">
                           Cơ chế / Công thức:{' '}
                         </span>
                         <MathText text={lookupResult.mechanism} />
                       </div>
                       <div className="nb-trap-box text-xs">
-                        <strong className="text-[#E11D48] dark:text-rose-400">
+                        <strong className="text-danger-ink">
                           ⚠️ Bẫy đề thi:{' '}
                         </strong>
                         <MathText text={lookupResult.examTrap} />
@@ -2806,10 +2805,10 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                 {/* Quick 1-Tap Manual Anki Push while studying */}
                 <form
                   onSubmit={handleAddManualAnki}
-                  className="pt-4 border-t-2 border-dashed border-[#1B2430]/20 dark:border-[#3E4A5E] space-y-2.5"
+                  className="pt-4 border-t border-dashed border-line space-y-2.5"
                 >
-                  <div className="text-xs font-extrabold text-[#1B2430] dark:text-[#F1EFE9]">
-                    ➕ Ghi nhanh 1 thẻ Anki từ bài đang xem (đẩy thẳng vào kho Anki B00)
+                  <div className="text-xs font-bold text-ink">
+                    Ghi nhanh 1 thẻ Anki từ bài đang xem (đẩy thẳng vào kho Anki B00)
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
@@ -2817,21 +2816,21 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
                       value={manualFront}
                       onChange={(e) => setManualFront(e.target.value)}
                       placeholder="Mặt trước (Câu hỏi / Khái niệm)..."
-                      className="px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+                      className="px-3 py-2 rounded-xl surface-soft border border-line text-xs"
                     />
                     <input
                       type="text"
                       value={manualBack}
                       onChange={(e) => setManualBack(e.target.value)}
                       placeholder="Mặt sau (Đáp án / Công thức / Bẫy)..."
-                      className="px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+                      className="px-3 py-2 rounded-xl surface-soft border border-line text-xs"
                     />
                   </div>
                   <button
                     type="submit"
                     className="nb-btn nb-btn-soft px-3.5 py-2 text-xs"
                   >
-                    <Plus className="w-3.5 h-3.5 text-[#2F6F4E] dark:text-[#6EE7A8]" />
+                    <Plus className="w-3.5 h-3.5 text-primary-ink" />
                     <span>Nạp thẳng vào bộ Anki B00</span>
                   </button>
                 </form>

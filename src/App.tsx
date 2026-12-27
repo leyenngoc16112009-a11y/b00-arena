@@ -1,5 +1,18 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Play, Pause, Sun, Moon } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  Calculator,
+  Cloud,
+  Lock,
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pause,
+  Play,
+  RotateCcw,
+  Settings,
+  Sun,
+} from 'lucide-react';
 import { DEFAULT_B00_FORMULAS } from './data/formulas';
 import { DEFAULT_ARENA_QUESTIONS, DEFAULT_DETECTIVE_CASES } from './data/b00Content';
 import { DEFAULT_MEMORY_HACKS, DEFAULT_MICRO_LESSONS } from './data/b00Modules';
@@ -16,14 +29,7 @@ import { FormulaWorkspace } from './components/FormulaWorkspace';
 import { FormulaDrawer } from './components/FormulaDrawer';
 import { SimLabWorkspace } from './components/SimLabWorkspace';
 import { AnkiDeckView } from './components/AnkiDeckView';
-import {
-  B00MascotSvg,
-  NavArenaIcon,
-  NavBookIcon,
-  NavDetectiveIcon,
-  NavProgressIcon,
-  NavSunIcon,
-} from './components/NotebookArt';
+import { NAV_AREAS, getNavArea, type NavArea, type NavAreaId } from './data/navigation';
 import {
   CloudSyncModal,
   MobileFullMenuDrawer,
@@ -150,6 +156,17 @@ function normalizePinnedFormulaIds(ids: string[]): string[] {
   return out;
 }
 
+/** iPad dọc và cửa sổ hẹp: sidebar luôn thu gọn để nhường chỗ cho nội dung. */
+const NARROW_QUERY = '(max-width: 1023px)';
+function subscribeNarrow(onChange: () => void) {
+  const mq = window.matchMedia(NARROW_QUERY);
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+}
+function useIsNarrow(): boolean {
+  return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches);
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppModuleId>('home');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -164,6 +181,9 @@ export default function App() {
       return false;
     }
   });
+
+  const isNarrow = useIsNarrow();
+  const sidebarCompact = sidebarCollapsed || isNarrow;
 
   // Header Focus Timer (45:00)
   const [focusSec, setFocusSec] = useState(FOCUS_DEFAULT_SEC);
@@ -1318,556 +1338,292 @@ export default function App() {
     }
   }, [persistentConfig, handleSyncPush]);
 
-  const handleToggleSidebarOrMenu = useCallback(() => {
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
-      setMobileMenuOpen((prev) => !prev);
-      return;
-    }
-    setSidebarCollapsed((prev) => !prev);
-  }, []);
-
   const handleArenaStartSolving = useCallback(() => {
     setSidebarCollapsed(true);
   }, []);
 
-  // Grouped iPadOS Left Sidebar Navigation (preserving 100% of all existing modules!)
-  type NavGroupItem = {
-    id: AppModuleId;
-    icon: string;
-    name: string;
-    label: string;
-    shortLabel: string;
-    badge?: string;
+  const navBadges: Partial<Record<AppModuleId, number>> = {
+    retest: retestCount + openErrorCount,
+    anki: ankiCards.length,
+    drive: driveFiles.length,
+    xps: xpsCompletedCount,
   };
 
-  const navGroups: { title: string; items: NavGroupItem[] }[] = [
-    {
-      title: 'LUYỆN TẬP',
-      items: [
-        {
-          id: 'home',
-          icon: '🏠',
-          name: 'Trung tâm',
-          label: '🏠 Trung tâm',
-          shortLabel: '🏠 Trung tâm',
-        },
-        {
-          id: 'arena',
-          icon: '⚔️',
-          name: 'Đấu trường B00',
-          label: '⚔️ Đấu trường B00',
-          shortLabel: '⚔️ Đấu trường',
-        },
-        {
-          id: 'cases',
-          icon: '🕵️',
-          name: 'Phá án B00',
-          label: '🕵️ Phá án B00',
-          shortLabel: '🕵️ Phá án',
-        },
-      ],
-    },
-    {
-      title: 'HỌC SÂU',
-      items: [
-        {
-          id: 'micro',
-          icon: '🎬',
-          name: 'Học vi mô',
-          label: '🎬 Học vi mô qua Video',
-          shortLabel: '🎬 Học vi mô',
-        },
-        {
-          id: 'xps',
-          icon: '🎓',
-          name: 'Kho 2K9 XPS',
-          label: '🎓 Kho Khóa 2K9 XPS',
-          shortLabel: '🎓 2K9 XPS',
-          badge:
-            xpsCompletedCount > 0
-              ? `✓${xpsCompletedCount}`
-              : xpsState.pinnedCourses.length > 0
-                ? `⭐${xpsState.pinnedCourses.length}`
-                : undefined,
-        },
-        {
-          id: 'feynman',
-          icon: '🐣',
-          name: 'Feynman',
-          label: '🐣 Feynman & Hỏi Đáp Trọng Tâm',
-          shortLabel: '🐣 Feynman',
-        },
-        {
-          id: 'retest',
-          icon: '🔥',
-          name: 'Error Log',
-          label: '🔥 Trả Thù Lỗi Cũ & Error Log',
-          shortLabel: '🔥 Error Log',
-          badge:
-            retestCount + openErrorCount > 0
-              ? String(retestCount + openErrorCount)
-              : undefined,
-        },
-        {
-          id: 'hacks',
-          icon: '🧠',
-          name: 'Hack nhớ',
-          label: '🧠 Hack nhớ',
-          shortLabel: '🧠 Hack nhớ',
-        },
-      ],
-    },
-    {
-      title: 'TÀI NGUYÊN',
-      items: [
-        {
-          id: 'formulas',
-          icon: '📐',
-          name: 'Công thức',
-          label: '📐 Bảng Công Thức',
-          shortLabel: '📐 Công thức',
-        },
-        {
-          id: 'drive',
-          icon: '📂',
-          name: 'Thư viện Drive',
-          label: '📂 Thư viện Drive',
-          shortLabel: '📂 Drive',
-          badge: driveFiles.length > 0 ? String(driveFiles.length) : undefined,
-        },
-        {
-          id: 'simlab',
-          icon: '🔬',
-          name: 'Mô phỏng',
-          label: '🔬 Phòng Mô Phỏng',
-          shortLabel: '🔬 Mô phỏng',
-        },
-        {
-          id: 'anki',
-          icon: '🗂️',
-          name: 'Thẻ Anki',
-          label: '🗂️ Thẻ Anki',
-          shortLabel: '🗂️ Anki',
-          badge: ankiCards.length > 0 ? String(ankiCards.length) : undefined,
-        },
-      ],
-    },
-  ];
+  const activeArea = getNavArea(activeTab);
 
-  const allNavItems = navGroups.flatMap((g) => g.items);
-  const activeNavMeta = allNavItems.find((item) => item.id === activeTab) ?? allNavItems[0];
+  // Mỗi khu vực nhớ tab con mở gần nhất để quay lại đúng chỗ
+  const lastTabByArea = useRef<Partial<Record<NavAreaId, AppModuleId>>>({});
+  useEffect(() => {
+    lastTabByArea.current[activeArea.id] = activeTab;
+  }, [activeArea.id, activeTab]);
 
-  const STUDY_GROUP_TABS: { id: AppModuleId; icon: string; label: string }[] = [
-    { id: 'micro', icon: '🎬', label: 'Học vi mô' },
-    { id: 'xps', icon: '🎓', label: 'Kho 2K9 XPS' },
-    { id: 'drive', icon: '📂', label: 'Drive' },
-    { id: 'hacks', icon: '🧠', label: 'Hack nhớ' },
-    { id: 'formulas', icon: '📐', label: 'Công thức' },
-    { id: 'simlab', icon: '🔬', label: 'Mô phỏng' },
-    { id: 'anki', icon: '🗂️', label: 'Anki' },
-  ];
-
-  const DETECTIVE_GROUP_TABS: { id: AppModuleId; icon: string; label: string }[] = [
-    { id: 'cases', icon: '🕵️', label: 'Phá án B00' },
-    { id: 'feynman', icon: '🐣', label: 'Feynman & Hỏi Đáp' },
-  ];
-
-  const inStudyGroup = STUDY_GROUP_TABS.some((t) => t.id === activeTab);
-  const inDetectiveGroup = DETECTIVE_GROUP_TABS.some((t) => t.id === activeTab);
-
-  // 5-Tab Bottom Bar & Core Notebook Navigation
-  const bottomFiveTabs: {
-    key: 'today' | 'study' | 'arena' | 'cases' | 'progress';
-    targetTab: AppModuleId;
-    label: string;
-    active: boolean;
-    badge?: string;
-    renderIcon: (cls: string) => React.ReactNode;
-  }[] = [
-    {
-      key: 'today',
-      targetTab: 'home',
-      label: 'Hôm nay',
-      active: activeTab === 'home',
-      renderIcon: (cls) => <NavSunIcon className={cls} />,
-    },
-    {
-      key: 'study',
-      targetTab: inStudyGroup ? activeTab : 'micro',
-      label: 'Học',
-      active: inStudyGroup,
-      renderIcon: (cls) => <NavBookIcon className={cls} />,
-    },
-    {
-      key: 'arena',
-      targetTab: 'arena',
-      label: 'Đấu trường',
-      active: activeTab === 'arena',
-      renderIcon: (cls) => <NavArenaIcon className={cls} />,
-    },
-    {
-      key: 'cases',
-      targetTab: inDetectiveGroup ? activeTab : 'cases',
-      label: 'Phá án',
-      active: inDetectiveGroup,
-      renderIcon: (cls) => <NavDetectiveIcon className={cls} />,
-    },
-    {
-      key: 'progress',
-      targetTab: 'retest',
-      label: 'Tiến độ',
-      active: activeTab === 'retest',
-      badge:
-        retestCount + openErrorCount > 0
-          ? String(retestCount + openErrorCount)
-          : undefined,
-      renderIcon: (cls) => <NavProgressIcon className={cls} />,
-    },
-  ];
-
-  const renderSidebarIcon = (id: AppModuleId, fallbackEmoji: string) => {
-    switch (id) {
-      case 'home':
-        return <NavSunIcon className="w-5 h-5 shrink-0" />;
-      case 'micro':
-        return <NavBookIcon className="w-5 h-5 shrink-0" />;
-      case 'arena':
-        return <NavArenaIcon className="w-5 h-5 shrink-0" />;
-      case 'cases':
-        return <NavDetectiveIcon className="w-5 h-5 shrink-0" />;
-      case 'retest':
-        return <NavProgressIcon className="w-5 h-5 shrink-0" />;
-      default:
-        return (
-          <span className="text-[17px] leading-none shrink-0 w-5 text-center">
-            {fallbackEmoji}
-          </span>
-        );
-    }
+  const handleOpenArea = (area: NavArea) => {
+    if (area.id === activeArea.id) return;
+    setActiveTab(lastTabByArea.current[area.id] ?? area.tabs[0].id);
   };
 
   const syncDotClass =
     syncBusy || syncStatus === 'syncing'
-      ? 'bg-amber-400 animate-pulse'
+      ? 'bg-warn animate-pulse motion-reduce:animate-none'
       : syncStatus === 'error'
-        ? 'bg-[#E11D48]'
+        ? 'bg-danger'
         : persistentConfig.appsScriptUrl &&
             (syncStatus === 'synced' || Boolean(persistentConfig.lastSyncAt))
-          ? 'bg-[#16A34A]'
+          ? 'bg-success'
           : persistentConfig.appsScriptUrl
-            ? 'bg-amber-400'
-            : 'bg-slate-400';
+            ? 'bg-warn'
+            : 'bg-ink-muted';
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* PLAYFUL NEO-BRUTALIST NOTEBOOK HEADER */}
-      <header className="sticky top-0 z-40 h-[58px] bg-[#FCF9F2] dark:bg-[#171B22] border-b-2 border-[#1B2430] dark:border-[#3E4A5E]">
+      <header className="sticky top-0 z-40 h-[60px] bg-surface border-b border-line">
         <div className="h-full px-3 sm:px-4 flex items-center justify-between gap-2">
-          {/* Left: Sidebar Toggle (md+) + Bold B00 + Forest-Green Mascot */}
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
-              onClick={handleToggleSidebarOrMenu}
-              title={
-                sidebarCollapsed
-                  ? 'Mở rộng thanh điều hướng'
-                  : 'Thu gọn thanh điều hướng'
-              }
-              aria-label="Đóng/mở thanh điều hướng bên trái"
-              className="hidden md:inline-flex nb-btn nb-btn-soft w-10 h-10 !rounded-[12px] items-center justify-center text-base leading-none shrink-0"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Mở menu"
+              className="md:hidden rounded-lg text-ink cursor-pointer"
             >
-              ◧
+              <Menu className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+              aria-label={
+                sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'
+              }
+              aria-expanded={!sidebarCollapsed}
+              className="max-lg:!hidden rounded-lg text-ink-muted hover:text-ink hover:bg-sunken cursor-pointer"
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="w-5 h-5" />
+              ) : (
+                <PanelLeftClose className="w-5 h-5" />
+              )}
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('home')}
-              aria-label="Về trang Hôm nay B00 Arena"
-              className="inline-flex items-center gap-1.5 cursor-pointer shrink-0 group py-1"
+              aria-label="B00 Arena, về trang Hôm nay"
+              className="font-bold text-lg tracking-tight text-ink whitespace-nowrap cursor-pointer"
             >
-              <span className="font-display font-extrabold text-[22px] sm:text-[24px] tracking-[-0.03em] leading-none text-[#1B2430] dark:text-[#F1EFE9]">
-                B00
-              </span>
-              <B00MascotSvg
-                variant="logo"
-                className="w-8 h-8 sm:w-9 sm:h-9 transition-transform duration-150 group-hover:-rotate-6"
-              />
+              B00<span className="hidden sm:inline"> Arena</span>
             </button>
 
-            <span
-              aria-hidden="true"
-              className="hidden lg:inline text-[#1B2430]/35 dark:text-[#AEB7C4]/40 font-bold select-none shrink-0"
-            >
-              /
-            </span>
-
-            <span className="hidden lg:inline-block text-xs font-display font-bold text-[#4A5568] dark:text-[#AEB7C4] truncate max-w-[200px]">
-              {activeNavMeta.name}
+            <span className="hidden lg:inline text-sm text-ink-muted truncate border-l border-line pl-3 ml-1">
+              {activeArea.name}
             </span>
           </div>
 
-          {/* Right: Sticker Focus Timer + 📐 Tra công thức + ⚙️ Cài đặt */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* 1. Sticker Focus Timer (45:00) */}
-            <button
-              type="button"
-              onClick={() => setFocusRunning((prev) => !prev)}
-              onDoubleClick={() => {
-                setFocusRunning(false);
-                setFocusSec(FOCUS_DEFAULT_SEC);
-                showToast('⏱️ Đã đặt lại Focus Timer về 45:00.');
-              }}
-              title={
-                focusRunning
-                  ? 'Đang chạy · Chạm để tạm dừng · Nhấn đúp để đặt lại 45:00'
-                  : 'Focus Timer · Chạm để bắt đầu 45:00 · Nhấn đúp để đặt lại'
-              }
-              aria-label={
-                focusRunning
-                  ? `Tạm dừng Focus Timer (${formatFocusTime(focusSec)})`
-                  : `Chạy Focus Timer (${formatFocusTime(focusSec)})`
-              }
-              className={`nb-btn h-10 px-2.5 sm:px-3.5 !rounded-full inline-flex items-center gap-1.5 text-xs font-mono font-bold tabular-nums whitespace-nowrap shrink-0 ${
-                focusRunning ? 'nb-btn-yellow' : 'nb-btn-soft'
-              }`}
-            >
-              <span aria-hidden="true">⏱️</span>
-              <span>{formatFocusTime(focusSec)}</span>
-              {focusRunning ? (
-                <Pause className="w-3 h-3 shrink-0" />
-              ) : (
-                <Play className="w-3 h-3 shrink-0" />
+            {/* Focus Timer 45:00 */}
+            <div className="flex items-center rounded-lg border border-line bg-surface">
+              <button
+                type="button"
+                onClick={() => setFocusRunning((prev) => !prev)}
+                aria-label={
+                  focusRunning
+                    ? `Tạm dừng Focus Timer (${formatFocusTime(focusSec)})`
+                    : `Chạy Focus Timer (${formatFocusTime(focusSec)})`
+                }
+                className={`h-11 px-3 rounded-lg inline-flex items-center gap-2 font-mono text-sm font-semibold tabular-nums cursor-pointer ${
+                  focusRunning ? 'bg-selected text-primary-ink' : 'text-ink hover:bg-sunken'
+                }`}
+              >
+                {focusRunning ? (
+                  <Pause className="w-4 h-4 shrink-0" />
+                ) : (
+                  <Play className="w-4 h-4 shrink-0" />
+                )}
+                <span>{formatFocusTime(focusSec)}</span>
+              </button>
+              {(focusRunning || focusSec !== FOCUS_DEFAULT_SEC) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusRunning(false);
+                    setFocusSec(FOCUS_DEFAULT_SEC);
+                    showToast('Đã đặt lại Focus Timer về 45:00.');
+                  }}
+                  aria-label="Đặt lại Focus Timer về 45:00"
+                  className="rounded-lg text-ink-muted hover:text-ink cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
               )}
-            </button>
+            </div>
 
-            {/* 2. 📐 Tra công thức */}
             <button
               type="button"
               onClick={handleToggleFormulaDrawer}
               title={
                 isFormulaDrawerLocked
-                  ? 'Chế độ Thi thử đang khóa Tra nhanh — Bấm Nộp bài để mở lại'
-                  : 'Mở ngăn kéo Tra nhanh Công thức (Phím F)'
+                  ? 'Đang khóa khi Thi thử. Nộp bài để mở lại.'
+                  : 'Tra nhanh công thức (phím F)'
               }
               aria-label="Tra công thức nhanh"
-              className={`nb-btn h-10 px-2.5 sm:px-3.5 inline-flex items-center gap-1.5 text-xs font-display font-bold whitespace-nowrap shrink-0 ${
-                isFormulaDrawerLocked
-                  ? 'nb-btn-soft opacity-60'
-                  : 'nb-btn-primary'
+              className={`nb-btn px-3 text-sm whitespace-nowrap ${
+                isFormulaDrawerLocked ? 'nb-btn-soft opacity-60' : 'nb-btn-primary'
               }`}
             >
-              <span aria-hidden="true">{isFormulaDrawerLocked ? '🔒' : '📐'}</span>
+              {isFormulaDrawerLocked ? (
+                <Lock className="w-4 h-4 shrink-0" />
+              ) : (
+                <Calculator className="w-4 h-4 shrink-0" />
+              )}
               <span className="hidden sm:inline">Tra công thức</span>
             </button>
 
-            {/* 3. ⚙️ Cài đặt */}
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              title="Cài đặt & API Key (b00_persistent_config_v1)"
               aria-label="Mở Cài đặt và API Key"
-              className="nb-btn nb-btn-soft h-10 px-2.5 sm:px-3 inline-flex items-center justify-center gap-1.5 text-xs font-display font-bold shrink-0"
+              title="Cài đặt & API Key"
+              className="max-sm:!hidden nb-btn nb-btn-soft"
             >
-              <span aria-hidden="true" className="text-sm leading-none">
-                ⚙️
-              </span>
-              <span className="hidden sm:inline">Cài đặt</span>
+              <Settings className="w-4 h-4" />
             </button>
           </div>
         </div>
       </header>
 
-      {/* BODY SHELL: NOTEBOOK LEFT SIDEBAR (>= 768px) + MAIN WORKSPACE */}
       <div className="flex-1 flex min-w-0">
-        {/* Left Collapsible Neo-Brutalist Sidebar on iPad (>= 768px) & Desktop */}
         <aside
-          aria-label="Thanh điều hướng bên trái B00 Arena"
-          className={`hidden md:flex flex-col justify-between shrink-0 sticky top-[58px] h-[calc(100vh-58px)] bg-[#FCF9F2] dark:bg-[#171B22] border-r-2 border-[#1B2430] dark:border-[#3E4A5E] transition-[width] duration-200 z-30 ${
-            sidebarCollapsed ? 'w-[70px]' : 'w-[224px]'
+          className={`hidden md:flex flex-col justify-between shrink-0 sticky top-[60px] h-[calc(100dvh-60px)] bg-surface border-r border-line z-30 ${
+            sidebarCompact ? 'w-[88px]' : 'w-[264px]'
           }`}
         >
-          <nav className="flex-1 overflow-y-auto py-3.5 px-2.5 space-y-4">
-            {navGroups.map((group, gIdx) => (
-              <div
-                key={group.title}
-                className={
-                  gIdx > 0 && sidebarCollapsed
-                    ? 'pt-2.5 border-t-2 border-dashed border-[#1B2430]/20 dark:border-[#3E4A5E] space-y-1.5'
-                    : 'space-y-1.5'
-                }
-              >
-                {!sidebarCollapsed && (
-                  <div className="px-2 pb-0.5 nb-eyebrow text-[#4A5568] dark:text-[#AEB7C4] select-none">
-                    {group.title}
-                  </div>
-                )}
-
-                {group.items.map((item) => {
-                  const active = activeTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setActiveTab(item.id)}
-                      title={item.name}
-                      aria-label={item.name}
-                      aria-current={active ? 'page' : undefined}
-                      className={`group relative w-full min-h-[44px] rounded-[14px] flex items-center transition-all cursor-pointer ${
-                        sidebarCollapsed
-                          ? 'justify-center px-0'
-                          : 'justify-between gap-2 px-3'
-                      } ${
-                        active
-                          ? 'bg-white dark:bg-[#212731] border-2 border-[#1B2430] dark:border-[#E5C54A] shadow-[3px_3px_0_0_#FDE46B] dark:shadow-[3px_3px_0_0_#0E1116] text-[#1B2430] dark:text-[#F1EFE9] font-extrabold'
-                          : 'border-2 border-transparent text-[#1B2430] dark:text-[#F1EFE9] hover:bg-[#F3EEE2] dark:hover:bg-[#262D38] font-semibold'
+          <nav
+            aria-label="5 khu vực chính"
+            className="flex-1 overflow-y-auto p-2 space-y-1"
+          >
+            {NAV_AREAS.map((area) => {
+              const active = area.id === activeArea.id;
+              const Icon = area.icon;
+              const dueCount = area.id === 'arena' ? navBadges.retest : 0;
+              return (
+                <button
+                  key={area.id}
+                  type="button"
+                  onClick={() => handleOpenArea(area)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative w-full rounded-lg flex cursor-pointer transition-colors ${
+                    sidebarCompact
+                      ? 'flex-col items-center gap-1 px-1 py-2.5 text-center'
+                      : 'items-start gap-3 px-3 py-2.5 text-left'
+                  } ${
+                    active
+                      ? 'bg-selected text-primary-ink'
+                      : 'text-ink hover:bg-sunken'
+                  }`}
+                >
+                  <Icon className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+                  {sidebarCompact ? (
+                    <span className="text-2xs font-semibold leading-tight">
+                      {area.shortName}
+                    </span>
+                  ) : (
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold leading-snug">
+                        {area.name}
+                      </span>
+                      <span className="block text-2xs text-ink-muted">{area.summary}</span>
+                    </span>
+                  )}
+                  {Boolean(dueCount) && (
+                    <span
+                      aria-label={`${dueCount} mục cần ôn`}
+                      className={`min-w-5 h-5 px-1.5 rounded-full bg-danger text-white font-mono text-2xs font-semibold tabular-nums inline-flex items-center justify-center ${
+                        sidebarCompact ? 'absolute top-1 right-2' : 'mt-0.5'
                       }`}
                     >
-                      <span
-                        className={`flex items-center ${
-                          sidebarCollapsed ? 'justify-center' : 'gap-2.5 min-w-0'
-                        }`}
-                      >
-                        {renderSidebarIcon(item.id, item.icon)}
-                        {!sidebarCollapsed && (
-                          <span
-                            className={`text-[13.5px] font-display truncate ${
-                              active ? 'mark-yellow' : ''
-                            }`}
-                          >
-                            {item.name}
-                          </span>
-                        )}
-                      </span>
-
-                      {!sidebarCollapsed && item.badge && (
-                        <span className="font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-[8px] border-[1.5px] border-[#1B2430] dark:border-[#3E4A5E] bg-[#FDE46B] text-[#1B2430] shrink-0">
-                          {item.badge}
-                        </span>
-                      )}
-
-                      {sidebarCollapsed && item.badge && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute top-1 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E11D48] border border-[#1B2430] text-white font-mono text-[9px] font-bold flex items-center justify-center tabular-nums"
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-
-                      {sidebarCollapsed && (
-                        <span
-                          role="tooltip"
-                          className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity absolute left-[64px] z-50 px-2.5 py-1.5 rounded-[10px] bg-[#1B2430] text-[#FCF9F2] border-2 border-[#1B2430] text-xs font-display font-bold whitespace-nowrap"
-                        >
-                          {item.name}
-                          {item.badge ? ` (${item.badge})` : ''}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
+                      {dueCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
 
-          {/* Sidebar Footer: B00_AppSync Manager + Theme Switch */}
-          <div className="p-2.5 border-t-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-2">
+          <div className="p-2 border-t border-line space-y-1">
             <button
               type="button"
               onClick={handleQuickCloudSync}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setSyncOpen(true);
-              }}
-              title="Đồng bộ đám mây B00_AppSync (Chạm để đồng bộ · Bấm nút quản lý trong Cài đặt)"
-              className={`nb-btn nb-btn-soft w-full min-h-[42px] flex items-center text-xs font-display font-bold ${
-                sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-3'
+              aria-label="Đồng bộ đám mây"
+              title="Đồng bộ đám mây"
+              className={`w-full rounded-lg px-3 flex items-center gap-3 text-sm font-medium text-ink hover:bg-sunken cursor-pointer ${
+                sidebarCompact ? 'justify-center' : ''
               }`}
             >
-              <span className="inline-flex items-center gap-2 min-w-0">
-                <span aria-hidden="true">☁️</span>
-                {!sidebarCollapsed && <span className="truncate">B00_AppSync</span>}
+              <span className="relative shrink-0">
+                <Cloud className="w-5 h-5" />
+                <span
+                  className={`absolute -bottom-0.5 -right-1 w-2.5 h-2.5 rounded-full border-2 border-surface ${syncDotClass}`}
+                />
               </span>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-[#4A5568] dark:text-[#AEB7C4]">
-                <span className={`w-2.5 h-2.5 rounded-full border border-[#1B2430] ${syncDotClass}`} />
-                {!sidebarCollapsed && (persistentConfig.lastSyncAt || 'Cài đặt')}
-              </span>
+              {!sidebarCompact && (
+                <span className="min-w-0 truncate">
+                  Đồng bộ{' '}
+                  <span className="text-2xs text-ink-muted">
+                    {persistentConfig.lastSyncAt || 'chưa thiết lập'}
+                  </span>
+                </span>
+              )}
             </button>
-
             <button
               type="button"
               onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-              title={theme === 'dark' ? 'Chuyển Sổ Tay Sáng' : 'Chuyển Sổ Tay Đêm'}
-              className={`nb-btn nb-btn-soft w-full min-h-[40px] flex items-center text-xs font-display font-bold ${
-                sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
+              aria-label={theme === 'dark' ? 'Chuyển nền sáng' : 'Chuyển nền tối'}
+              className={`w-full rounded-lg px-3 flex items-center gap-3 text-sm font-medium text-ink hover:bg-sunken cursor-pointer ${
+                sidebarCompact ? 'justify-center' : ''
               }`}
             >
               {theme === 'dark' ? (
-                <>
-                  <Sun className="w-4 h-4 text-[#E5C54A] shrink-0" />
-                  {!sidebarCollapsed && <span>Sổ tay Sáng</span>}
-                </>
+                <Sun className="w-5 h-5 shrink-0" />
               ) : (
-                <>
-                  <Moon className="w-4 h-4 text-[#2F6F4E] shrink-0" />
-                  {!sidebarCollapsed && <span>Sổ tay Đêm</span>}
-                </>
+                <Moon className="w-5 h-5 shrink-0" />
+              )}
+              {!sidebarCompact && (
+                <span>{theme === 'dark' ? 'Nền sáng' : 'Nền tối'}</span>
               )}
             </button>
           </div>
         </aside>
 
-        {/* MAIN WORKSPACE */}
-        <main className="flex-1 min-w-0 w-full px-3 sm:px-5 lg:px-7 py-4 sm:py-6 pb-28 md:pb-10">
+        <main className="flex-1 min-w-0 w-full px-3 sm:px-5 lg:px-7 py-4 sm:py-5 pb-28 md:pb-10">
           <div className="max-w-[1380px] mx-auto space-y-4">
-            {/* Compact Sub-Tab Switcher for "Học" umbrella group */}
-            {inStudyGroup && (
-              <div
-                aria-label="Chuyển nhanh trong mục Học"
-                className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
+            {activeArea.tabs.length > 1 && (
+              <nav
+                aria-label={`Mục trong ${activeArea.name}`}
+                className="flex overflow-x-auto no-scrollbar border-b border-line"
               >
-                {STUDY_GROUP_TABS.map((sub) => {
-                  const isSubActive = activeTab === sub.id;
+                {activeArea.tabs.map((tab) => {
+                  const active = activeTab === tab.id;
+                  const count = navBadges[tab.id];
                   return (
                     <button
-                      key={sub.id}
+                      key={tab.id}
                       type="button"
-                      onClick={() => setActiveTab(sub.id)}
-                      className={`nb-btn px-3.5 py-2 text-xs font-display font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                        isSubActive ? 'nb-btn-yellow' : 'nb-btn-soft'
+                      onClick={() => setActiveTab(tab.id)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`px-3.5 -mb-px border-b-2 text-sm whitespace-nowrap shrink-0 inline-flex items-center gap-2 cursor-pointer transition-colors ${
+                        active
+                          ? 'border-primary-ink text-primary-ink font-semibold'
+                          : 'border-transparent text-ink-muted hover:text-ink font-medium'
                       }`}
                     >
-                      <span aria-hidden="true">{sub.icon}</span>
-                      <span>{sub.label}</span>
+                      {tab.name}
+                      {Boolean(count) && (
+                        <span className="font-mono text-2xs tabular-nums px-1.5 rounded bg-sunken text-ink-muted">
+                          {count}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
-              </div>
-            )}
-
-            {/* Compact Sub-Tab Switcher for "Phá án" umbrella group */}
-            {inDetectiveGroup && (
-              <div
-                aria-label="Chuyển nhanh trong mục Phá án"
-                className="flex items-center gap-2 overflow-x-auto pb-1"
-              >
-                {DETECTIVE_GROUP_TABS.map((sub) => {
-                  const isSubActive = activeTab === sub.id;
-                  return (
-                    <button
-                      key={sub.id}
-                      type="button"
-                      onClick={() => setActiveTab(sub.id)}
-                      className={`nb-btn px-3.5 py-2 text-xs font-display font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                        isSubActive ? 'nb-btn-yellow' : 'nb-btn-soft'
-                      }`}
-                    >
-                      <span aria-hidden="true">{sub.icon}</span>
-                      <span>{sub.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              </nav>
             )}
 
         {activeTab === 'home' && (
@@ -1878,8 +1634,6 @@ export default function App() {
             errorLogs={errorLogs}
             retestCount={retestCount}
             ankiCount={ankiCards.length}
-            driveFilesCount={driveFiles.length}
-            pinnedCount={pinnedIds.length}
             xpsCompletedCount={xpsCompletedCount}
             microCompletedCount={completedLessonIds.length}
             microTotalCount={DEFAULT_MICRO_LESSONS.length}
@@ -2115,40 +1869,37 @@ export default function App() {
         </main>
       </div>
 
-      {/* 5-TAB NOTEBOOK BOTTOM BAR (< 768px) */}
+      {/* Thanh dưới cho màn hình < 768px */}
       <nav
-        aria-label="Điều hướng 5 tab chính B00 Arena"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FCF9F2] dark:bg-[#171B22] border-t-2 border-[#1B2430] dark:border-[#3E4A5E] px-1.5 pt-1.5 pb-2"
+        aria-label="5 khu vực chính"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-surface border-t border-line px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] grid grid-cols-5"
       >
-        <div className="grid grid-cols-5 gap-1">
-          {bottomFiveTabs.map((tab) => (
+        {NAV_AREAS.map((area) => {
+          const active = area.id === activeArea.id;
+          const Icon = area.icon;
+          return (
             <button
-              key={tab.key}
+              key={area.id}
               type="button"
-              onClick={() => setActiveTab(tab.targetTab)}
-              aria-current={tab.active ? 'page' : undefined}
-              className="relative min-h-[52px] flex flex-col items-center justify-center py-1 rounded-[12px] text-[#1B2430] dark:text-[#F1EFE9] transition-transform active:translate-y-0.5 cursor-pointer"
+              onClick={() => handleOpenArea(area)}
+              aria-current={active ? 'page' : undefined}
+              className={`relative min-h-[54px] rounded-lg flex flex-col items-center justify-center gap-1 text-2xs cursor-pointer ${
+                active ? 'text-primary-ink bg-selected font-semibold' : 'text-ink-muted font-medium'
+              }`}
             >
-              <span className="relative">
-                {tab.renderIcon('w-6 h-6')}
-                {tab.badge && (
-                  <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#E11D48] border border-[#1B2430] text-white font-mono text-[9px] font-bold flex items-center justify-center tabular-nums">
-                    {tab.badge}
-                  </span>
-                )}
-              </span>
-              <span
-                className={`mt-1 text-[10.5px] font-display leading-none truncate max-w-full ${
-                  tab.active
-                    ? 'mark-yellow font-extrabold text-[#1B2430]'
-                    : 'font-bold text-[#4A5568] dark:text-[#AEB7C4]'
-                }`}
-              >
-                {tab.label}
-              </span>
+              <Icon className="w-5 h-5" aria-hidden="true" />
+              <span className="leading-none whitespace-nowrap">{area.shortName}</span>
+              {area.id === 'arena' && Boolean(navBadges.retest) && (
+                <span
+                  aria-label={`${navBadges.retest} mục cần ôn`}
+                  className="absolute top-1 left-1/2 ml-2 min-w-4 h-4 px-1 rounded-full bg-danger text-white font-mono text-[10px] font-semibold tabular-nums inline-flex items-center justify-center"
+                >
+                  {navBadges.retest}
+                </span>
+              )}
             </button>
-          ))}
-        </div>
+          );
+        })}
       </nav>
 
       {/* Slide-over Quick Formula Drawer — preserves active page timer & answers */}
@@ -2162,7 +1913,6 @@ export default function App() {
         {...formulaWorkspaceProps}
       />
 
-      {/* Header Modals: ⚙️ Cài đặt & Key, ☁️ Đồng bộ B00_AppSync, ☰ Thêm (Menu đầy đủ) */}
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
@@ -2197,8 +1947,7 @@ export default function App() {
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
         activeTab={activeTab}
-        items={allNavItems}
-        groups={navGroups}
+        badges={navBadges}
         onSelect={setActiveTab}
         onOpenSync={() => {
           setMobileMenuOpen(false);
@@ -2214,12 +1963,11 @@ export default function App() {
         }
       />
 
-      {/* Neo-Brutalist Sticker Toast Notification */}
       {toastMsg && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 md:bottom-5 right-4 z-50 max-w-sm px-4 py-2.5 rounded-[14px] bg-[#FDE46B] dark:bg-[#212731] text-[#1B2430] dark:text-[#F1EFE9] border-2 border-[#1B2430] dark:border-[#E5C54A] shadow-[4px_4px_0_0_#1B2430] text-xs font-display font-bold"
+          className="fixed bottom-24 md:bottom-5 right-4 z-[60] max-w-sm px-4 py-3 rounded-lg bg-inverse text-on-inverse text-sm font-medium"
         >
           {toastMsg}
         </div>

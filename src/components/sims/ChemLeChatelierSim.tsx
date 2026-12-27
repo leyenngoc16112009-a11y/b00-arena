@@ -131,7 +131,7 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
                   setStep(1);
                   setShiftNote('Nén piston (↑P) → Chuyển dịch CHIỀU THUẬN (giảm mol khí).');
                 }}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold cursor-pointer transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold cursor-pointer transition-colors"
               >
                 <ArrowDownToLine className="w-3.5 h-3.5" />
                 <span>Nén piston (+P)</span>
@@ -144,7 +144,7 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
                   setStep(1);
                   setShiftNote('Giãn piston (↓P) → Chuyển dịch CHIỀU NGHỊCH (tăng mol khí).');
                 }}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl surface-soft border hover:border-[#0F766E] text-xs font-semibold cursor-pointer transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl surface-soft border hover:border-primary text-xs font-semibold cursor-pointer transition-colors"
               >
                 <ArrowUpFromLine className="w-3.5 h-3.5" />
                 <span>Giãn piston (−P)</span>
@@ -164,7 +164,7 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
                   setStep(2);
                   setShiftNote('Đun nóng (↑T) → Chuyển dịch CHIỀU NGHỊCH (chiều thu nhiệt).');
                 }}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#E11D48] hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-danger hover:bg-danger text-white text-xs font-semibold cursor-pointer transition-colors"
               >
                 <Flame className="w-3.5 h-3.5" />
                 <span>Đun nóng (+50°C)</span>
@@ -177,16 +177,16 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
                   setStep(2);
                   setShiftNote('Làm lạnh (↓T) → Chuyển dịch CHIỀU THUẬN (chiều tỏa nhiệt).');
                 }}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl surface-soft border hover:border-[#0F766E] text-xs font-semibold cursor-pointer transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl surface-soft border hover:border-primary text-xs font-semibold cursor-pointer transition-colors"
               >
-                <Snowflake className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                <Snowflake className="w-3.5 h-3.5 text-primary-ink" />
                 <span>Làm lạnh (−50°C)</span>
               </button>
             </div>
           </div>
 
           {/* Fe Catalyst Toggle */}
-          <div className="pt-1 border-t border-slate-200 dark:border-slate-800">
+          <div className="pt-1 border-t border-line">
             <button
               type="button"
               onClick={() => {
@@ -204,8 +204,8 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
               }}
               className={`w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
                 catalystFe
-                  ? 'bg-amber-500/15 border-amber-500/50 text-amber-800 dark:text-amber-300'
-                  : 'surface-soft hover:border-[#0F766E]'
+                  ? 'bg-warn-soft border-warn text-warn-ink'
+                  : 'surface-soft hover:border-primary'
               }`}
             >
               <Zap className="w-3.5 h-3.5" />
@@ -259,7 +259,7 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
             x="175"
             y={pistonY + 12}
             textAnchor="middle"
-            className="fill-white font-mono text-[10px] font-bold"
+            className="fill-white font-mono text-2xs font-semibold"
           >
             PISTON · {pressAtm} atm
           </text>
@@ -280,7 +280,7 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
                 x="175"
                 y="272"
                 textAnchor="middle"
-                className="fill-white font-mono text-[9px] font-bold"
+                className="fill-white font-mono text-2xs font-semibold"
               >
                 Lớp xúc tác Fe
               </text>
@@ -302,7 +302,7 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
                   x={x}
                   y={y + 3}
                   textAnchor="middle"
-                  className="fill-white font-mono text-[8px] font-bold"
+                  className="fill-white font-mono text-2xs font-semibold"
                 >
                   NH₃
                 </text>
@@ -341,7 +341,7 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
             x="175"
             y="301"
             textAnchor="middle"
-            className="fill-slate-800 dark:fill-slate-100 font-mono text-[11px] font-bold"
+            className="fill-slate-800 dark:fill-slate-100 font-mono text-2xs font-semibold"
           >
             Nhiệt độ: {tempC}°C
           </text>
@@ -352,7 +352,7 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
           <text
             x="335"
             y="36"
-            className="fill-slate-700 dark:fill-slate-200 text-[12px] font-bold"
+            className="fill-slate-700 dark:fill-slate-200 text-xs font-semibold"
           >
             Đường cong đạt cân bằng (% NH₃ theo thời gian)
           </text>
@@ -379,7 +379,7 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
                   x="608"
                   y={targetY - 7}
                   textAnchor="end"
-                  className="fill-[#0F766E] dark:fill-teal-300 font-mono text-[11px] font-bold"
+                  className="fill-[#0F766E] dark:fill-teal-300 font-mono text-2xs font-semibold"
                 >
                   Cân bằng: {yieldPct}% NH₃
                 </text>
@@ -405,7 +405,7 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
           })()}
 
           {/* Legend */}
-          <g className="text-[10px] font-mono">
+          <g className="text-2xs font-mono">
             <rect x="342" y="276" width="12" height="4" fill="#0F766E" />
             <text x="360" y="281" className="fill-slate-700 dark:fill-slate-300">
               Có xúc tác Fe (đạt CB nhanh)

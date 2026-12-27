@@ -168,8 +168,8 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                 }}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                   subMode === 'operon'
-                    ? 'bg-[#0F766E] text-white'
-                    : 'text-slate-700 dark:text-slate-300'
+                    ? 'bg-primary text-white'
+                    : 'text-ink-muted'
                 }`}
               >
                 Operon Lac (E. coli)
@@ -182,8 +182,8 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                 }}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                   subMode === 'dogma'
-                    ? 'bg-[#0F766E] text-white'
-                    : 'text-slate-700 dark:text-slate-300'
+                    ? 'bg-primary text-white'
+                    : 'text-ink-muted'
                 }`}
               >
                 Nhân đôi → Dịch mã
@@ -202,8 +202,8 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                     onClick={() => setHasLactose(false)}
                     className={`px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
                       !hasLactose
-                        ? 'bg-[#E11D48] text-white border-[#E11D48]'
-                        : 'surface-soft hover:border-[#0F766E]'
+                        ? 'bg-danger text-white border-danger'
+                        : 'surface-soft hover:border-primary'
                     }`}
                   >
                     Không có Lactose
@@ -213,8 +213,8 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                     onClick={() => setHasLactose(true)}
                     className={`px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
                       hasLactose
-                        ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                        : 'surface-soft hover:border-[#0F766E]'
+                        ? 'bg-primary text-white border-primary'
+                        : 'surface-soft hover:border-primary'
                     }`}
                   >
                     Có Lactose (+)
@@ -238,10 +238,10 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                       key={id}
                       type="button"
                       onClick={() => setMutation(id)}
-                      className={`px-2.5 py-2 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                      className={`px-2.5 py-2 rounded-lg border text-2xs font-semibold cursor-pointer transition-colors ${
                         mutation === id
-                          ? 'bg-amber-600 text-white border-amber-600'
-                          : 'surface-soft hover:border-[#0F766E]'
+                          ? 'bg-warn text-white border-warn'
+                          : 'surface-soft hover:border-primary'
                       }`}
                     >
                       {label}
@@ -267,10 +267,10 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                       setIsPlaying(false);
                       setStep(i);
                     }}
-                    className={`px-2.5 py-2 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                    className={`px-2.5 py-2 rounded-lg border text-2xs font-semibold cursor-pointer transition-colors ${
                       step === i
-                        ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                        : 'surface-soft hover:border-[#0F766E]'
+                        ? 'bg-primary text-white border-primary'
+                        : 'surface-soft hover:border-primary'
                     }`}
                   >
                     {lbl}
@@ -300,7 +300,7 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
             x="395"
             y="48"
             textAnchor="middle"
-            className="fill-[#0F766E] dark:fill-teal-300 font-mono text-[11px] font-bold"
+            className="fill-[#0F766E] dark:fill-teal-300 font-mono text-2xs font-semibold"
           >
             CẤU TRÚC OPERON LAC (P · O · lacZ · lacY · lacA)
           </text>
@@ -310,7 +310,7 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
             x="80"
             y="48"
             textAnchor="middle"
-            className="fill-amber-700 dark:fill-amber-300 font-mono text-[10px] font-bold"
+            className="fill-amber-700 dark:fill-amber-300 font-mono text-2xs font-semibold"
           >
             Nằm NGOÀI Operon
           </text>
@@ -329,10 +329,10 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
             fill={mutation === 'brokenI' ? '#E11D48' : '#D97706'}
             fillOpacity={0.85}
           />
-          <text x="81" y="106" textAnchor="middle" className="fill-white font-mono text-[12px] font-bold">
+          <text x="81" y="106" textAnchor="middle" className="fill-white font-mono text-xs font-semibold">
             lacI
           </text>
-          <text x="81" y="122" textAnchor="middle" className="fill-white/90 text-[9px]">
+          <text x="81" y="122" textAnchor="middle" className="fill-white/90 text-2xs">
             {mutation === 'brokenI' ? 'HỎNG' : 'Điều hòa'}
           </text>
 
@@ -346,10 +346,10 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
             fill={mutation === 'brokenP' ? '#E11D48' : '#0284C7'}
             fillOpacity={0.88}
           />
-          <text x="223" y="106" textAnchor="middle" className="fill-white font-mono text-[12px] font-bold">
+          <text x="223" y="106" textAnchor="middle" className="fill-white font-mono text-xs font-semibold">
             P
           </text>
-          <text x="223" y="122" textAnchor="middle" className="fill-white/90 text-[9px]">
+          <text x="223" y="122" textAnchor="middle" className="fill-white/90 text-2xs">
             {mutation === 'brokenP' ? 'HỎNG P' : 'Khởi động'}
           </text>
 
@@ -363,10 +363,10 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
             fill={mutation === 'brokenO' ? '#E11D48' : '#7C3AED'}
             fillOpacity={0.85}
           />
-          <text x="308" y="106" textAnchor="middle" className="fill-white font-mono text-[12px] font-bold">
+          <text x="308" y="106" textAnchor="middle" className="fill-white font-mono text-xs font-semibold">
             O
           </text>
-          <text x="308" y="122" textAnchor="middle" className="fill-white/90 text-[9px]">
+          <text x="308" y="122" textAnchor="middle" className="fill-white/90 text-2xs">
             {mutation === 'brokenO' ? 'HỎNG O' : 'Vận hành'}
           </text>
 
@@ -389,7 +389,7 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                 x={g.x + 39}
                 y="113"
                 textAnchor="middle"
-                className="fill-white font-mono text-[12px] font-bold"
+                className="fill-white font-mono text-xs font-semibold"
               >
                 {g.name}
               </text>
@@ -417,10 +417,10 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                 stroke="#D97706"
                 strokeWidth="2"
               />
-              <text x="183" y="216" textAnchor="middle" className="fill-amber-800 dark:fill-amber-300 font-mono text-[10px] font-bold">
+              <text x="183" y="216" textAnchor="middle" className="fill-amber-800 dark:fill-amber-300 font-mono text-2xs font-semibold">
                 Protein ức chế BẤT HOẠT
               </text>
-              <text x="183" y="232" textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 text-[10px]">
+              <text x="183" y="232" textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 text-2xs">
                 {hasLactose ? '+ Allolactose gắn vào' : 'Không bám được vùng O'}
               </text>
             </g>
@@ -436,10 +436,10 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                   rx="12"
                   fill="#E11D48"
                 />
-                <text x="308" y="155" textAnchor="middle" className="fill-white font-mono text-[10px] font-bold">
+                <text x="308" y="155" textAnchor="middle" className="fill-white font-mono text-2xs font-semibold">
                   ỨC CHẾ
                 </text>
-                <text x="308" y="169" textAnchor="middle" className="fill-white/90 text-[9px]">
+                <text x="308" y="169" textAnchor="middle" className="fill-white/90 text-2xs">
                   Chặn vùng O
                 </text>
               </g>
@@ -461,7 +461,7 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                 x={operonOn ? 430 : 223}
                 y="162"
                 textAnchor="middle"
-                className="fill-white font-mono text-[10px] font-bold"
+                className="fill-white font-mono text-2xs font-semibold"
               >
                 RNA pol
               </text>
@@ -478,10 +478,10 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                 strokeLinecap="round"
                 className="animate-dash-flow"
               />
-              <text x="480" y="204" textAnchor="middle" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-[11px] font-bold">
+              <text x="480" y="204" textAnchor="middle" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-2xs font-semibold">
                 mRNA chung (5′ → 3′) · lacZ = lacY = lacA
               </text>
-              <text x="480" y="242" textAnchor="middle" className="fill-slate-700 dark:fill-slate-200 text-[11px] font-semibold">
+              <text x="480" y="242" textAnchor="middle" className="fill-slate-700 dark:fill-slate-200 text-2xs font-semibold">
                 → Dịch mã tạo 3 enzyme phân giải đường Lactose
               </text>
             </g>
@@ -498,10 +498,10 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                 stroke="#E11D48"
                 strokeWidth="1.5"
               />
-              <text x="482" y="218" textAnchor="middle" className="fill-[#E11D48] dark:fill-rose-400 font-mono text-[11px] font-bold">
+              <text x="482" y="218" textAnchor="middle" className="fill-[#E11D48] dark:fill-rose-400 font-mono text-2xs font-semibold">
                 ■ PHIÊN MÃ BỊ NGẮT (TẮT)
               </text>
-              <text x="482" y="236" textAnchor="middle" className="fill-slate-700 dark:fill-slate-300 text-[10px]">
+              <text x="482" y="236" textAnchor="middle" className="fill-slate-700 dark:fill-slate-300 text-2xs">
                 {mutation === 'brokenP'
                   ? 'RNA pol không gắn được vào vùng P'
                   : 'Protein ức chế chặn lối đi tại vùng O'}
@@ -514,7 +514,7 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
             x="320"
             y="296"
             textAnchor="middle"
-            className="fill-slate-600 dark:fill-slate-300 font-mono text-[11px] font-semibold"
+            className="fill-slate-600 dark:fill-slate-300 font-mono text-2xs font-semibold"
           >
             {operonReason}
           </text>
@@ -528,7 +528,7 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
         >
           {/* Stage 1: Replication Y-fork */}
           <g opacity={step === 0 ? 1 : 0.45}>
-            <text x="20" y="26" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-[11px] font-bold">
+            <text x="20" y="26" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-2xs font-semibold">
               1. NHÂN ĐÔI ADN (Chạc chữ Y · 5′→3′)
             </text>
             {/* Parent DNA */}
@@ -542,35 +542,35 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
               strokeWidth="3.5"
               className={step === 0 ? 'animate-dash-flow' : ''}
             />
-            <text x="268" y="54" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-[10px] font-bold">
+            <text x="268" y="54" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-2xs font-semibold">
               Mạch liên tục (5′→3′)
             </text>
             {/* Lagging strand (Okazaki fragments) */}
             <line x1="138" y1="88" x2="170" y2="92" stroke="#E11D48" strokeWidth="3.5" />
             <line x1="178" y1="93" x2="212" y2="97" stroke="#E11D48" strokeWidth="3.5" />
             <line x1="220" y1="98" x2="254" y2="102" stroke="#E11D48" strokeWidth="3.5" />
-            <text x="268" y="106" className="fill-[#E11D48] dark:fill-rose-400 font-mono text-[10px] font-bold">
+            <text x="268" y="106" className="fill-[#E11D48] dark:fill-rose-400 font-mono text-2xs font-semibold">
               Đoạn Okazaki + Ligase
             </text>
           </g>
 
           {/* Stage 2: Transcription */}
           <g opacity={step === 1 ? 1 : 0.45}>
-            <text x="20" y="148" className="fill-sky-700 dark:fill-sky-300 font-mono text-[11px] font-bold">
+            <text x="20" y="148" className="fill-sky-700 dark:fill-sky-300 font-mono text-2xs font-semibold">
               2. PHIÊN MÃ (Mạch gốc 3′→5′ ⇒ mRNA 5′→3′)
             </text>
             <rect x="24" y="158" width="590" height="22" rx="6" fill="#0284C7" fillOpacity={0.14} />
-            <text x="34" y="173" className="fill-slate-800 dark:fill-slate-100 font-mono text-[11px]">
+            <text x="34" y="173" className="fill-slate-800 dark:fill-slate-100 font-mono text-2xs">
               ADN gốc 3′ — T A C · C G A · A A G · A T T — 5′
             </text>
-            <text x="360" y="173" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-[11px] font-bold">
+            <text x="360" y="173" className="fill-[#0F766E] dark:fill-teal-300 font-mono text-2xs font-semibold">
               ⇒ mRNA 5′ — A U G · G C U · U U C · U A A — 3′
             </text>
           </g>
 
           {/* Stage 3 & 4: Translation at Ribosome */}
           <g opacity={step >= 2 ? 1 : 0.45}>
-            <text x="20" y="212" className="fill-amber-700 dark:fill-amber-300 font-mono text-[11px] font-bold">
+            <text x="20" y="212" className="fill-amber-700 dark:fill-amber-300 font-mono text-2xs font-semibold">
               3 &amp; 4. DỊCH MÃ TẠI RIBOSOME (Trượt 5′→3′ · Dừng tại UAA)
             </text>
             {/* mRNA track */}
@@ -591,7 +591,7 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
               x={step === 3 ? 498 : 278}
               y="244"
               textAnchor="middle"
-              className="fill-amber-800 dark:fill-amber-300 font-mono text-[10px] font-bold"
+              className="fill-amber-800 dark:fill-amber-300 font-mono text-2xs font-semibold"
             >
               {step === 3 ? 'DỪNG (UAA)' : 'RIBOSOME (5′→3′)'}
             </text>
@@ -616,7 +616,7 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                   x={c.x}
                   y="272"
                   textAnchor="middle"
-                  className="fill-white font-mono text-[11px] font-bold"
+                  className="fill-white font-mono text-2xs font-semibold"
                 >
                   {c.codon}
                 </text>
@@ -624,7 +624,7 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
                   x={c.x}
                   y="302"
                   textAnchor="middle"
-                  className={`font-mono text-[11px] font-bold ${
+                  className={`font-mono text-2xs font-semibold ${
                     c.stop
                       ? 'fill-[#E11D48] dark:fill-rose-400'
                       : 'fill-slate-700 dark:fill-slate-200'

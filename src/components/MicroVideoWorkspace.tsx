@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { SubjectBadge } from './SubjectBadge';
 import {
   PlayCircle,
   Eye,
@@ -583,7 +584,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
             return (
               <strong
                 key={keyId}
-                className="font-bold text-[#1B2430] dark:text-[#F1EFE9] bg-[#FDE46B]/55 dark:bg-[#E5C54A]/25 px-1 rounded"
+                className="font-semibold text-ink bg-selected px-1 rounded"
               >
                 <MathText text={inner} />
               </strong>
@@ -598,10 +599,10 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                 setRevealedKeys((prev) => ({ ...prev, [keyId]: !prev[keyId] }))
               }
               title="Chạm để hiện/ẩn từ khóa"
-              className={`inline mx-0.5 px-1.5 py-0.5 rounded font-bold transition-all cursor-pointer ${
+              className={`inline-term mx-0.5 px-1.5 py-0.5 rounded font-semibold transition-all cursor-pointer ${
                 revealed
-                  ? 'bg-[#2F6F4E]/15 text-[#2F6F4E] dark:text-[#6EE7A8]'
-                  : 'bg-[#FDE46B]/65 dark:bg-[#E5C54A]/30 text-[#1B2430] dark:text-[#F1EFE9] select-none blur-[4.5px] hover:blur-[2px]'
+                  ? 'bg-primary-soft text-primary-ink'
+                  : 'bg-selected text-ink select-none blur-[4.5px] hover:blur-[2px]'
               }`}
             >
               <MathText text={inner} />
@@ -646,10 +647,10 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                   setRevealedKeys((prev) => ({ ...prev, [keyId]: !prev[keyId] }))
                 }
                 title="Chạm để hiện/ẩn từ khóa"
-                className={`inline mx-0.5 px-1.5 py-0.5 rounded font-bold transition-all cursor-pointer ${
+                className={`inline-term mx-0.5 px-1.5 py-0.5 rounded font-semibold transition-all cursor-pointer ${
                   revealed
-                    ? 'bg-[#2F6F4E]/15 text-[#2F6F4E] dark:text-[#6EE7A8]'
-                    : 'bg-[#FDE46B]/65 dark:bg-[#E5C54A]/30 text-[#1B2430] dark:text-[#F1EFE9] select-none blur-[4.5px] hover:blur-[2px]'
+                    ? 'bg-primary-soft text-primary-ink'
+                    : 'bg-selected text-ink select-none blur-[4.5px] hover:blur-[2px]'
                 }`}
               >
                 <MathText text={kw} />
@@ -724,6 +725,8 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
 
   if (!activeLesson) return null;
 
+  const subjectDoneCount = subjectLessons.filter((l) => completedSet.has(l.id)).length;
+
   const isDone = completedSet.has(activeLesson.id);
   const isConceptSaved = conceptResult
     ? savedFronts.has((conceptResult.ankiFront || conceptResult.term).trim().toLowerCase())
@@ -742,15 +745,12 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
       <section className={`nb-card-sm ${subjectShadowClass} p-3.5 sm:p-4 space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display font-extrabold text-base">
-              🎬 Học Vi Mô qua <mark className="mark-yellow">Video</mark>
+            <h1 className="font-display font-bold text-base">
+              Học Vi Mô qua <mark className="mark-yellow">Video</mark>
             </h1>
-            <span className="nb-badge bg-[#DCFCE7] dark:bg-emerald-950/50 text-[#15803D] dark:text-emerald-300 font-mono tabular-nums">
-              {completedLessonIds.length}/{lessons.length} bài ·{' '}
-              {lessons.length > 0
-                ? Math.round((completedLessonIds.length / lessons.length) * 100)
-                : 0}
-              %
+            <span className="text-xs text-ink-muted font-mono tabular-nums">
+              {activeLesson.subject}: {subjectDoneCount}/{subjectLessons.length} bài · Tổng{' '}
+              {completedLessonIds.length}/{lessons.length}
             </span>
           </div>
 
@@ -761,9 +761,10 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                 <button
                   key={subj}
                   type="button"
+                  data-subject={subj}
                   onClick={() => handleSelectSubject(subj)}
-                  className={`nb-btn min-h-[38px] px-3.5 py-1.5 text-xs ${
-                    active ? 'nb-btn-primary' : 'nb-btn-soft'
+                  className={`nb-btn min-h-[44px] px-3.5 py-1.5 text-xs ${
+                    active ? 'nb-btn-yellow' : 'nb-btn-soft'
                   }`}
                 >
                   {subj}
@@ -774,13 +775,13 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
         </div>
 
         {/* Thin Progress Bar for Micro-Video Completion */}
-        <div className="w-full h-1.5 rounded-full bg-[#1B2430]/10 dark:bg-[#3E4A5E]/60 overflow-hidden">
+        <div className="w-full h-1.5 rounded-full bg-line overflow-hidden">
           <div
-            className="h-full bg-[#16A34A] transition-all duration-200"
+            className="h-full bg-subject transition-all duration-200"
             style={{
               width: `${
-                lessons.length > 0
-                  ? Math.round((completedLessonIds.length / lessons.length) * 100)
+                subjectLessons.length > 0
+                  ? Math.round((subjectDoneCount / subjectLessons.length) * 100)
                   : 0
               }%`,
             }}
@@ -796,12 +797,12 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
             return (
               <div
                 key={lesson.id}
-                className={`min-h-[54px] shrink-0 w-[250px] sm:w-[276px] rounded-xl border-2 transition-all flex items-stretch overflow-hidden ${
+                className={`min-h-[54px] shrink-0 w-[250px] sm:w-[276px] rounded-xl border transition-all flex items-stretch overflow-hidden ${
                   active
-                    ? 'bg-[#FDE46B]/45 dark:bg-[#2F6F4E]/35 border-[#1B2430] dark:border-[#E5C54A] shadow-[3px_3px_0_#1B2430]'
+                    ? 'bg-selected border-primary'
                     : done
-                      ? 'bg-[#F0FDF4]/85 dark:bg-emerald-950/20 border-[#16A34A]/55 dark:border-emerald-700/60'
-                      : 'surface-soft border-[#1B2430]/25 dark:border-[#3E4A5E] hover:border-[#1B2430] dark:hover:border-[#E5C54A]'
+                      ? 'bg-success-soft border-success'
+                      : 'surface-soft border-line hover:border-line-strong'
                 }`}
               >
                 {/* Direct 42x42px Touch Checkbox for iPad/Apple Pencil */}
@@ -818,13 +819,13 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                   }
                   aria-pressed={done}
                   title={done ? 'Đã xong (chạm để bỏ tick)' : 'Chạm để tick hoàn thành'}
-                  className="min-w-[42px] min-h-[42px] w-[42px] shrink-0 flex items-center justify-center cursor-pointer hover:bg-[#16A34A]/10 transition-colors"
+                  className="min-w-[44px] min-h-[44px] w-[42px] shrink-0 flex items-center justify-center cursor-pointer hover:bg-success-soft transition-colors"
                 >
                   <span
-                    className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-colors ${
+                    className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${
                       done
-                        ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                        : 'bg-white dark:bg-[#212731] border-[#1B2430]/45 dark:border-[#64748B]'
+                        ? 'bg-success border-success text-white'
+                        : 'bg-surface border-line'
                     }`}
                   >
                     {done && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -839,21 +840,21 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                   <div
                     className={`text-xs leading-snug line-clamp-2 ${
                       done
-                        ? 'font-semibold text-[#15803D] dark:text-[#86EFAC]'
-                        : 'font-extrabold text-[#1B2430] dark:text-[#F1EFE9]'
+                        ? 'font-semibold text-success-ink'
+                        : 'font-bold text-ink'
                     }`}
                   >
                     {lesson.title}
                   </div>
-                  <div className="text-[11px] font-mono text-[#596473] dark:text-[#A8B2C1] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <div className="text-2xs font-mono text-ink-muted flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span>{lesson.duration}</span>
                     {hasVid && (
-                      <span className="text-[#2F6F4E] dark:text-[#6EE7A8] font-bold">
+                      <span className="text-primary-ink font-semibold">
                         · Đã gắn video
                       </span>
                     )}
                     {hasAiNote && (
-                      <span className="text-[#B45309] dark:text-[#FDE46B] font-bold">
+                      <span className="text-warn-ink font-semibold">
                         · Note 5 tầng AI
                       </span>
                     )}
@@ -872,10 +873,8 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
           {/* SECTION 1: Video Player + Visual Learning Auto Search + AI Summarize */}
           <section className={`nb-card-sm ${subjectShadowClass} p-4 sm:p-5 space-y-4`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs text-[#596473] dark:text-[#A8B2C1]">
-                <span className="font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
-                  {activeLesson.subject}
-                </span>
+              <div className="text-xs text-ink-muted">
+                <SubjectBadge subject={activeLesson.subject} />
                 <span aria-hidden="true"> · </span>
                 <span>{activeLesson.topic}</span>
               </div>
@@ -884,51 +883,51 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenFormulaForSubject(activeLesson.subject, '')}
-                  className="nb-btn nb-btn-yellow min-h-[36px] px-2.5 py-1 text-xs"
+                  className="nb-btn nb-btn-yellow min-h-[44px] px-2.5 py-1 text-xs"
                 >
-                  📐 Công thức
+                  Công thức
                 </button>
                 <button
                   type="button"
                   onClick={() =>
                     onJumpToFeynman(activeLesson.subject, activeLesson.topic)
                   }
-                  className="nb-btn nb-btn-soft min-h-[36px] px-2.5 py-1 text-xs"
+                  className="nb-btn nb-btn-soft min-h-[44px] px-2.5 py-1 text-xs"
                 >
-                  🐣 Feynman
+                  Feynman
                 </button>
                 <button
                   type="button"
                   onClick={onJumpToArena}
-                  className="nb-btn nb-btn-primary min-h-[36px] px-3 py-1 text-xs"
+                  className="nb-btn nb-btn-primary min-h-[44px] px-3 py-1 text-xs"
                 >
-                  ⚔️ Luyện đề →
+                  Luyện đề →
                 </button>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display font-extrabold text-base leading-snug">
+              <h2 className="font-display font-bold text-base leading-snug">
                 {activeLesson.title}
               </h2>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setAspectMode('16:9')}
-                  className={`nb-btn min-h-[34px] px-2.5 py-1 text-xs ${
+                  className={`nb-btn min-h-[44px] px-2.5 py-1 text-xs ${
                     aspectMode === '16:9' ? 'nb-btn-primary' : 'nb-btn-soft'
                   }`}
                 >
-                  📺 16:9
+                  16:9
                 </button>
                 <button
                   type="button"
                   onClick={() => setAspectMode('9:16')}
-                  className={`nb-btn min-h-[34px] px-2.5 py-1 text-xs ${
+                  className={`nb-btn min-h-[44px] px-2.5 py-1 text-xs ${
                     aspectMode === '9:16' ? 'nb-btn-primary' : 'nb-btn-soft'
                   }`}
                 >
-                  📱 9:16
+                  9:16
                 </button>
               </div>
             </div>
@@ -940,7 +939,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                   aspectMode === '9:16'
                     ? 'max-w-[260px] mx-auto aspect-[9/16]'
                     : 'w-full aspect-video'
-                } rounded-2xl overflow-hidden border-2 border-[#1B2430] dark:border-[#3E4A5E] bg-black`}
+                } rounded-2xl overflow-hidden border border-line bg-black`}
               >
                 <iframe
                   src={safeEmbedUrl}
@@ -951,19 +950,19 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                 />
               </div>
             ) : (
-              <div className="p-5 rounded-2xl surface-soft border-2 border-dashed border-[#1B2430]/35 dark:border-[#3E4A5E] text-center space-y-1.5">
-                <PlayCircle className="w-7 h-7 mx-auto text-[#2F6F4E] dark:text-[#6EE7A8]" />
-                <p className="text-xs font-extrabold">
+              <div className="p-5 rounded-2xl surface-soft border border-dashed border-line text-center space-y-1.5">
+                <PlayCircle className="w-7 h-7 mx-auto text-primary-ink" />
+                <p className="text-xs font-bold">
                   Chưa gắn video bài giảng ({aspectMode}) cho chuyên đề này
                 </p>
-                <p className="text-[11px] text-[#596473] dark:text-[#A8B2C1]">
-                  Bấm <strong>✨ Tự tìm video</strong> trực quan bên dưới hoặc dán link YouTube / Shorts rồi bấm <strong>Lưu video</strong>.
+                <p className="text-2xs text-ink-muted">
+                  Bấm <strong>Tự tìm video</strong> trực quan bên dưới hoặc dán link YouTube / Shorts rồi bấm <strong>Lưu video</strong>.
                 </p>
               </div>
             )}
 
             {/* PART 3: ✨ AI tóm tắt Video thành Note 5 tầng & Anki (directly under Video) */}
-            <div className="p-3.5 rounded-2xl bg-[#B8F0A8]/30 dark:bg-[#2F6F4E]/20 border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-2.5">
+            <div className="p-3.5 rounded-2xl bg-primary-soft border border-line space-y-2.5">
               <div className="flex flex-col gap-2">
                 <button
                   type="button"
@@ -979,14 +978,14 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                   <span>
                     {summaryLoading
                       ? 'AI đang phân tích Video & soạn Note 5 tầng + Anki...'
-                      : '✨ AI tóm tắt Video thành Note 5 tầng & Anki'}
+                      : 'AI tóm tắt Video thành Note 5 tầng & Anki'}
                   </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setShowTranscriptBox((prev) => !prev)}
-                  className="text-xs font-bold text-[#2F6F4E] dark:text-[#6EE7A8] hover:underline cursor-pointer text-left"
+                  className="text-xs font-semibold text-primary-ink hover:underline cursor-pointer text-left"
                 >
                   {showTranscriptBox
                     ? 'Ẩn ô dán phụ đề/ghi chú'
@@ -1000,40 +999,40 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                   value={extraTranscript}
                   onChange={(e) => setExtraTranscript(e.target.value)}
                   placeholder="Dán đoạn phụ đề (transcript) hoặc ghi chú nhanh từ video nếu muốn AI bám sát từng chi tiết bài giảng..."
-                  className="w-full px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs leading-relaxed resize-y"
+                  className="w-full px-3 py-2 rounded-xl surface-card border border-line text-xs leading-relaxed resize-y"
                 />
               )}
 
               {/* Compact Confirmation Banner before applying AI 5-Layer Note & Anki */}
               {pendingSummary && (
-                <div className="p-3.5 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#E5C54A] space-y-2.5 text-xs">
+                <div className="p-3.5 rounded-xl surface-card border border-line space-y-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
-                      ✨ AI đã soạn xong Note 5 tầng + {pendingSummary.ankiCards.length} thẻ Anki ({pendingSummary.model})
+                    <div className="font-bold text-primary-ink">
+                      AI đã soạn xong Note 5 tầng + {pendingSummary.ankiCards.length} thẻ Anki ({pendingSummary.model})
                     </div>
                     <button
                       type="button"
                       onClick={() => setPendingSummary(null)}
-                      className="text-[11px] font-bold text-[#596473] hover:underline cursor-pointer"
+                      className="text-2xs font-semibold text-ink-muted hover:underline cursor-pointer"
                     >
                       Hủy
                     </button>
                   </div>
-                  <p className="text-[11px] text-[#596473] dark:text-[#A8B2C1] line-clamp-2">
+                  <p className="text-2xs text-ink-muted line-clamp-2">
                     Xem trước tầng 1: {stripStrongAndTags(pendingSummary.note5.overview)}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => handleApplyPendingSummary('overwrite')}
-                      className="nb-btn nb-btn-primary min-h-[38px] px-3.5 py-1.5 text-xs"
+                      className="nb-btn nb-btn-primary min-h-[44px] px-3.5 py-1.5 text-xs"
                     >
                       Ghi đè Note hiện tại &amp; Nạp {pendingSummary.ankiCards.length} thẻ Anki
                     </button>
                     <button
                       type="button"
                       onClick={() => handleApplyPendingSummary('append')}
-                      className="nb-btn nb-btn-soft min-h-[38px] px-3.5 py-1.5 text-xs"
+                      className="nb-btn nb-btn-soft min-h-[44px] px-3.5 py-1.5 text-xs"
                     >
                       Nối tiếp vào Note &amp; Nạp {pendingSummary.ankiCards.length} thẻ Anki
                     </button>
@@ -1049,7 +1048,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                 value={videoInput}
                 onChange={(e) => setVideoInput(e.target.value)}
                 placeholder="Dán link YouTube (16:9) / Shorts (9:16)..."
-                className="flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-xs"
+                className="flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
               />
               <button
                 type="submit"
@@ -1060,13 +1059,13 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
             </form>
 
             {/* PART 2: Visual Learning Video Search Toolbar */}
-            <div className="p-3.5 rounded-2xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-3">
+            <div className="p-3.5 rounded-2xl surface-soft border border-line space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
-                  🔍 Tìm video trực quan (Visual Learning)
+                <div className="text-xs font-bold text-primary-ink">
+                  Tìm video trực quan (Visual Learning)
                 </div>
                 {ytFromCache && (
-                  <span className="text-[11px] font-mono text-[#596473] dark:text-[#A8B2C1]">
+                  <span className="text-2xs font-mono text-ink-muted">
                     Cache 7 ngày
                   </span>
                 )}
@@ -1084,7 +1083,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                   value={ytSearchInput}
                   onChange={(e) => setYtSearchInput(e.target.value)}
                   placeholder="Từ khóa bài học..."
-                  className="w-full min-h-[44px] px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl surface-card border border-line text-xs"
                 />
                 <div className="flex items-center gap-2">
                   <button
@@ -1097,7 +1096,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                     ) : (
                       <Sparkles className="w-3.5 h-3.5" />
                     )}
-                    <span>✨ Tự tìm video</span>
+                    <span>Tự tìm video</span>
                   </button>
                   <button
                     type="button"
@@ -1121,10 +1120,10 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => setVisualStyle(opt.id)}
-                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer border-2 ${
+                      className={`px-2.5 py-1.5 rounded-xl text-2xs font-semibold transition-all cursor-pointer border ${
                         active
-                          ? 'bg-[#FDE46B] text-[#1B2430] border-[#1B2430] shadow-[2px_2px_0_#1B2430]'
-                          : 'surface-card border-[#1B2430]/25 dark:border-[#3E4A5E] hover:border-[#1B2430] text-[#1B2430] dark:text-[#F1EFE9]'
+                          ? 'bg-selected text-ink border-primary'
+                          : 'surface-card border-line hover:border-line-strong text-ink'
                       }`}
                     >
                       {opt.label}
@@ -1133,7 +1132,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                 })}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#596473] dark:text-[#A8B2C1]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-2xs text-ink-muted">
                 <span className="truncate max-w-full">
                   Truy vấn: <code className="font-mono">{optimizedVisualQuery}</code>
                 </span>
@@ -1141,17 +1140,17 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                   href={fallbackYoutubeSearchUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[#2F6F4E] dark:text-[#6EE7A8] font-bold hover:underline shrink-0"
+                  className="inline-flex items-center min-h-[44px] text-primary-ink font-semibold hover:underline shrink-0"
                 >
-                  <span>↗️ Mở YouTube</span>
+                  <span>Mở YouTube</span>
                   <ExternalLink className="w-3 h-3" />
                 </a>
               </div>
 
               {/* Fallback banner when YouTube API Key is not configured */}
               {ytNoKeyError && (
-                <div className="p-3 rounded-xl bg-[#FEF3C7]/80 dark:bg-amber-950/30 border-2 border-dashed border-[#D97706] text-xs space-y-2">
-                  <div className="font-bold text-[#92400E] dark:text-[#FDE46B]">
+                <div className="p-3 rounded-xl bg-warn-soft border border-dashed border-warn text-xs space-y-2">
+                  <div className="font-semibold text-warn-ink">
                     Chưa gắn YouTube Data API v3 Key trong ⚙️ Cài đặt &amp; Key. Bạn có thể gắn Key để tự tìm &amp; chấm điểm video ngay tại đây, hoặc mở trực tiếp trên YouTube:
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1159,25 +1158,25 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                       href={fallbackYoutubeSearchUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="nb-btn nb-btn-primary min-h-[38px] px-3 py-1.5 text-xs"
+                      className="nb-btn nb-btn-primary min-h-[44px] px-3 py-1.5 text-xs"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
-                      <span>↗️ Mở tìm kiếm YouTube</span>
+                      <span>Mở tìm kiếm YouTube</span>
                     </a>
                     <button
                       type="button"
                       onClick={onOpenSettings}
-                      className="nb-btn nb-btn-soft min-h-[38px] px-3 py-1.5 text-xs"
+                      className="nb-btn nb-btn-soft min-h-[44px] px-3 py-1.5 text-xs"
                     >
                       <Settings className="w-3.5 h-3.5" />
-                      <span>⚙️ Gắn YouTube Key</span>
+                      <span>Gắn YouTube Key</span>
                     </button>
                   </div>
                 </div>
               )}
 
               {ytErrorMsg && (
-                <div className="nb-trap-box p-2.5 text-xs text-[#9F1239] dark:text-rose-200 font-semibold">
+                <div className="nb-trap-box p-2.5 text-xs text-danger-ink font-semibold">
                   ⚠️ {ytErrorMsg}
                 </div>
               )}
@@ -1190,40 +1189,40 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                     return (
                       <div
                         key={vid.videoId}
-                        className={`p-2.5 rounded-xl surface-card border-2 flex flex-col justify-between gap-2 ${
+                        className={`p-2.5 rounded-xl surface-card border flex flex-col justify-between gap-2 ${
                           isCurrent
-                            ? 'border-[#1B2430] dark:border-[#E5C54A] bg-[#FDE46B]/25'
-                            : 'border-[#1B2430]/25 dark:border-[#3E4A5E]'
+                            ? 'border-primary bg-selected'
+                            : 'border-line'
                         }`}
                       >
                         <div className="flex gap-2.5">
-                          <div className="relative w-24 h-14 rounded-lg overflow-hidden bg-slate-900 shrink-0 border border-[#1B2430]">
+                          <div className="relative w-24 h-14 rounded-lg overflow-hidden bg-slate-900 shrink-0 border border-line">
                             <img
                               src={vid.thumbnail}
                               alt={vid.title}
                               loading="lazy"
                               className="w-full h-full object-cover"
                             />
-                            <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/80 text-white font-mono text-[10px] font-bold">
+                            <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/80 text-white font-mono text-2xs font-semibold">
                               {vid.durationLabel}
                             </span>
                           </div>
                           <div className="min-w-0 flex-1 space-y-1">
-                            <div className="text-xs font-extrabold leading-snug line-clamp-2">
+                            <div className="text-xs font-bold leading-snug line-clamp-2">
                               {vid.title}
                             </div>
-                            <div className="text-[11px] text-[#596473] dark:text-[#A8B2C1] truncate">
+                            <div className="text-2xs text-ink-muted truncate">
                               {vid.channelTitle}
                             </div>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-dashed border-[#1B2430]/20 dark:border-[#3E4A5E]">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-dashed border-line">
                           <div className="flex flex-wrap gap-1">
                             {vid.visualBadges.map((b) => (
                               <span
                                 key={b}
-                                className="px-1.5 py-0.5 rounded-md bg-[#B8F0A8]/55 dark:bg-[#2F6F4E]/40 text-[#1B2430] dark:text-[#F1EFE9] border border-[#1B2430]/25 text-[10px] font-bold"
+                                className="px-1.5 py-0.5 rounded-md bg-primary-soft text-ink border border-line text-2xs font-semibold"
                               >
                                 {b}
                               </span>
@@ -1232,7 +1231,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                           <button
                             type="button"
                             onClick={() => handleChooseVisualVideo(vid)}
-                            className="nb-btn nb-btn-primary min-h-[34px] px-2.5 py-1 text-[11px] shrink-0"
+                            className="nb-btn nb-btn-primary min-h-[44px] px-2.5 py-1 text-2xs shrink-0"
                           >
                             <Play className="w-3 h-3" />
                             <span>{isCurrent ? 'Đang phát' : '▶️ Chọn học'}</span>
@@ -1250,10 +1249,10 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
           <section className="nb-card-sm p-4 sm:p-5 space-y-3.5">
             <div className="space-y-2">
               <div>
-                <h3 className="font-display font-extrabold text-sm sm:text-base">
-                  🔍 Tra khái niệm / Công thức từ Video
+                <h3 className="font-display font-bold text-sm sm:text-base">
+                  Tra khái niệm / Công thức từ Video
                 </h3>
-                <p className="text-[11px] text-[#596473] dark:text-[#A8B2C1]">
+                <p className="text-2xs text-ink-muted">
                   Gõ từ khóa (hoặc bôi đen trong Note 5 tầng bên phải) · Cache 0ms (<code className="font-mono">b00_ai_cache_v1</code>)
                 </p>
               </div>
@@ -1263,7 +1262,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                     key={kw}
                     type="button"
                     onClick={() => void handleLookupConcept(kw)}
-                    className="nb-btn nb-btn-soft min-h-[34px] px-2.5 py-1 text-[11px]"
+                    className="nb-btn nb-btn-soft min-h-[44px] px-2.5 py-1 text-2xs"
                   >
                     {kw}
                   </button>
@@ -1283,7 +1282,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                 value={conceptQuery}
                 onChange={(e) => setConceptQuery(e.target.value)}
                 placeholder="Gõ thuật ngữ, công thức rồi nhấn Enter..."
-                className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs sm:text-sm"
+                className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl surface-soft border border-line text-xs sm:text-sm"
               />
               <button
                 type="submit"
@@ -1300,28 +1299,28 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
             </form>
 
             {conceptResult && (
-              <div className="p-4 rounded-2xl bg-[#FCF9F2] dark:bg-[#171B22] border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-2.5 text-xs sm:text-sm">
-                <div className="font-display font-extrabold text-sm sm:text-base">
+              <div className="p-4 rounded-2xl bg-canvas border border-line space-y-2.5 text-xs sm:text-sm">
+                <div className="font-display font-bold text-sm sm:text-base">
                   <mark className="mark-yellow">{conceptResult.term}</mark>
                 </div>
 
                 <div className="space-y-2 leading-relaxed">
                   <div>
-                    <span className="font-extrabold">
+                    <span className="font-bold">
                       (1) Định nghĩa cốt lõi &amp; Công thức:{' '}
                     </span>
                     <MathText text={conceptResult.definition} />
                   </div>
                   <div>
-                    <span className="font-extrabold">
+                    <span className="font-bold">
                       (2) Bản chất cơ chế dễ hiểu:{' '}
                     </span>
-                    <span className="text-xs sm:text-sm text-[#2F6F4E] dark:text-[#6EE7A8] font-bold">
+                    <span className="text-xs sm:text-sm text-primary-ink font-semibold">
                       <MathText text={conceptResult.mechanism} />
                     </span>
                   </div>
-                  <div className="nb-trap-box p-3 text-rose-950 dark:text-rose-100">
-                    <span className="font-extrabold text-[#E11D48] dark:text-rose-400">
+                  <div className="nb-trap-box p-3 text-danger-ink">
+                    <span className="font-bold text-danger-ink">
                       (3) ⚠️ Bẫy lý thuyết hay gặp (THPTQG / VSAT):{' '}
                     </span>
                     <MathText text={conceptResult.examTrap} />
@@ -1329,14 +1328,14 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                 </div>
 
                 {/* Strictly 1 clean action button at the bottom of the Lookup Result Card */}
-                <div className="pt-2 border-t-2 border-dashed border-[#1B2430]/15 dark:border-[#3E4A5E]">
+                <div className="pt-2 border-t border-dashed border-line">
                   <button
                     type="button"
                     disabled={isConceptSaved}
                     onClick={handleSaveLookupResultToLessonAnki}
-                    className={`nb-btn min-h-[42px] px-4 py-2 text-xs ${
+                    className={`nb-btn min-h-[44px] px-4 py-2 text-xs ${
                       isConceptSaved
-                        ? 'bg-[#DCFCE7] dark:bg-emerald-950/40 text-[#166534] dark:text-emerald-300 border-[#16A34A] cursor-default'
+                        ? 'bg-success-soft text-success-ink border-success cursor-default'
                         : 'nb-btn-primary'
                     }`}
                   >
@@ -1348,7 +1347,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                     <span>
                       {isConceptSaved
                         ? '✅ Đã nạp'
-                        : '➕ Nạp vào bộ thẻ Anki bài học'}
+                        : 'Nạp vào bộ thẻ Anki bài học'}
                     </span>
                   </button>
                 </div>
@@ -1366,10 +1365,10 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div>
-                <h3 className="font-display font-extrabold text-sm sm:text-base">
-                  📝 Note 5 Tầng Chuẩn THPTQG / VSAT &amp; Cloze Blur
+                <h3 className="font-display font-bold text-sm sm:text-base">
+                  Note 5 Tầng Chuẩn THPTQG / VSAT &amp; Cloze Blur
                 </h3>
-                <p className="text-xs text-[#596473] dark:text-[#A8B2C1]">
+                <p className="text-xs text-ink-muted">
                   {activeNote5.updatedAt
                     ? `Cập nhật từ AI lúc ${activeNote5.updatedAt}${activeNote5.videoTitle ? ` · ${activeNote5.videoTitle}` : ''}`
                     : 'Bật chế độ che từ khóa (4.5px) hoặc bôi đen bất kỳ cụm từ nào để tra khái niệm ngay'}
@@ -1383,20 +1382,20 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                     setBlurMode((prev) => !prev);
                     setRevealedKeys({});
                   }}
-                  className={`nb-btn min-h-[42px] px-3.5 py-2 text-xs ${
+                  className={`nb-btn min-h-[44px] px-3.5 py-2 text-xs ${
                     blurMode ? 'nb-btn-yellow' : 'nb-btn-soft'
                   }`}
                 >
                   {blurMode ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                  <span>{blurMode ? '👁️ Đang che từ khóa (Chạm mở)' : '👁️ Che từ khóa ôn bài'}</span>
+                  <span>{blurMode ? 'Đang che từ khóa (Chạm mở)' : 'Che từ khóa ôn bài'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onToggleLessonCompleted(activeLesson.id)}
-                  className={`nb-btn min-h-[42px] px-3.5 py-2 text-xs ${
+                  className={`nb-btn min-h-[44px] px-3.5 py-2 text-xs ${
                     isDone
-                      ? 'bg-[#DCFCE7] dark:bg-emerald-950/40 text-[#166534] dark:text-emerald-300 border-[#16A34A]'
+                      ? 'bg-success-soft text-success-ink border-success'
                       : 'nb-btn-soft'
                   }`}
                 >
@@ -1408,9 +1407,9 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
 
             {/* 1-click bar when user highlights text inside the Note */}
             {selectedPhrase && (
-              <div className="p-3 rounded-xl bg-[#FDE46B]/45 dark:bg-[#2F6F4E]/30 border-2 border-[#1B2430] dark:border-[#E5C54A] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="p-3 rounded-xl bg-selected border border-primary flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="truncate">
-                  Từ vừa bôi đen: <strong className="text-[#1B2430] dark:text-[#FDE46B]">&ldquo;{selectedPhrase}&rdquo;</strong>
+                  Từ vừa bôi đen: <strong className="text-ink">&ldquo;{selectedPhrase}&rdquo;</strong>
                 </span>
                 <button
                   type="button"
@@ -1419,17 +1418,17 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                     setSelectedPhrase('');
                     void handleLookupConcept(q);
                   }}
-                  className="nb-btn nb-btn-primary min-h-[38px] px-3.5 py-1.5 text-xs shrink-0"
+                  className="nb-btn nb-btn-primary min-h-[44px] px-3.5 py-1.5 text-xs shrink-0"
                 >
-                  🔍 Tra khái niệm này ngay
+                  Tra khái niệm này ngay
                 </button>
               </div>
             )}
 
             {/* Clean-paper reading column (max-width 740px) */}
-            <div className="nb-reading-zone space-y-3 text-[13.5px] sm:text-[15px] leading-[1.7]">
-              <div className="p-4 rounded-xl bg-[#FAF7F0] dark:bg-[#171B22] border border-[#1B2430]/15 dark:border-[#3E4A5E]">
-                <div className="text-[11px] font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8] mb-1 tracking-wide">
+            <div className="nb-reading-zone space-y-3 text-xs sm:text-sm leading-[1.7]">
+              <div className="p-4 rounded-xl bg-sunken border border-line">
+                <div className="text-2xs font-bold text-primary-ink mb-1 tracking-wide">
                   1. BỨC TRANH TỔNG QUAN &amp; BẢN CHẤT CỐT LÕI
                 </div>
                 <p className="whitespace-pre-line">
@@ -1438,16 +1437,16 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
               </div>
 
               <div className="formula-math-box rounded-xl p-4">
-                <div className="font-sans text-[11px] font-extrabold text-[#596473] dark:text-[#A8B2C1] mb-1.5 tracking-wide">
+                <div className="font-sans text-2xs font-bold text-ink-muted mb-1.5 tracking-wide">
                   2. CƠ CHẾ / QUY LUẬT &amp; CÔNG THỨC TRỌNG TÂM
                 </div>
-                <div className="whitespace-pre-line text-[15px] sm:text-base leading-[1.85] formula-math-scroll">
+                <div className="whitespace-pre-line text-sm sm:text-base leading-[1.85] formula-math-scroll">
                   {renderNoteLayerText('l2', activeNote5.mechanism)}
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#FAF7F0] dark:bg-[#171B22] border border-[#1B2430]/15 dark:border-[#3E4A5E]">
-                <div className="text-[11px] font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8] mb-1 tracking-wide">
+              <div className="p-4 rounded-xl bg-sunken border border-line">
+                <div className="text-2xs font-bold text-primary-ink mb-1 tracking-wide">
                   3. PHÂN DẠNG BÀI TẬP &amp; PHƯƠNG PHÁP GIẢI NHANH
                 </div>
                 <p className="whitespace-pre-line">
@@ -1455,17 +1454,17 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                 </p>
               </div>
 
-              <div className="nb-trap-box p-4 text-rose-950 dark:text-rose-100">
+              <div className="nb-trap-box p-4 text-danger-ink">
                 <div className="whitespace-pre-line">
-                  <span className="font-extrabold text-[#E11D48] dark:text-rose-400">
+                  <span className="font-bold text-danger-ink">
                     4. ⚠️ CÁC BẪY LÝ THUYẾT / TÍNH TOÁN HAY GẶP (THPTQG &amp; VSAT):{' '}
                   </span>
                   <span>{renderNoteLayerText('l4', activeNote5.examTraps)}</span>
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#FDE46B]/30 dark:bg-[#E5C54A]/12 border border-[#1B2430]/25 dark:border-[#E5C54A]/40">
-                <div className="text-[11px] font-extrabold text-[#92400E] dark:text-[#FDE46B] mb-1 tracking-wide">
+              <div className="p-4 rounded-xl bg-selected border border-primary">
+                <div className="text-2xs font-bold text-warn-ink mb-1 tracking-wide">
                   5. TÓM TẮT 3 DÒNG CHỐT HẠ
                 </div>
                 <p className="whitespace-pre-line">
@@ -1479,51 +1478,51 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
           <section className="nb-card-sm p-4 sm:p-5 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-display font-extrabold text-sm sm:text-base">
-                  🗂️ Bộ thẻ Anki của bài học này
+                <h3 className="font-display font-bold text-sm sm:text-base">
+                  Bộ thẻ Anki của bài học này
                 </h3>
-                <p className="text-[11px] text-[#596473] dark:text-[#A8B2C1]">
+                <p className="text-2xs text-ink-muted">
                   Tag chuyên đề:{' '}
-                  <code className="font-mono font-bold text-[#2F6F4E] dark:text-[#6EE7A8]">
+                  <code className="font-mono font-semibold text-primary-ink">
                     {buildLessonTag(activeLesson.subject, activeLesson.topic)}
                   </code>
                 </p>
               </div>
-              <span className="nb-badge bg-[#FDE46B] text-[#1B2430] font-mono tabular-nums">
+              <span className="nb-badge bg-selected text-ink font-mono tabular-nums">
                 {lessonAnkiCards.length} thẻ
               </span>
             </div>
 
             {lessonAnkiCards.length === 0 ? (
-              <div className="p-5 rounded-xl surface-soft border-2 border-dashed border-[#1B2430]/30 dark:border-[#3E4A5E] text-center text-xs text-[#596473] dark:text-[#A8B2C1]">
+              <div className="p-5 rounded-xl surface-soft border border-dashed border-line text-center text-xs text-ink-muted">
                 Chưa có thẻ Anki nào cho bài học này. Bấm{' '}
-                <strong>✨ AI tóm tắt Video thành Note 5 tầng &amp; Anki</strong>, tra khái niệm ở cột trái, hoặc dùng{' '}
-                <strong>📥 Nạp hàng loạt</strong> bên dưới.
+                <strong>AI tóm tắt Video thành Note 5 tầng &amp; Anki</strong>, tra khái niệm ở cột trái, hoặc dùng{' '}
+                <strong>Nạp hàng loạt</strong> bên dưới.
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-xl border-2 border-[#1B2430] dark:border-[#3E4A5E]">
+              <div className="overflow-x-auto rounded-xl border border-line">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-[#F3EEE2] dark:bg-[#1C222B] border-b-2 border-[#1B2430] dark:border-[#3E4A5E]">
-                      <th className="py-2.5 px-3 font-extrabold w-[36%]">
+                    <tr className="bg-sunken border-b border-line">
+                      <th className="py-2.5 px-3 font-bold w-[36%]">
                         Mặt trước: Khái niệm / Câu hỏi
                       </th>
-                      <th className="py-2.5 px-3 font-extrabold">
+                      <th className="py-2.5 px-3 font-bold">
                         Mặt sau: Bản chất &amp; Bẫy
                       </th>
                       <th className="py-2.5 px-2 w-10 text-center" aria-label="Xóa thẻ" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1B2430]/15 dark:divide-[#3E4A5E]">
+                  <tbody className="divide-y divide-line">
                     {lessonAnkiCards.map((card) => (
                       <tr
                         key={card.id}
-                        className="hover:bg-[#FCF9F2] dark:hover:bg-[#171B22]/60 align-top"
+                        className="hover:bg-canvas align-top"
                       >
-                        <td className="py-2.5 px-3 font-bold">
+                        <td className="py-2.5 px-3 font-semibold">
                           {card.front}
                         </td>
-                        <td className="py-2.5 px-3 text-[#596473] dark:text-[#CBD5E1] whitespace-pre-line leading-relaxed">
+                        <td className="py-2.5 px-3 text-ink-muted whitespace-pre-line leading-relaxed">
                           {card.back}
                         </td>
                         <td className="py-2.5 px-2 text-center">
@@ -1531,7 +1530,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                             type="button"
                             onClick={() => onDeleteAnkiCard(card.id)}
                             title="Xóa thẻ Anki này"
-                            className="p-2 rounded-lg text-[#596473] hover:text-[#E11D48] hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                            className="p-2 rounded-lg text-ink-muted hover:text-danger-ink hover:bg-danger-soft cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1545,12 +1544,12 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
 
             {/* Bulk Importer Collapsible Panel */}
             {showBulkImport && (
-              <div className="p-3.5 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-2.5 text-xs">
+              <div className="p-3.5 rounded-xl surface-soft border border-line space-y-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
-                    📥 Nạp hàng loạt thẻ Anki (.tsv hoặc dán mỗi dòng Mặt trước | Mặt sau)
+                  <span className="font-bold text-primary-ink">
+                    Nạp hàng loạt thẻ Anki (.tsv hoặc dán mỗi dòng Mặt trước | Mặt sau)
                   </span>
-                  <label className="nb-btn nb-btn-soft min-h-[38px] px-3 py-1.5 cursor-pointer">
+                  <label className="nb-btn nb-btn-soft min-h-[44px] px-3 py-1.5 cursor-pointer">
                     <Upload className="w-3.5 h-3.5" />
                     <span>Chọn file .tsv / .txt</span>
                     <input
@@ -1570,20 +1569,20 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                   value={bulkTsvText}
                   onChange={(e) => setBulkTsvText(e.target.value)}
                   placeholder={'Định luật Faraday | m = A·I·t / (n·F) — Bẫy: đổi phút sang giây\nAnode trong Pin điện hóa | Cực âm, xảy ra quá trình Oxi hóa'}
-                  className="w-full px-3 py-2 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-[11px] leading-relaxed resize-y"
+                  className="w-full px-3 py-2 rounded-xl surface-card border border-line font-mono text-2xs leading-relaxed resize-y"
                 />
                 <div className="flex items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setShowBulkImport(false)}
-                    className="nb-btn nb-btn-soft min-h-[38px] px-3.5 py-1.5 text-xs"
+                    className="nb-btn nb-btn-soft min-h-[44px] px-3.5 py-1.5 text-xs"
                   >
                     Đóng
                   </button>
                   <button
                     type="button"
                     onClick={handleBulkImportSubmit}
-                    className="nb-btn nb-btn-primary min-h-[38px] px-4 py-1.5 text-xs"
+                    className="nb-btn nb-btn-primary min-h-[44px] px-4 py-1.5 text-xs"
                   >
                     Nạp danh sách vào bài học
                   </button>
@@ -1592,14 +1591,14 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
             )}
 
             {/* Separate Import/Export Toolbar at bottom of Lesson Anki Deck */}
-            <div className="pt-2 border-t-2 border-dashed border-[#1B2430]/15 dark:border-[#3E4A5E] flex flex-wrap items-center gap-2.5">
+            <div className="pt-2 border-t border-dashed border-line flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowBulkImport((prev) => !prev)}
-                className="nb-btn nb-btn-soft min-h-[42px] px-3.5 py-2 text-xs"
+                className="nb-btn nb-btn-soft min-h-[44px] px-3.5 py-2 text-xs"
               >
-                <Upload className="w-4 h-4 text-[#2F6F4E] dark:text-[#6EE7A8]" />
-                <span>📥 Nạp hàng loạt (.tsv / Dán danh sách)</span>
+                <Upload className="w-4 h-4 text-primary-ink" />
+                <span>Nạp hàng loạt (.tsv / Dán danh sách)</span>
               </button>
 
               <button
@@ -1615,10 +1614,10 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                     `📤 Đã xuất ${lessonAnkiCards.length} thẻ ra file .tsv chuẩn 3 cột Anki SynapsePro!`
                   );
                 }}
-                className="nb-btn nb-btn-primary min-h-[42px] px-3.5 py-2 text-xs disabled:opacity-50"
+                className="nb-btn nb-btn-primary min-h-[44px] px-3.5 py-2 text-xs disabled:opacity-50"
               >
                 <Download className="w-4 h-4" />
-                <span>📤 Xuất file .tsv chuẩn 3 cột Anki SynapsePro</span>
+                <span>Xuất file .tsv chuẩn 3 cột Anki SynapsePro</span>
               </button>
             </div>
           </section>
@@ -1627,10 +1626,10 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
           <section className={`nb-card-sm ${subjectShadowClass} p-4 sm:p-5 space-y-4`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-display font-extrabold text-sm sm:text-base">
-                  🎯 Luyện ngay 5 câu hỏi cùng chủ đề
+                <h3 className="font-display font-bold text-sm sm:text-base">
+                  Luyện ngay 5 câu hỏi cùng chủ đề
                 </h3>
-                <p className="text-[11px] text-[#596473] dark:text-[#A8B2C1]">
+                <p className="text-2xs text-ink-muted">
                   Chọn dạng câu hỏi THPTQG / VSAT để AI sinh ngay 5 câu thực chiến bám sát bài học này
                 </p>
               </div>
@@ -1643,9 +1642,9 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                       `⚔️ Đã đẩy ${activeGeneratedQuestions.length} câu hỏi vào Đấu Trường B00!`
                     );
                   }}
-                  className="nb-btn nb-btn-yellow min-h-[38px] px-3.5 py-1.5 text-xs"
+                  className="nb-btn nb-btn-yellow min-h-[44px] px-3.5 py-1.5 text-xs"
                 >
-                  ⚔️ Nạp {activeGeneratedQuestions.length} câu vào Đấu Trường
+                  Nạp {activeGeneratedQuestions.length} câu vào Đấu Trường
                 </button>
               )}
             </div>
@@ -1657,7 +1656,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                   setGenFormat(e.target.value as 'all' | ArenaQuestionFormat)
                 }
                 aria-label="Chọn dạng câu hỏi cần tạo"
-                className="min-h-[44px] px-3 py-2 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs font-bold"
+                className="min-h-[44px] px-3 py-2 rounded-xl surface-soft border border-line text-xs font-semibold"
               >
                 {QUESTION_FORMAT_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -1680,7 +1679,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                 <span>
                   {genQLoading
                     ? 'Đang tạo 5 câu hỏi chuẩn B00...'
-                    : '🎯 Tạo thêm 5 câu hỏi cùng chủ đề'}
+                    : 'Tạo thêm 5 câu hỏi cùng chủ đề'}
                 </span>
               </button>
             </div>
@@ -1696,14 +1695,14 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                   return (
                     <div
                       key={q.id}
-                      className="p-4 rounded-2xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] space-y-3 text-xs"
+                      className="p-4 rounded-2xl surface-soft border border-line space-y-3 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+                        <span className="font-mono font-bold text-primary-ink">
                           Câu {qIdx + 1} · {q.exam} · {q.format.toUpperCase()}
                         </span>
                       </div>
-                      <p className="font-bold text-sm leading-relaxed">
+                      <p className="font-semibold text-sm leading-relaxed">
                         <MathText text={q.question} />
                       </p>
 
@@ -1723,19 +1722,19 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                                     [q.id]: { ...prev[q.id], mcq: idx },
                                   }))
                                 }
-                                className={`min-h-[44px] text-left px-3.5 py-2.5 rounded-[14px] border-2 transition-all cursor-pointer ${
+                                className={`min-h-[44px] text-left px-3.5 py-2.5 rounded-lg border transition-all cursor-pointer ${
                                   checked
                                     ? isCorrect
-                                      ? 'bg-[#DCFCE7] dark:bg-emerald-950/50 border-[#16A34A] font-extrabold'
+                                      ? 'bg-success-soft border-success font-bold'
                                       : picked
-                                        ? 'bg-[#FFE4E6] dark:bg-rose-950/50 border-[#E11D48]'
-                                        : 'surface-card border-[#1B2430]/20 opacity-75'
+                                        ? 'bg-danger-soft border-danger'
+                                        : 'surface-card border-line opacity-75'
                                     : picked
-                                      ? 'bg-[#FDE46B]/55 dark:bg-[#2F6F4E]/40 border-[#1B2430] dark:border-[#E5C54A] shadow-[2px_2px_0_#1B2430] font-extrabold'
-                                      : 'surface-card border-[#1B2430]/35 dark:border-[#3E4A5E] hover:border-[#1B2430]'
+                                      ? 'bg-selected border-primary font-bold'
+                                      : 'surface-card border-line hover:border-line-strong'
                                 }`}
                               >
-                                <span className="font-mono font-extrabold mr-1.5">
+                                <span className="font-mono font-bold mr-1.5">
                                   {String.fromCharCode(65 + idx)}.
                                 </span>
                                 <MathText text={opt} />
@@ -1752,7 +1751,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                             return (
                               <div
                                 key={idx}
-                                className="p-2.5 rounded-xl surface-card border-2 border-[#1B2430]/25 dark:border-[#3E4A5E] flex flex-wrap items-center justify-between gap-2"
+                                className="p-2.5 rounded-xl surface-card border border-line flex flex-wrap items-center justify-between gap-2"
                               >
                                 <span className="flex-1 min-w-[200px]">
                                   <strong className="font-mono mr-1">
@@ -1775,12 +1774,12 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                                           },
                                         }))
                                       }
-                                      className={`min-h-[38px] px-3 py-1 rounded-full text-[11px] font-extrabold border-2 cursor-pointer ${
+                                      className={`min-h-[44px] px-3 py-1 rounded-full text-2xs font-bold border cursor-pointer ${
                                         checked && stmt.answer === choice
-                                          ? 'bg-[#2F6F4E] text-white border-[#1B2430]'
+                                          ? 'bg-primary text-white border-line'
                                           : val === choice
-                                            ? 'bg-[#FDE46B] text-[#1B2430] border-[#1B2430]'
-                                            : 'surface-soft border-[#1B2430]/30 dark:border-[#3E4A5E]'
+                                            ? 'bg-selected text-ink border-primary'
+                                            : 'surface-soft border-line'
                                       }`}
                                     >
                                       {choice ? 'Đúng' : 'Sai'}
@@ -1798,9 +1797,9 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                           {q.pairs.map((p, idx) => (
                             <div
                               key={idx}
-                              className="p-2.5 rounded-xl surface-card border-2 border-[#1B2430]/25 dark:border-[#3E4A5E] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                              className="p-2.5 rounded-xl surface-card border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                             >
-                              <span className="font-bold">
+                              <span className="font-semibold">
                                 {idx + 1}. <MathText text={p.left} />
                               </span>
                               <select
@@ -1818,7 +1817,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                                     },
                                   }))
                                 }
-                                className="min-h-[42px] px-2.5 py-1.5 rounded-xl surface-soft border-2 border-[#1B2430] dark:border-[#3E4A5E] text-xs sm:max-w-[260px]"
+                                className="min-h-[44px] px-2.5 py-1.5 rounded-xl surface-soft border border-line text-xs sm:max-w-[260px]"
                               >
                                 <option value="">-- Chọn vế Cột II --</option>
                                 {rightOptions.map((r, rIdx) => (
@@ -1845,10 +1844,10 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                               }))
                             }
                             placeholder="Nhập đáp số (chấp nhận cả dấu . và ,)..."
-                            className="flex-1 max-w-xs min-h-[44px] px-3 py-1.5 rounded-xl surface-card border-2 border-[#1B2430] dark:border-[#3E4A5E] font-mono text-xs"
+                            className="flex-1 max-w-xs min-h-[44px] px-3 py-1.5 rounded-xl surface-card border border-line font-mono text-xs"
                           />
                           {checked && (
-                            <span className="font-mono font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+                            <span className="font-mono font-bold text-primary-ink">
                               Đáp án: {q.answer}
                             </span>
                           )}
@@ -1865,13 +1864,13 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                                 [q.id]: { ...prev[q.id], checked: true },
                               }))
                             }
-                            className="nb-btn nb-btn-primary min-h-[40px] px-4 py-1.5 text-xs"
+                            className="nb-btn nb-btn-primary min-h-[44px] px-4 py-1.5 text-xs"
                           >
                             Chấm đáp án câu {qIdx + 1}
                           </button>
                         ) : (
-                          <div className="w-full p-3.5 rounded-xl bg-white dark:bg-[#171B22] border-2 border-[#1B2430]/25 dark:border-[#3E4A5E] space-y-1">
-                            <div className="font-extrabold text-[#2F6F4E] dark:text-[#6EE7A8]">
+                          <div className="w-full p-3.5 rounded-xl bg-surface border border-line space-y-1">
+                            <div className="font-bold text-primary-ink">
                               {q.format === 'short'
                                 ? (q.acceptedAnswers ?? [q.answer ?? '']).some(
                                     (a) =>
@@ -1884,9 +1883,9 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                                   ? st.mcq === q.correctIndex
                                     ? '✅ Chính xác!'
                                     : `❌ Đáp án đúng: ${String.fromCharCode(65 + (q.correctIndex ?? 0))}`
-                                  : '📋 Đã mở lời giải chi tiết:'}
+                                  : 'Đã mở lời giải chi tiết:'}
                             </div>
-                            <p className="text-[#596473] dark:text-[#CBD5E1] leading-relaxed">
+                            <p className="text-ink-muted leading-relaxed">
                               <MathText text={q.explanation} />
                             </p>
                           </div>

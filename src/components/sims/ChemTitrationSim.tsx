@@ -190,8 +190,8 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
                 onClick={() => setAcidType('weak')}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                   acidType === 'weak'
-                    ? 'bg-[#0F766E] text-white'
-                    : 'text-slate-700 dark:text-slate-300'
+                    ? 'bg-primary text-white'
+                    : 'text-ink-muted'
                 }`}
               >
                 Axit yếu CH₃COOH
@@ -201,8 +201,8 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
                 onClick={() => setAcidType('strong')}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                   acidType === 'strong'
-                    ? 'bg-[#0F766E] text-white'
-                    : 'text-slate-700 dark:text-slate-300'
+                    ? 'bg-primary text-white'
+                    : 'text-ink-muted'
                 }`}
               >
                 Axit mạnh HCl
@@ -219,8 +219,8 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
                 onClick={() => setIndicator('phenol')}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                   indicator === 'phenol'
-                    ? 'bg-[#0F766E] text-white'
-                    : 'text-slate-700 dark:text-slate-300'
+                    ? 'bg-primary text-white'
+                    : 'text-ink-muted'
                 }`}
               >
                 Phenolphthalein (8,2–10)
@@ -230,8 +230,8 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
                 onClick={() => setIndicator('methyl')}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                   indicator === 'methyl'
-                    ? 'bg-amber-600 text-white'
-                    : 'text-slate-700 dark:text-slate-300'
+                    ? 'bg-warn text-white'
+                    : 'text-ink-muted'
                 }`}
               >
                 Methyl da cam (3,1–4,4)
@@ -243,7 +243,7 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
           <label className="block space-y-1.5 pt-1">
             <div className="flex justify-between text-xs">
               <span className="font-medium">Thể tích NaOH 0,10 M từ Buret</span>
-              <span className="font-mono font-bold tabular-nums text-[#0F766E] dark:text-teal-300">
+              <span className="font-mono font-semibold tabular-nums text-primary-ink">
                 {vol.toFixed(1)} mL
               </span>
             </div>
@@ -257,9 +257,9 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
                 setIsPlaying(false);
                 setVol(Number(e.target.value));
               }}
-              className="w-full accent-[#0F766E]"
+              className="w-full accent-primary"
             />
-            <div className="flex justify-between text-[10px] font-mono text-slate-500">
+            <div className="flex justify-between text-2xs font-mono text-ink-muted">
               <span>0 mL</span>
               <span>12,5 (½ tđ)</span>
               <span>25,0 (TĐ)</span>
@@ -268,7 +268,7 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
           </label>
 
           {acidType === 'weak' && indicator === 'methyl' && (
-            <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-200 text-xs">
+            <div className="p-2.5 rounded-xl bg-warn-soft border border-warn text-warn-ink text-xs">
               ⚠️ Lưu ý: Vùng đổi màu Methyl da cam (3,1–4,4) nằm lệch khỏi bước nhảy pH của CH₃COOH/NaOH ⇒ chuẩn độ sẽ báo sai điểm dừng quá sớm!
             </div>
           )}
@@ -329,7 +329,7 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
             x="104"
             y="286"
             textAnchor="middle"
-            className="fill-slate-900 font-mono text-[11px] font-bold"
+            className="fill-slate-900 font-mono text-2xs font-semibold"
           >
             pH {currentPh.toFixed(2)}
           </text>
@@ -337,7 +337,7 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
             x="104"
             y="320"
             textAnchor="middle"
-            className="fill-slate-600 dark:fill-slate-300 text-[11px] font-semibold"
+            className="fill-slate-600 dark:fill-slate-300 text-2xs font-semibold"
           >
             {indState.label}
           </text>
@@ -358,7 +358,7 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
             x="592"
             y={bandY + 13}
             textAnchor="end"
-            className={`font-mono text-[10px] font-bold ${
+            className={`font-mono text-2xs font-semibold ${
               indicator === 'phenol'
                 ? 'fill-pink-600 dark:fill-pink-300'
                 : 'fill-amber-700 dark:fill-amber-300'
@@ -385,7 +385,7 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
                   x="246"
                   y={y + 4}
                   textAnchor="end"
-                  className="fill-slate-500 dark:fill-slate-400 font-mono text-[10px]"
+                  className="fill-slate-500 dark:fill-slate-400 font-mono text-2xs"
                 >
                   {phTick}
                 </text>
@@ -409,7 +409,7 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
                   x={x}
                   y="306"
                   textAnchor="middle"
-                  className="fill-slate-500 dark:fill-slate-400 font-mono text-[10px]"
+                  className="fill-slate-500 dark:fill-slate-400 font-mono text-2xs"
                 >
                   {vTick}
                 </text>
@@ -420,10 +420,10 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
           {/* Axes lines */}
           <line x1="255" y1="40" x2="255" y2="290" stroke="currentColor" strokeOpacity={0.55} strokeWidth="1.5" />
           <line x1="255" y1="290" x2="600" y2="290" stroke="currentColor" strokeOpacity={0.55} strokeWidth="1.5" />
-          <text x="234" y="34" className="fill-slate-600 dark:fill-slate-300 font-mono text-[11px] font-bold">
+          <text x="234" y="34" className="fill-slate-600 dark:fill-slate-300 font-mono text-2xs font-semibold">
             pH
           </text>
-          <text x="425" y="324" textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 font-mono text-[11px] font-bold">
+          <text x="425" y="324" textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 font-mono text-2xs font-semibold">
             V_NaOH (mL)
           </text>
 
@@ -439,7 +439,7 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
               <text
                 x={255 + (12.5 / 45) * 340 + 8}
                 y={290 - (PKA / 14) * 245 + 14}
-                className="fill-sky-700 dark:fill-sky-300 font-mono text-[10px] font-bold"
+                className="fill-sky-700 dark:fill-sky-300 font-mono text-2xs font-semibold"
               >
                 Vùng đệm: pH = pKa = 4,76
               </text>
@@ -454,7 +454,7 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
           <text
             x={eqX + 8}
             y={eqY - 6}
-            className="fill-[#E11D48] dark:fill-rose-400 font-mono text-[10px] font-bold"
+            className="fill-[#E11D48] dark:fill-rose-400 font-mono text-2xs font-semibold"
           >
             TĐ ({eqPh.toFixed(2)})
           </text>
