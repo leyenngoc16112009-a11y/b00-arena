@@ -67,8 +67,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onImportBackup,
   onNotify,
 }) => {
-  const [vsatDate, setVsatDate] = useState(config.vsatDate || '2026-05-17');
-  const [thptDate, setThptDate] = useState(config.thptDate || '2026-06-25');
   const [dailyGoal, setDailyGoal] = useState(String(config.dailyGoal || 20));
   const [youtubeApiKey, setYoutubeApiKey] = useState(config.youtubeApiKey || '');
   const [ytTestBusy, setYtTestBusy] = useState(false);
@@ -87,8 +85,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    setVsatDate(config.vsatDate || '2026-05-17');
-    setThptDate(config.thptDate || '2026-06-25');
     setDailyGoal(String(config.dailyGoal || 20));
     setYoutubeApiKey(config.youtubeApiKey || '');
     setYtTestStatus(null);
@@ -110,8 +106,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return {
       ...config,
       youtubeApiKey: youtubeApiKey.trim().slice(0, 120),
-      vsatDate,
-      thptDate,
       dailyGoal: parsedGoal,
       appsScriptUrl: cleanedUrl,
       xpsMasterSheetUrl: xpsMasterSheetUrl.trim().slice(0, 400),
@@ -229,31 +223,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* 1. Exam Dates & Daily Goal */}
           <div className="p-4 rounded-2xl bg-surface border border-line space-y-3">
             <div className="font-bold text-primary-ink">
-              1. Mốc thi &amp; Mục tiêu hằng ngày
+              1. Mục tiêu hằng ngày
             </div>
+            <p className="text-ink-muted">
+              Ngày thi được thêm, sửa, xóa ở mục Lịch thi trên trang Hôm nay.
+            </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div>
-                <label className="block text-2xs font-semibold text-ink-muted mb-1">
-                  Ngày thi VSAT
-                </label>
-                <input
-                  type="date"
-                  value={vsatDate}
-                  onChange={(e) => setVsatDate(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-2xs font-semibold text-ink-muted mb-1">
-                  Ngày thi THPTQG
-                </label>
-                <input
-                  type="date"
-                  value={thptDate}
-                  onChange={(e) => setThptDate(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
-                />
-              </div>
               <div>
                 <label className="block text-2xs font-semibold text-ink-muted mb-1">
                   Mục tiêu câu/ngày

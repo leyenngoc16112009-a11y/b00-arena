@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Circle,
   Sparkles,
   AlertTriangle,
   RefreshCw,
@@ -13,16 +12,21 @@ import {
 import { MathText } from './MathText';
 import { SubjectBadge } from './SubjectBadge';
 import { NAV_AREAS } from '../data/navigation';
-import { getTodayIsoDate } from '../utils/aiCache';
+import { ExamSchedulePanel } from './planner/ExamSchedulePanel';
+import { SprintRoadmap } from './planner/SprintRoadmap';
+import { DailyChecklist, type LiveTask } from './planner/DailyChecklist';
+import { SyllabusTracker } from './planner/SyllabusTracker';
 import type {
   B00Subject,
   BrainWarmupQuestion,
   CalendarEventItem,
   ErrorLogEntry,
+  ExamScheduleState,
   FormulaFilter,
   PdfPersistentState,
   PdfReadingRecord,
   PersistentConfig,
+  PlannerProgressState,
 } from '../types/b00';
 import {
   HERO_TOPIC_BY_SUBJECT,
@@ -35,8 +39,16 @@ import {
   isValidAppsScriptUrl,
   normalizeUpcomingCalendarEvents,
 } from '../utils/appsScript';
-import { formatCalendarEventDate, getDaysUntil } from '../utils/dateFormat';
+import { formatCalendarEventDate, getLocalTodayIso } from '../utils/dateFormat';
 import { formatPdfProgressBadge } from '../utils/pdfStorage';
+import {
+  buildDailyTasks,
+  buildSprintPlan,
+  toggleSyllabusTopic,
+  toggleTask,
+  updateExam,
+  type PlannerLink,
+} from '../utils/studyPlanner';
 
 export type { AppModuleId };
 
@@ -49,8 +61,14 @@ interface HubDashboardWorkspaceProps {
   ankiCount: number;
   xpsCompletedCount: number;
   microCompletedCount: number;
-  microTotalCount: number;
   pdfState: PdfPersistentState;
+  examSchedule: ExamScheduleState;
+  plannerProgress: PlannerProgressState;
+  onUpdateExamSchedule: (updater: (prev: ExamScheduleState) => ExamScheduleState) => void;
+  onUpdatePlannerProgress: (
+    updater: (prev: PlannerProgressState) => PlannerProgressState
+  ) => void;
+  onOpenPlannerLink: (link: PlannerLink) => void;
   onResumePdf: (record: PdfReadingRecord) => void;
   onNavigate: (tab: AppModuleId) => void;
   onOpenFormulaForSubject: (subject: FormulaFilter, query?: string) => void;
@@ -60,8 +78,6 @@ interface HubDashboardWorkspaceProps {
   onNotify: (msg: string) => void;
 }
 
-const DEFAULT_VSAT_DATE = '2026-05-17';
-const DEFAULT_THPT_DATE = '2026-06-25';
 const CALENDAR_CACHE_KEY = 'b00_calendar_events_v1';
 export const HubDashboardWorkspace: React.FC<HubDashboardWorkspaceProps> = ({
   config,
@@ -72,8 +88,12 @@ export const HubDashboardWorkspace: React.FC<HubDashboardWorkspaceProps> = ({
   ankiCount,
   xpsCompletedCount,
   microCompletedCount,
-  microTotalCount,
   pdfState,
+  examSchedule,
+  plannerProgress,
+  onUpdateExamSchedule,
+  onUpdatePlannerProgress,
+  onOpenPlannerLink,
   onResumePdf,
   onNavigate,
   onOpenFormulaForSubject,
@@ -248,28 +268,17 @@ export const HubDashboardWorkspace: React.FC<HubDashboardWorkspaceProps> = ({
     (item, idx) => warmupAnswers[idx] === item.correctIndex
   ).length;
 
-  const todayIso = getTodayIsoDate();
-  const examCountdowns = [
-    { name: 'VSAT', date: config.vsatDate || DEFAULT_VSAT_DATE },
-    { name: 'THPTQG', date: config.thptDate || DEFAULT_THPT_DATE },
-  ].map((exam) => ({
-    ...exam,
-    days: exam.date < todayIso ? null : getDaysUntil(exam.date),
-  }));
+  const todayIso = getLocalTodayIso();
+  const sprintPlan = buildSprintPlan(examSchedule, todayIso);
+  const plannedTasks = sprintPlan ? buildDailyTasks(sprintPlan, todayIso, errorLogs) : [];
 
-  // Lộ trình ngày chỉ dựng từ dữ liệu học thật, không sinh sự kiện lịch
+  // Nhiệm vụ tự cập nhật từ dữ liệu học thật, không cần tick tay
   const nextPdf = recentPdfRecords.find((rec) => !rec.completed);
-  const planItems: {
-    id: string;
-    title: string;
-    detail: string;
-    done: boolean;
-    action: string;
-    onStart: () => void;
-  }[] = [
+  const isFinalPhase = sprintPlan?.currentPhase?.id === 'final';
+  const liveTasks: LiveTask[] = [
     {
       id: 'retest',
-      title: 'Ôn lại câu sai đến hạn',
+      title: 'Giải lại câu sai đến hạn',
       detail:
         retestCount > 0
           ? `${retestCount} câu theo chu kỳ 1–3–7 ngày, ${openErrors.length} lỗi đang mở`
@@ -278,83 +287,70 @@ export const HubDashboardWorkspace: React.FC<HubDashboardWorkspaceProps> = ({
       action: 'Ôn lại',
       onStart: () => onNavigate('retest'),
     },
-    {
+  ];
+  // 3 ngày cuối chỉ giải lại câu sai và Blurting, không giao thêm việc mới
+  if (!isFinalPhase) {
+    liveTasks.push({
       id: 'goal',
       title: 'Giải đề theo mục tiêu ngày',
       detail: `${todayCount}/${dailyGoal} câu`,
       done: todayCount >= dailyGoal,
       action: 'Giải đề',
       onStart: () => onNavigate('arena'),
-    },
-    ...(nextPdf
-      ? [
-          {
-            id: 'pdf',
-            title: `Đọc tiếp: ${nextPdf.title}`,
-            detail: `${nextPdf.subject}, trang ${nextPdf.currentPage}${
-              nextPdf.totalPages > 0 ? `/${nextPdf.totalPages}` : ''
-            }`,
-            done: false,
-            action: 'Đọc tiếp',
-            onStart: () => onResumePdf(nextPdf),
-          },
-        ]
-      : []),
-    {
-      id: 'micro',
-      title: 'Học một bài Micro-Video',
-      detail: `${microCompletedCount}/${microTotalCount} bài đã xong`,
-      done: microTotalCount > 0 && microCompletedCount >= microTotalCount,
-      action: 'Học',
-      onStart: () => onNavigate('micro'),
-    },
-    ...(ankiCount > 0
-      ? [
-          {
-            id: 'anki',
-            title: 'Lật thẻ Anki',
-            detail: `${ankiCount} thẻ đã lưu`,
-            done: false,
-            action: 'Ôn thẻ',
-            onStart: () => onNavigate('anki'),
-          },
-        ]
-      : []),
-  ];
+    });
+    if (nextPdf) {
+      liveTasks.push({
+        id: 'pdf',
+        title: `Đọc tiếp: ${nextPdf.title}`,
+        detail: `${nextPdf.subject}, trang ${nextPdf.currentPage}${
+          nextPdf.totalPages > 0 ? `/${nextPdf.totalPages}` : ''
+        }`,
+        done: false,
+        action: 'Đọc tiếp',
+        onStart: () => onResumePdf(nextPdf),
+      });
+    }
+    if (ankiCount > 0) {
+      liveTasks.push({
+        id: 'anki',
+        title: 'Lật thẻ Anki',
+        detail: `${ankiCount} thẻ đã lưu`,
+        done: false,
+        action: 'Ôn thẻ',
+        onStart: () => onNavigate('anki'),
+      });
+    }
+  }
 
   return (
     <div className="max-w-[1180px] mx-auto space-y-5">
       <h1 className="font-bold text-2xl text-ink">Kế hoạch hôm nay</h1>
 
-      {/* Đếm ngược + mục tiêu ngày */}
+      <ExamSchedulePanel
+        schedule={examSchedule}
+        plan={sprintPlan}
+        todayIso={todayIso}
+        onUpdate={onUpdateExamSchedule}
+        onNotify={onNotify}
+      />
+
+      {sprintPlan && (
+        <SprintRoadmap
+          plan={sprintPlan}
+          todayIso={todayIso}
+          onRestart={() => {
+            onUpdateExamSchedule((prev) =>
+              updateExam(prev, sprintPlan.exam.id, { sprintStart: todayIso })
+            );
+            onNotify('Đã chia lại 3 chặng từ hôm nay.');
+          }}
+        />
+      )}
+
       <section
-        aria-label="Đếm ngược và tiến độ"
-        className="nb-card grid grid-cols-2 lg:grid-cols-4 gap-px bg-line overflow-hidden"
+        aria-label="Tiến độ học"
+        className="nb-card grid grid-cols-1 sm:grid-cols-2 gap-px bg-line overflow-hidden"
       >
-        {examCountdowns.map((exam) => (
-          <button
-            key={exam.name}
-            type="button"
-            onClick={onOpenSettings}
-            aria-label={`Đổi ngày thi ${exam.name}`}
-            className="bg-surface hover:bg-sunken p-4 flex flex-col items-start text-left cursor-pointer transition-colors"
-          >
-            <span className="block text-xs text-ink-muted">Còn đến {exam.name}</span>
-            {exam.days !== null ? (
-              <span className="block font-mono text-3xl font-semibold tabular-nums leading-tight text-ink">
-                {exam.days}
-                <span className="font-sans text-sm font-medium text-ink-muted"> ngày</span>
-              </span>
-            ) : (
-              <span className="block text-sm font-semibold text-primary-ink mt-1">
-                Đặt ngày thi mới
-              </span>
-            )}
-            <span className="block text-2xs text-ink-muted font-mono tabular-nums">
-              {exam.date.split('-').reverse().join('/')}
-            </span>
-          </button>
-        ))}
         <div className="bg-surface p-4">
           <div className="text-xs text-ink-muted">Mục tiêu hôm nay</div>
           <div className="font-mono text-3xl font-semibold tabular-nums leading-tight text-ink">
@@ -385,34 +381,17 @@ export const HubDashboardWorkspace: React.FC<HubDashboardWorkspaceProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 space-y-5 min-w-0">
-          {/* Lộ trình ngày */}
-          <section className="nb-card">
-            <h2 className="font-semibold text-lg text-ink px-4 sm:px-5 pt-4 pb-2">
-              Lộ trình ngày
-            </h2>
-            <ol className="divide-y divide-line">
-              {planItems.map((item) => (
-                <li key={item.id} className="px-4 sm:px-5 py-3 flex items-center gap-3">
-                  {item.done ? (
-                    <CheckCircle2 className="w-5 h-5 shrink-0 text-success-ink" aria-label="Đã xong" />
-                  ) : (
-                    <Circle className="w-5 h-5 shrink-0 text-line-strong" aria-label="Chưa xong" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-ink line-clamp-2">{item.title}</div>
-                    <div className="text-xs text-ink-muted tabular-nums">{item.detail}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={item.onStart}
-                    className="nb-btn nb-btn-soft px-3.5 text-sm shrink-0"
-                  >
-                    {item.action}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </section>
+          <DailyChecklist
+            tasks={plannedTasks}
+            liveTasks={liveTasks}
+            phase={sprintPlan?.currentPhase ?? null}
+            progress={plannerProgress}
+            todayIso={todayIso}
+            onToggle={(task) =>
+              onUpdatePlannerProgress((prev) => toggleTask(prev, todayIso, task))
+            }
+            onOpenLink={onOpenPlannerLink}
+          />
 
           {/* Chuyên đề gợi ý theo môn */}
           <section
@@ -622,6 +601,15 @@ export const HubDashboardWorkspace: React.FC<HubDashboardWorkspaceProps> = ({
         </div>
 
         <div className="lg:col-span-5 space-y-5 min-w-0">
+          <SyllabusTracker
+            progress={plannerProgress}
+            errorLogs={errorLogs}
+            onToggle={(topicId) =>
+              onUpdatePlannerProgress((prev) => toggleSyllabusTopic(prev, topicId))
+            }
+            onOpenLink={onOpenPlannerLink}
+          />
+
           {/* Google Calendar: chỉ sự kiện thật */}
           <section className="nb-card p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">

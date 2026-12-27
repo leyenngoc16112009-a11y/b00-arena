@@ -34,3 +34,36 @@ export function formatCalendarEventDate(ev: CalendarEventItem): string {
   }
   return `${dayStr} · ${startTime}`;
 }
+
+function toIsoDate(d: Date): string {
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  return `${d.getFullYear()}-${month}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Ngày hôm nay theo giờ máy (không phải UTC), để 0h–7h sáng ở Việt Nam không bị lùi một ngày. */
+export function getLocalTodayIso(): string {
+  return toIsoDate(new Date());
+}
+
+/** Chỉ nhận ngày YYYY-MM-DD có thật (loại 2027-02-30). */
+export function isValidIsoDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00`);
+  return !Number.isNaN(d.getTime()) && toIsoDate(d) === value;
+}
+
+export function shiftIsoDate(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00`);
+  d.setDate(d.getDate() + days);
+  return toIsoDate(d);
+}
+
+/** Số ngày từ `from` đến `to`; âm nếu `to` đứng trước. */
+export function diffIsoDays(from: string, to: string): number {
+  const ms = new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime();
+  return Math.round(ms / 86400000);
+}
+
+export function formatIsoDateVi(iso: string): string {
+  return iso.split('-').reverse().join('/');
+}

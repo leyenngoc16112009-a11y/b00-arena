@@ -354,3 +354,30 @@ export interface ArenaQuestion {
   formulaHintQuery?: string;
   isVariant?: boolean;
 }
+
+export interface ExamScheduleItem {
+  id: string;
+  name: string;
+  date: string; // YYYY-MM-DD
+  /** Ngày bắt đầu tính nước rút cho kỳ thi này (YYYY-MM-DD). */
+  sprintStart: string;
+}
+
+export interface ExamScheduleState {
+  exams: ExamScheduleItem[];
+  /** Mục tiêu chính do người dùng chọn; null hoặc đã qua thì dùng kỳ thi gần nhất. */
+  primaryId: string | null;
+  updatedAt: number;
+}
+
+export interface PlannerCheckRecord {
+  done: boolean;
+  updatedAt: number;
+}
+
+export interface PlannerProgressState {
+  /** Khóa `YYYY-MM-DD|taskId`. */
+  tasks: Record<string, PlannerCheckRecord>;
+  /** Khóa là SyllabusTopic.id. */
+  syllabus: Record<string, PlannerCheckRecord>;
+}

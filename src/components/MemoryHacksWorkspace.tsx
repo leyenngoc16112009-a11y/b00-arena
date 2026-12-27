@@ -4,6 +4,7 @@ import { BookmarkPlus, Check, Plus, Search, Trash2, X } from 'lucide-react';
 import type { B00Subject, MemoryHack } from '../types/b00';
 
 interface MemoryHacksWorkspaceProps {
+  initialSubject?: B00Subject;
   hacks: MemoryHack[];
   savedFronts: Set<string>;
   onAddCustomHack: (hack: Omit<MemoryHack, 'id' | 'custom'>) => void;
@@ -15,13 +16,14 @@ type HackFilter = 'Tất cả' | B00Subject;
 const FILTERS: HackFilter[] = ['Tất cả', 'Toán học', 'Hóa học', 'Sinh học'];
 
 export const MemoryHacksWorkspace: React.FC<MemoryHacksWorkspaceProps> = ({
+  initialSubject,
   hacks,
   savedFronts,
   onAddCustomHack,
   onDeleteCustomHack,
   onSaveHackToAnki,
 }) => {
-  const [filter, setFilter] = useState<HackFilter>('Tất cả');
+  const [filter, setFilter] = useState<HackFilter>(initialSubject ?? 'Tất cả');
   const [query, setQuery] = useState('');
   const [showAdd, setShowAdd] = useState(false);
   const [title, setTitle] = useState('');

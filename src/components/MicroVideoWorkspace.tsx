@@ -55,6 +55,7 @@ import {
 } from '../utils/youtubeHelper';
 
 interface MicroVideoWorkspaceProps {
+  initialLessonId?: string;
   lessons: MicroLesson[];
   config: PersistentConfig;
   savedVideos: Record<string, string>;
@@ -79,6 +80,7 @@ interface MicroVideoWorkspaceProps {
 }
 
 export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
+  initialLessonId,
   lessons,
   config,
   savedVideos,
@@ -101,10 +103,16 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
   onTriggerBackgroundSync,
   onNotify,
 }) => {
-  const [selectedSubject, setSelectedSubject] = useState<B00Subject>('Hóa học');
-  const [selectedLessonId, setSelectedLessonId] = useState<string>(
-    lessons.find((l) => l.subject === 'Hóa học')?.id ?? lessons[0]?.id ?? ''
+  const [initialLesson] = useState(
+    () =>
+      lessons.find((l) => l.id === initialLessonId) ??
+      lessons.find((l) => l.subject === 'Hóa học') ??
+      lessons[0]
   );
+  const [selectedSubject, setSelectedSubject] = useState<B00Subject>(
+    initialLesson?.subject ?? 'Hóa học'
+  );
+  const [selectedLessonId, setSelectedLessonId] = useState<string>(initialLesson?.id ?? '');
   const [aspectMode, setAspectMode] = useState<'16:9' | '9:16'>('16:9');
   const [videoInput, setVideoInput] = useState('');
   const [selectedVideoMeta, setSelectedVideoMeta] = useState<{

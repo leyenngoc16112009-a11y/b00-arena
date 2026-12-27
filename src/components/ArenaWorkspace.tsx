@@ -20,6 +20,7 @@ import {
 import { MathText } from './MathText';
 import type {
   ArenaQuestion,
+  ArenaQuestionFormat,
   B00Subject,
   ErrorLogEntry,
   FormulaFilter,
@@ -47,7 +48,16 @@ import {
 } from '../utils/aiCache';
 import { formatTimer, getDeterministicShuffleOrder } from '../utils/arenaHelpers';
 
+/** Bộ lọc mở sẵn khi vào từ checklist của Study Planner. */
+export interface ArenaPreset {
+  subject?: B00Subject;
+  format?: ArenaQuestionFormat;
+  questionId?: string;
+  exam: boolean;
+}
+
 interface ArenaWorkspaceProps {
+  initialPreset?: ArenaPreset;
   questions: ArenaQuestion[];
   errorLogs: ErrorLogEntry[];
   onImportQuestions?: (items: ArenaQuestion[]) => void;
@@ -64,6 +74,7 @@ function normalizeShortAnswer(raw: string): string {
 }
 
 export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
+  initialPreset,
   questions,
   errorLogs,
   onImportQuestions,
@@ -74,10 +85,26 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
   onAnswerRecorded,
   onNotify,
 }) => {
-  const [arenaMode, setArenaMode] = useState<ArenaMode>('practice');
-  const [subjectFilter, setSubjectFilter] = useState<SubjectFilter>('Tất cả');
-  const [formatFilter, setFormatFilter] = useState<FormatFilter>('Tất cả');
-  const [currentIdx, setCurrentIdx] = useState(0);
+  const [arenaMode, setArenaMode] = useState<ArenaMode>(
+    initialPreset?.exam ? 'exam' : 'practice'
+  );
+  const [subjectFilter, setSubjectFilter] = useState<SubjectFilter>(
+    initialPreset?.subject ?? 'Tất cả'
+  );
+  const [formatFilter, setFormatFilter] = useState<FormatFilter>(
+    initialPreset?.format ?? 'Tất cả'
+  );
+  const [currentIdx, setCurrentIdx] = useState(() => {
+    if (!initialPreset?.questionId) return 0;
+    const idx = questions
+      .filter(
+        (q) =>
+          (!initialPreset.subject || q.subject === initialPreset.subject) &&
+          (!initialPreset.format || q.format === initialPreset.format)
+      )
+      .findIndex((q) => q.id === initialPreset.questionId);
+    return Math.max(0, idx);
+  });
 
   // Active question answer state — preserved untouched when FormulaDrawer opens/closes
   const [mcqChoice, setMcqChoice] = useState<number | null>(null);

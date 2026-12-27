@@ -29,6 +29,17 @@ import { FormulaWorkspace } from './components/FormulaWorkspace';
 import { FormulaDrawer } from './components/FormulaDrawer';
 import { SimLabWorkspace } from './components/SimLabWorkspace';
 import { AnkiDeckView } from './components/AnkiDeckView';
+import {
+  EXAM_SCHEDULE_STORAGE_KEY,
+  PLANNER_PROGRESS_STORAGE_KEY,
+  loadExamSchedule,
+  loadPlannerProgress,
+  mergeExamSchedules,
+  mergePlannerProgress,
+  normalizeExamSchedule,
+  normalizePlannerProgress,
+  type PlannerLink,
+} from './utils/studyPlanner';
 import { NAV_AREAS, getNavArea, type NavArea, type NavAreaId } from './data/navigation';
 import {
   CloudSyncModal,
@@ -77,6 +88,7 @@ import type {
   DetectiveCase,
   DriveFileItem,
   ErrorLogEntry,
+  ExamScheduleState,
   FormulaAiExplanation,
   FormulaFilter,
   FormulaItem,
@@ -86,6 +98,7 @@ import type {
   PdfReaderTarget,
   PdfReadingRecord,
   PersistentConfig,
+  PlannerProgressState,
   RetestScheduleItem,
   XpsPersistentState,
 } from './types/b00';
@@ -117,6 +130,8 @@ const STORAGE_KEYS = {
   xpsState: XPS_STATE_STORAGE_KEY,
   xpsNotes: 'b00_xps_notes_v1',
   pdfState: PDF_STATE_STORAGE_KEY,
+  examSchedule: EXAM_SCHEDULE_STORAGE_KEY,
+  plannerProgress: PLANNER_PROGRESS_STORAGE_KEY,
 } as const;
 
 function readLocalJson<T>(key: string, fallback: T): T {
@@ -283,6 +298,15 @@ export default function App() {
     };
   });
 
+  const [examSchedule, setExamSchedule] = useState<ExamScheduleState>(loadExamSchedule);
+  const [plannerProgress, setPlannerProgress] =
+    useState<PlannerProgressState>(loadPlannerProgress);
+  // Đích vừa mở từ checklist; xóa khi rời tab để lần vào sau không bị lọc sẵn
+  const [plannerLaunch, setPlannerLaunch] = useState<PlannerLink | null>(null);
+  useEffect(() => {
+    setPlannerLaunch((prev) => (prev && prev.to !== activeTab ? null : prev));
+  }, [activeTab]);
+
   const [customFormulas, setCustomFormulas] = useState<FormulaItem[]>(() =>
     readLocalJson<FormulaItem[]>(STORAGE_KEYS.customFormulas, [])
   );
@@ -436,6 +460,21 @@ export default function App() {
       window.localStorage.setItem(STORAGE_KEYS.xpsNotes, JSON.stringify(xpsNotes));
     } catch { /* ignore */ }
   }, [xpsNotes]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.examSchedule, JSON.stringify(examSchedule));
+    } catch { /* ignore */ }
+  }, [examSchedule]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEYS.plannerProgress,
+        JSON.stringify(plannerProgress)
+      );
+    } catch { /* ignore */ }
+  }, [plannerProgress]);
 
   useEffect(() => {
     try {
@@ -807,6 +846,8 @@ export default function App() {
       pdfState,
       completedLessonIds,
       stats,
+      examSchedule,
+      plannerProgress,
     }),
     [
       persistentConfig,
@@ -823,6 +864,8 @@ export default function App() {
       pdfState,
       completedLessonIds,
       stats,
+      examSchedule,
+      plannerProgress,
     ]
   );
 
@@ -921,6 +964,14 @@ export default function App() {
         Array.from(new Set([...prev, ...incomingLessons]))
       );
     }
+    const incomingSchedule = normalizeExamSchedule(parsed.examSchedule);
+    if (incomingSchedule) {
+      setExamSchedule((prev) => mergeExamSchedules(prev, incomingSchedule));
+    }
+    if (parsed.plannerProgress && typeof parsed.plannerProgress === 'object') {
+      const incomingProgress = normalizePlannerProgress(parsed.plannerProgress);
+      setPlannerProgress((prev) => mergePlannerProgress(prev, incomingProgress));
+    }
   }, []);
 
   const latestSyncPayloadRef = useRef(buildSyncPayload());
@@ -997,6 +1048,33 @@ export default function App() {
     },
     [triggerBackgroundCloudSync]
   );
+
+  const handleUpdateExamSchedule = useCallback(
+    (updater: (prev: ExamScheduleState) => ExamScheduleState) => {
+      setExamSchedule(updater);
+      triggerBackgroundCloudSync();
+    },
+    [triggerBackgroundCloudSync]
+  );
+
+  const handleUpdatePlannerProgress = useCallback(
+    (updater: (prev: PlannerProgressState) => PlannerProgressState) => {
+      setPlannerProgress(updater);
+      triggerBackgroundCloudSync();
+    },
+    [triggerBackgroundCloudSync]
+  );
+
+  const handleOpenPlannerLink = useCallback((link: PlannerLink) => {
+    if (link.to === 'formulas') {
+      setFormulaFilter(link.subject);
+      setSearchQuery(link.query);
+    } else if (link.to === 'feynman') {
+      setFeynmanContext({ subject: link.subject, topic: link.topic, nonce: Date.now() });
+    }
+    setPlannerLaunch(link);
+    setActiveTab(link.to);
+  }, []);
 
   const handleResumePdfFromDashboard = useCallback((rec: PdfReadingRecord) => {
     setPendingPdfOpen({
@@ -1636,8 +1714,12 @@ export default function App() {
             ankiCount={ankiCards.length}
             xpsCompletedCount={xpsCompletedCount}
             microCompletedCount={completedLessonIds.length}
-            microTotalCount={DEFAULT_MICRO_LESSONS.length}
             pdfState={pdfState}
+            examSchedule={examSchedule}
+            plannerProgress={plannerProgress}
+            onUpdateExamSchedule={handleUpdateExamSchedule}
+            onUpdatePlannerProgress={handleUpdatePlannerProgress}
+            onOpenPlannerLink={handleOpenPlannerLink}
             onResumePdf={handleResumePdfFromDashboard}
             onNavigate={setActiveTab}
             onOpenFormulaForSubject={handleOpenFormulaForSubject}
@@ -1650,6 +1732,9 @@ export default function App() {
 
         {activeTab === 'micro' && (
           <MicroVideoWorkspace
+            initialLessonId={
+              plannerLaunch?.to === 'micro' ? plannerLaunch.lessonId : undefined
+            }
             lessons={DEFAULT_MICRO_LESSONS}
             config={persistentConfig}
             savedVideos={microVideos}
@@ -1725,6 +1810,7 @@ export default function App() {
 
         {activeTab === 'arena' && (
           <ArenaWorkspace
+            initialPreset={plannerLaunch?.to === 'arena' ? plannerLaunch : undefined}
             questions={allArenaQuestions}
             errorLogs={errorLogs}
             onImportQuestions={(items) =>
@@ -1792,6 +1878,7 @@ export default function App() {
 
         {activeTab === 'hacks' && (
           <MemoryHacksWorkspace
+            initialSubject={plannerLaunch?.to === 'hacks' ? plannerLaunch.subject : undefined}
             hacks={allHacks}
             savedFronts={savedFronts}
             onAddCustomHack={(hack) => {
