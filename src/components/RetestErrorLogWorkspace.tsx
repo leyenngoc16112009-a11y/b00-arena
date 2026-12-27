@@ -1,19 +1,23 @@
 import React, { useMemo, useState } from 'react';
 import { SubjectBadge } from './SubjectBadge';
 import {
-  CheckCircle2,
+  ArrowRight,
   CloudUpload,
   Download,
+  Eye,
+  EyeOff,
   Flame,
   Plus,
+  RotateCcw,
   Trash2,
   X,
-  XCircle,
   Loader2,
   CalendarClock,
   Dna,
 } from 'lucide-react';
 import { MathText } from './MathText';
+import type { QuestionActions } from './arena/ExplanationCard';
+import { QuestionRedo } from './arena/QuestionRedo';
 import type {
   ArenaQuestion,
   B00Subject,
@@ -27,13 +31,15 @@ import {
   SPACED_REVIEW_DAYS,
   getTodayIsoDate,
   isDueForReview,
-  normalizeShortAnswerValue,
 } from '../utils/aiCache';
+import { buildErrorLogInput } from '../utils/arenaGrading';
 
 interface RetestErrorLogWorkspaceProps {
   questions: ArenaQuestion[];
   retestSchedule: Record<string, RetestScheduleItem>;
   errorLogs: ErrorLogEntry[];
+  /** Id câu có dòng chưa khắc phục trong Error Log. */
+  loggedIds: ReadonlySet<string>;
   config: PersistentConfig;
   onUpdateRetestResult: (questionId: string, passed: boolean) => void;
   onAddVariantQuestion: (variant: ArenaQuestion) => void;
@@ -48,26 +54,6 @@ interface RetestErrorLogWorkspaceProps {
 
 type LogSubjectFilter = 'Tất cả' | B00Subject;
 
-function getDeterministicShuffleOrder(q: ArenaQuestion): number[] {
-  const n = q.pairs?.length ?? 0;
-  const indices = Array.from({ length: n }, (_, i) => i);
-  if (n <= 1) return indices;
-  let seed = 0;
-  for (let i = 0; i < q.id.length; i++) {
-    seed = (seed * 31 + q.id.charCodeAt(i)) >>> 0;
-  }
-  for (let i = n - 1; i > 0; i--) {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    const j = seed % (i + 1);
-    [indices[i], indices[j]] = [indices[j], indices[i]];
-  }
-  if (indices.every((v, i) => v === i)) {
-    const first = indices.shift()!;
-    indices.push(first);
-  }
-  return indices;
-}
-
 function formatStageLabel(stage: number): string {
   const days = SPACED_REVIEW_DAYS[Math.min(2, Math.max(0, stage))];
   return `Mốc +${days} ngày (1–3–7)`;
@@ -77,6 +63,7 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
   questions,
   retestSchedule,
   errorLogs,
+  loggedIds,
   config,
   onUpdateRetestResult,
   onAddVariantQuestion,
@@ -91,13 +78,11 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
   const [subView, setSubView] = useState<'retest' | 'errorlog'>('retest');
   const [dueOnly, setDueOnly] = useState<boolean>(true);
   const [retestIdx, setRetestIdx] = useState(0);
-  const [mcqChoice, setMcqChoice] = useState<number | null>(null);
-  const [tfChoices, setTfChoices] = useState<Record<number, boolean>>({});
-  const [matchChoices, setMatchChoices] = useState<Record<number, number>>({});
-  const [shortVal, setShortVal] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-  const [passedLast, setPassedLast] = useState<boolean | null>(null);
-  const [lastScoreNote, setLastScoreNote] = useState('');
+  /**
+   * Câu đã kiểm tra được giữ lại tới khi bấm "Câu tiếp theo". Trả lời đúng làm câu rời
+   * hàng đợi ngay, nếu không giữ thì lời giải hiện ra sẽ là của câu kế tiếp.
+   */
+  const [heldId, setHeldId] = useState<string | null>(null);
 
   // Variant generation state
   const [variantBusyId, setVariantBusyId] = useState<string | null>(null);
@@ -105,6 +90,10 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
   // Error log filters & manual entry form
   const [logFilter, setLogFilter] = useState<LogSubjectFilter>('Tất cả');
   const [logDueOnly, setLogDueOnly] = useState<boolean>(false);
+  const [maskAnswers, setMaskAnswers] = useState(false);
+  /** Dòng đã lật xem khi đang che, và dòng đang mở để làm lại. */
+  const [peekedIds, setPeekedIds] = useState<ReadonlySet<string>>(new Set());
+  const [redoLogId, setRedoLogId] = useState<string | null>(null);
   const [showAddLog, setShowAddLog] = useState(false);
   const [manualSubject, setManualSubject] = useState<B00Subject>('Hóa học');
   const [manualTopic, setManualTopic] = useState('');
@@ -128,7 +117,8 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
 
   const activePool = dueOnly ? dueRetestPool : allRetestPool;
   const safeIdx = activePool.length > 0 ? retestIdx % activePool.length : 0;
-  const activeQ = activePool[safeIdx] ?? null;
+  const activeQ =
+    (heldId ? questions.find((q) => q.id === heldId) : undefined) ?? activePool[safeIdx] ?? null;
   const activeSchedule = activeQ ? retestSchedule[activeQ.id] : undefined;
 
   const dueErrorLogsCount = useMemo(
@@ -151,71 +141,20 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
     });
   }, [errorLogs, logFilter, logDueOnly, todayIso]);
 
-  const matchOrder = useMemo(
-    () => (activeQ ? getDeterministicShuffleOrder(activeQ) : []),
-    [activeQ]
-  );
-
-  const resetInputs = () => {
-    setMcqChoice(null);
-    setTfChoices({});
-    setMatchChoices({});
-    setShortVal('');
-    setSubmitted(false);
-    setPassedLast(null);
-    setLastScoreNote('');
+  const questionActions: QuestionActions = {
+    loggedIds,
+    onNotify,
+    onLogQuestion: (question, detail) => {
+      onAddManualError(buildErrorLogInput(question, detail));
+      onNotify('Đã lưu câu vào Error Log, hẹn ôn lại theo lịch 1–3–7 ngày.');
+    },
   };
 
-  const handleSubmitRetest = () => {
-    if (!activeQ || submitted) return;
-    let passed = false;
-    let scoreNote = '';
-
-    if (activeQ.format === 'mcq4') {
-      if (mcqChoice === null) {
-        onNotify('Chọn một đáp án trước khi kiểm tra.');
-        return;
-      }
-      passed = mcqChoice === activeQ.correctIndex;
-      scoreNote = passed ? '1,0/1,0đ' : '0/1,0đ';
-    } else if (activeQ.format === 'tf4') {
-      const sts = activeQ.statements ?? [];
-      if (Object.keys(tfChoices).length < sts.length) {
-        onNotify('Chọn Đúng/Sai cho đủ 4 ý a–d.');
-        return;
-      }
-      const rightCnt = sts.filter((st, i) => tfChoices[i] === st.answer).length;
-      const ptsTable = [0, 0.1, 0.25, 0.5, 1];
-      const earned = ptsTable[rightCnt] ?? 0;
-      passed = rightCnt === sts.length;
-      scoreNote = `Đúng ${rightCnt}/${sts.length} ý · ${earned}đ (thang Bộ GD&ĐT)`;
-    } else if (activeQ.format === 'match') {
-      const pairs = activeQ.pairs ?? [];
-      if (Object.keys(matchChoices).length < pairs.length) {
-        onNotify('Ghép đầy đủ tất cả các cặp trước khi nộp.');
-        return;
-      }
-      const rightCnt = pairs.filter((_, i) => matchChoices[i] === i).length;
-      passed = rightCnt === pairs.length;
-      scoreNote = `Ghép đúng ${rightCnt}/${pairs.length} cặp`;
-    } else {
-      if (!shortVal.trim()) {
-        onNotify('Nhập đáp số trước khi kiểm tra.');
-        return;
-      }
-      const valid = (activeQ.acceptedAnswers ?? [activeQ.answer ?? '']).map(
-        normalizeShortAnswerValue
-      );
-      passed = valid.includes(normalizeShortAnswerValue(shortVal));
-      scoreNote = passed
-        ? 'Trùng khớp đáp số chuẩn'
-        : `Đáp án chuẩn: ${activeQ.answer}`;
-    }
-
-    setSubmitted(true);
-    setPassedLast(passed);
-    setLastScoreNote(scoreNote);
-    onUpdateRetestResult(activeQ.id, passed);
+  const goToNextRetest = () => {
+    // Câu vừa làm đúng đã rời hàng đợi thì vị trí hiện tại chính là câu kế tiếp
+    const stillQueued = activePool.some((q) => q.id === activeQ?.id);
+    setRetestIdx(stillQueued ? safeIdx + 1 : safeIdx);
+    setHeldId(null);
   };
 
   const handleGenerateVariantFromQuestion = async (sourceQ: ArenaQuestion) => {
@@ -239,7 +178,7 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
       setSubView('retest');
       setDueOnly(true);
       setRetestIdx(0);
-      resetInputs();
+      setHeldId(null);
       onNotify(
         `🧬 Đã tạo câu biến thể cùng bẫy (${data.variant.format}) — Đổi số liệu & sẵn sàng luyện ngay!`
       );
@@ -283,7 +222,7 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
       setSubView('retest');
       setDueOnly(true);
       setRetestIdx(0);
-      resetInputs();
+      setHeldId(null);
       onNotify(
         `🧬 Đã sinh câu biến thể cùng bẫy từ Error_Log (${data.variant.subject}) để luyện ngay!`
       );
@@ -454,7 +393,7 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
                 onClick={() => {
                   setDueOnly(true);
                   setRetestIdx(0);
-                  resetInputs();
+                  setHeldId(null);
                 }}
                 className={`nb-btn px-3 py-1.5 text-xs ${
                   dueOnly
@@ -469,7 +408,7 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
                 onClick={() => {
                   setDueOnly(false);
                   setRetestIdx(0);
-                  resetInputs();
+                  setHeldId(null);
                 }}
                 className={`nb-btn px-3 py-1.5 text-xs ${
                   !dueOnly ? 'nb-btn-yellow' : 'nb-btn-soft'
@@ -571,210 +510,27 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
                 </div>
               </div>
 
-              {activeQ.passage && (
-                <div className="nb-reading-zone p-3.5 rounded-xl bg-sunken border border-line text-xs sm:text-sm leading-relaxed">
-                  <MathText text={activeQ.passage} />
-                </div>
-              )}
-
-              <h2 className="nb-reading-zone font-display font-bold text-base leading-snug">
-                <MathText text={activeQ.question} />
-              </h2>
-
-              {activeQ.format === 'mcq4' && (
-                <div className="space-y-2">
-                  {(activeQ.options ?? []).map((opt, idx) => (
+              <QuestionRedo
+                key={activeQ.id}
+                question={activeQ}
+                onFirstCheck={(result) => {
+                  setHeldId(activeQ.id);
+                  onUpdateRetestResult(activeQ.id, result.correct);
+                }}
+                renderNext={(checked) =>
+                  checked && (
                     <button
-                      key={idx}
                       type="button"
-                      disabled={submitted}
-                      onClick={() => setMcqChoice(idx)}
-                      className={`w-full text-left p-3.5 rounded-lg border text-xs sm:text-sm transition-all cursor-pointer ${
-                        submitted && idx === activeQ.correctIndex
-                          ? 'bg-success-soft border-success font-bold'
-                          : submitted && idx === mcqChoice
-                            ? 'bg-danger-soft border-danger'
-                            : mcqChoice === idx
-                              ? 'bg-selected border-primary font-bold'
-                              : 'surface-soft border-line hover:border-line-strong'
-                      }`}
+                      onClick={goToNextRetest}
+                      className="nb-btn nb-btn-primary px-5 text-sm"
                     >
-                      <span className="font-mono font-bold mr-2">
-                        {String.fromCharCode(65 + idx)}.
-                      </span>
-                      <MathText text={opt} />
+                      Câu tiếp theo
+                      <ArrowRight className="w-4 h-4" />
                     </button>
-                  ))}
-                </div>
-              )}
-
-              {activeQ.format === 'tf4' && (
-                <div className="space-y-2">
-                  <div className="text-2xs font-mono text-ink-muted">
-                    Thang điểm Bộ GD&amp;ĐT: 1 ý = 0,1đ · 2 ý = 0,25đ · 3 ý = 0,5đ · 4 ý = 1,0đ
-                  </div>
-                  {(activeQ.statements ?? []).map((st, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3 rounded-xl surface-soft border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm"
-                    >
-                      <span>
-                        <MathText text={st.text} />
-                        {submitted && (
-                          <span
-                            className={`ml-2 font-mono text-xs font-bold ${
-                              st.answer
-                                ? 'text-primary-ink'
-                                : 'text-danger-ink'
-                            }`}
-                          >
-                            [{st.answer ? 'ĐÚNG' : 'SAI'}]
-                          </span>
-                        )}
-                      </span>
-                      <div className="flex gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          disabled={submitted}
-                          onClick={() =>
-                            setTfChoices((prev) => ({ ...prev, [idx]: true }))
-                          }
-                          className={`px-3 py-1 rounded-full border text-xs font-bold cursor-pointer ${
-                            tfChoices[idx] === true
-                              ? 'bg-primary text-white border-line'
-                              : 'surface-card border-line'
-                          }`}
-                        >
-                          Đúng
-                        </button>
-                        <button
-                          type="button"
-                          disabled={submitted}
-                          onClick={() =>
-                            setTfChoices((prev) => ({ ...prev, [idx]: false }))
-                          }
-                          className={`px-3 py-1 rounded-full border text-xs font-bold cursor-pointer ${
-                            tfChoices[idx] === false
-                              ? 'bg-danger text-white border-line'
-                              : 'surface-card border-line'
-                          }`}
-                        >
-                          Sai
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {activeQ.format === 'match' && (
-                <div className="space-y-2">
-                  {(activeQ.pairs ?? []).map((pair, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3 rounded-xl surface-soft border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="font-semibold">
-                        <div>
-                          <MathText text={pair.left} />
-                        </div>
-                        {submitted && matchChoices[idx] !== idx && (
-                          <div className="text-2xs font-semibold text-primary-ink mt-1">
-                            ✓ Đáp án ghép đúng: <MathText text={pair.right} />
-                          </div>
-                        )}
-                      </div>
-                      <select
-                        disabled={submitted}
-                        value={matchChoices[idx] === undefined ? '' : String(matchChoices[idx])}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setMatchChoices((prev) => {
-                            if (v === '') {
-                              const next = { ...prev };
-                              delete next[idx];
-                              return next;
-                            }
-                            return { ...prev, [idx]: Number(v) };
-                          });
-                        }}
-                        className="px-3 py-1.5 rounded-xl surface-card border border-line font-semibold sm:max-w-xs w-full"
-                      >
-                        <option value="">-- Chọn đáp án ghép Cột II --</option>
-                        {matchOrder.map((oi) => (
-                          <option key={oi} value={oi}>
-                            {activeQ.pairs?.[oi]?.right}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {activeQ.format === 'short' && (
-                <input
-                  type="text"
-                  disabled={submitted}
-                  value={shortVal}
-                  onChange={(e) => setShortVal(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !submitted) handleSubmitRetest();
-                  }}
-                  placeholder="Nhập đáp số trả thù (chấp nhận cả dấu . và ,)..."
-                  className="w-full sm:w-96 px-4 py-2.5 rounded-lg surface-soft border border-line font-mono text-sm font-bold"
-                />
-              )}
-
-              {submitted && (
-                <div className="nb-reading-zone p-4 rounded-2xl bg-sunken border border-line space-y-2 text-xs sm:text-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="inline-flex items-center gap-1.5 font-bold">
-                      {passedLast ? (
-                        <>
-                          <CheckCircle2 className="w-4 h-4 text-primary-ink" />
-                          <span className="text-primary-ink">
-                            Chuẩn xác ({lastScoreNote})! Đã nâng mốc lịch ôn 1–3–7 ngày.
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <XCircle className="w-4 h-4 text-danger-ink" />
-                          <span className="text-danger-ink">
-                            Chưa đúng ({lastScoreNote}) — Đã đặt lại mốc ôn hôm nay.
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <p>
-                    <MathText text={activeQ.explanation} />
-                  </p>
-                </div>
-              )}
-
-              <div className="flex flex-wrap justify-end gap-2 pt-1">
-                {!submitted ? (
-                  <button
-                    type="button"
-                    onClick={handleSubmitRetest}
-                    className="nb-btn bg-danger text-white px-5 py-2 text-xs"
-                  >
-                    ✓ Kiểm tra trả thù
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRetestIdx((prev) => prev + 1);
-                      resetInputs();
-                    }}
-                    className="nb-btn nb-btn-primary px-5 py-2 text-xs"
-                  >
-                    Câu trả thù tiếp theo →
-                  </button>
-                )}
-              </div>
+                  )
+                }
+                {...questionActions}
+              />
             </div>
           )}
         </section>
@@ -817,6 +573,21 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={maskAnswers}
+                onClick={() => {
+                  setMaskAnswers((prev) => !prev);
+                  setPeekedIds(new Set());
+                }}
+                className={`nb-btn px-3 py-1.5 text-xs ${
+                  maskAnswers ? 'nb-btn-yellow' : 'nb-btn-soft'
+                }`}
+              >
+                {maskAnswers ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                <span>{maskAnswers ? 'Hiện đáp án' : 'Che đáp án & Làm lại'}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setShowAddLog((prev) => !prev)}
@@ -908,17 +679,23 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
             <div className="space-y-2.5">
               {filteredLogs.map((entry) => {
                 const due = !entry.resolved && isDueForReview(entry.nextReviewDate, todayIso);
+                const linkedQ = entry.questionId
+                  ? questions.find((q) => q.id === entry.questionId)
+                  : undefined;
+                const redoing = redoLogId === entry.id && linkedQ !== undefined;
+                const hidden = maskAnswers && !peekedIds.has(entry.id);
                 return (
                   <article
                     key={entry.id}
-                    className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs ${
+                    className={`p-3.5 rounded-lg border space-y-3 text-sm ${
                       entry.resolved
                         ? 'surface-soft border-line opacity-65'
                         : due
-                          ? 'nb-trap-box'
+                          ? 'surface-card !border-danger'
                           : 'surface-soft border-line'
                     }`}
                   >
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5 font-mono text-2xs text-ink-muted">
                         <SubjectBadge subject={entry.subject} />
@@ -946,22 +723,42 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
                         )}
                       </div>
                       <p className="font-semibold leading-relaxed">
-                        {entry.rootCause}
+                        <MathText text={entry.rootCause} />
                       </p>
-                      <p className="text-ink-muted leading-relaxed">
-                        <strong className="text-primary-ink">
-                          Khắc phục:{' '}
-                        </strong>
-                        {entry.action}
-                      </p>
+                      {redoing ? null : hidden ? (
+                        <button
+                          type="button"
+                          onClick={() => setPeekedIds((prev) => new Set(prev).add(entry.id))}
+                          className="nb-btn nb-btn-soft !border-dashed px-3 text-sm"
+                        >
+                          <Eye className="w-4 h-4" />
+                          Tự nhẩm lại, rồi chạm để xem đáp án
+                        </button>
+                      ) : (
+                        <p className="text-ink-muted leading-relaxed">
+                          <strong className="text-primary-ink">Khắc phục: </strong>
+                          <MathText text={entry.action} />
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {linkedQ && (
+                        <button
+                          type="button"
+                          aria-expanded={redoing}
+                          onClick={() => setRedoLogId(redoing ? null : entry.id)}
+                          className="nb-btn nb-btn-primary px-2.5 py-1.5 text-2xs"
+                        >
+                          {redoing ? <X className="w-3.5 h-3.5" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                          <span>{redoing ? 'Đóng' : 'Làm lại'}</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={variantBusyId !== null}
                         onClick={() => void handleGenerateVariantFromLog(entry)}
-                        className="nb-btn bg-danger text-white px-2.5 py-1.5 text-2xs disabled:opacity-60"
+                        className="nb-btn nb-btn-soft px-2.5 py-1.5 text-2xs disabled:opacity-60"
                       >
                         {variantBusyId === entry.id ? (
                           <Loader2 className="w-3 h-3 animate-spin" />
@@ -991,6 +788,15 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
+                    </div>
+                    {redoing && linkedQ && (
+                      <div className="pt-4 border-t border-line">
+                        <p className="mb-4 text-xs text-ink-muted">
+                          Làm lại tại đây để tự kiểm tra, không thay đổi lịch ôn 1–3–7.
+                        </p>
+                        <QuestionRedo question={linkedQ} {...questionActions} />
+                      </div>
+                    )}
                   </article>
                 );
               })}

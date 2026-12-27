@@ -14,18 +14,18 @@ import {
   Sun,
 } from 'lucide-react';
 import { DEFAULT_B00_FORMULAS } from './data/formulas';
-import { DEFAULT_ARENA_QUESTIONS, DEFAULT_DETECTIVE_CASES } from './data/b00Content';
+import { ARENA_QUESTIONS_WITH_LAYERS } from './data/arenaLayers';
+import { DEFAULT_DETECTIVE_CASES } from './data/b00Content';
 import { DEFAULT_MEMORY_HACKS, DEFAULT_MICRO_LESSONS } from './data/b00Modules';
 import { HubDashboardWorkspace, type AppModuleId } from './components/HubDashboardWorkspace';
 import { MicroVideoWorkspace } from './components/MicroVideoWorkspace';
 import { ArenaWorkspace } from './components/ArenaWorkspace';
 import { RetestErrorLogWorkspace } from './components/RetestErrorLogWorkspace';
 import { FeynmanWorkspace } from './components/FeynmanWorkspace';
-import { MemoryHacksWorkspace } from './components/MemoryHacksWorkspace';
 import { DetectiveCaseWorkspace } from './components/DetectiveCaseWorkspace';
 import { DriveLibraryWorkspace } from './components/DriveLibraryWorkspace';
 import { XpsCoursesWorkspace } from './components/XpsCoursesWorkspace';
-import { FormulaWorkspace } from './components/FormulaWorkspace';
+import { CheatSheetHub } from './components/CheatSheetHub';
 import { FormulaDrawer } from './components/FormulaDrawer';
 import { SimLabWorkspace } from './components/SimLabWorkspace';
 import { AnkiDeckView } from './components/AnkiDeckView';
@@ -57,6 +57,7 @@ import {
   loadPersistentConfigWithMigration,
   performPwaSafeUpdate,
 } from './utils/persistentConfig';
+import { loadExamSession } from './utils/examSession';
 import {
   SPACED_REVIEW_DAYS,
   addDaysIsoDate,
@@ -106,6 +107,9 @@ import type {
 type ThemeMode = 'dark' | 'light';
 
 const FOCUS_DEFAULT_SEC = 45 * 60;
+
+/** Giới hạn ngân hàng câu tự thêm để không tràn localStorage. */
+const MAX_CUSTOM_QUESTIONS = 600;
 
 const STORAGE_KEYS = {
   customFormulas: 'b00_custom_formulas_v1',
@@ -171,6 +175,11 @@ function normalizePinnedFormulaIds(ids: string[]): string[] {
   return out;
 }
 
+/** Hack nhớ nằm trong Cheat Sheet Hub, lọc sẵn tag #HackNhớ. */
+function getPlannerTab(link: PlannerLink): AppModuleId {
+  return link.to === 'hacks' ? 'formulas' : link.to;
+}
+
 /** iPad dọc và cửa sổ hẹp: sidebar luôn thu gọn để nhường chỗ cho nội dung. */
 const NARROW_QUERY = '(max-width: 1023px)';
 function subscribeNarrow(onChange: () => void) {
@@ -185,7 +194,7 @@ function useIsNarrow(): boolean {
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppModuleId>('home');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [arenaExamLocked, setArenaExamLocked] = useState(false);
+  const [arenaExamLocked, setArenaExamLocked] = useState(() => loadExamSession() !== null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -304,7 +313,7 @@ export default function App() {
   // Đích vừa mở từ checklist; xóa khi rời tab để lần vào sau không bị lọc sẵn
   const [plannerLaunch, setPlannerLaunch] = useState<PlannerLink | null>(null);
   useEffect(() => {
-    setPlannerLaunch((prev) => (prev && prev.to !== activeTab ? null : prev));
+    setPlannerLaunch((prev) => (prev && getPlannerTab(prev) !== activeTab ? null : prev));
   }, [activeTab]);
 
   const [customFormulas, setCustomFormulas] = useState<FormulaItem[]>(() =>
@@ -513,14 +522,8 @@ export default function App() {
     saveFormulaExplanationsToCache(aiExplanations);
   }, [aiExplanations]);
 
-  const isFormulaDrawerLocked = activeTab === 'arena' && arenaExamLocked;
-
-  // Reset exam lock whenever leaving Đấu Trường B00
-  useEffect(() => {
-    if (activeTab !== 'arena' && arenaExamLocked) {
-      setArenaExamLocked(false);
-    }
-  }, [activeTab, arenaExamLocked]);
+  // Bài thi vẫn chạy khi rời Đấu Trường, nên khóa theo bài thi chứ không theo tab
+  const isFormulaDrawerLocked = arenaExamLocked;
 
   const handleToggleFormulaDrawer = useCallback(() => {
     if (isFormulaDrawerLocked && !drawerOpen) {
@@ -573,8 +576,31 @@ export default function App() {
   );
 
   const allArenaQuestions = useMemo(
-    () => [...customArenaQuestions, ...DEFAULT_ARENA_QUESTIONS],
+    () => [...customArenaQuestions, ...ARENA_QUESTIONS_WITH_LAYERS],
     [customArenaQuestions]
+  );
+
+  const addArenaQuestions = useCallback((items: ArenaQuestion[]) => {
+    setCustomArenaQuestions((prev) => [...items, ...prev].slice(0, MAX_CUSTOM_QUESTIONS));
+  }, []);
+
+  const handleDeleteExam = useCallback(
+    (title: string) => {
+      const ids = new Set(
+        customArenaQuestions.filter((q) => q.examTitle === title).map((q) => q.id)
+      );
+      setCustomArenaQuestions((prev) => prev.filter((q) => !ids.has(q.id)));
+      setRetestSchedule((prev) =>
+        Object.fromEntries(Object.entries(prev).filter(([id]) => !ids.has(id)))
+      );
+      showToast(`Đã xóa đề "${title}".`);
+    },
+    [customArenaQuestions, showToast]
+  );
+
+  const loggedQuestionIds = useMemo(
+    () => new Set(errorLogs.flatMap((e) => (e.questionId && !e.resolved ? [e.questionId] : []))),
+    [errorLogs]
   );
 
   const savedFronts = useMemo(
@@ -663,7 +689,7 @@ export default function App() {
 
   const handleAddVariantToRetest = useCallback((variant: ArenaQuestion) => {
     const today = getTodayIsoDate();
-    setCustomArenaQuestions((prev) => [variant, ...prev].slice(0, 150));
+    addArenaQuestions([variant]);
     setRetestSchedule((prev) => ({
       [variant.id]: {
         streak: 0,
@@ -673,7 +699,7 @@ export default function App() {
       },
       ...prev,
     }));
-  }, []);
+  }, [addArenaQuestions]);
 
   const handleTogglePin = useCallback(
     (id: string) => {
@@ -1069,11 +1095,14 @@ export default function App() {
     if (link.to === 'formulas') {
       setFormulaFilter(link.subject);
       setSearchQuery(link.query);
+    } else if (link.to === 'hacks') {
+      setFormulaFilter(link.subject);
+      setSearchQuery('');
     } else if (link.to === 'feynman') {
       setFeynmanContext({ subject: link.subject, topic: link.topic, nonce: Date.now() });
     }
     setPlannerLaunch(link);
-    setActiveTab(link.to);
+    setActiveTab(getPlannerTab(link));
   }, []);
 
   const handleResumePdfFromDashboard = useCallback((rec: PdfReadingRecord) => {
@@ -1355,21 +1384,39 @@ export default function App() {
 
   const handleOpenFormulaForSubject = useCallback(
     (subject: FormulaFilter, query = '') => {
+      if (isFormulaDrawerLocked) {
+        showToast('Đang thi thử nên Tra công thức bị khóa. Nộp bài để mở lại.');
+        return;
+      }
       setFormulaFilter(subject);
       setSearchQuery(query);
       setDrawerOpen(true);
     },
-    []
+    [isFormulaDrawerLocked, showToast]
   );
 
-  const handleOpenFormulaHint = useCallback((query: string) => {
-    setFormulaFilter('Tất cả');
-    setSearchQuery(query);
-    setDrawerOpen(true);
-  }, []);
+  const handleOpenFormulaHint = useCallback(
+    (query: string) => handleOpenFormulaForSubject('Tất cả', query),
+    [handleOpenFormulaForSubject]
+  );
 
-  const formulaWorkspaceProps = {
+  const cheatSheetProps = {
     formulas: allFormulas,
+    hacks: allHacks,
+    questions: allArenaQuestions,
+    onSaveHackToAnki: handleSaveHackToAnki,
+    onAddCustomHack: (hack: Omit<MemoryHack, 'id' | 'custom'>) => {
+      setCustomHacks((prev) => [
+        { ...hack, id: `hack_custom_${Date.now()}`, custom: true },
+        ...prev,
+      ]);
+      showToast(`Đã lưu mẹo nhớ "${hack.title}".`);
+    },
+    onDeleteCustomHack: (id: string) => {
+      setCustomHacks((prev) => prev.filter((h) => h.id !== id));
+      setPinnedIds((prev) => prev.filter((pid) => pid !== id));
+      showToast('Đã xóa mẹo nhớ tự thêm.');
+    },
     pinnedIds,
     savedFronts,
     aiExplanations,
@@ -1755,9 +1802,7 @@ export default function App() {
                 [lessonId]: [...(prev[lessonId] ?? []), ...items].slice(-40),
               }))
             }
-            onPushQuestionsToArena={(items) =>
-              setCustomArenaQuestions((prev) => [...items, ...prev].slice(0, 150))
-            }
+            onPushQuestionsToArena={addArenaQuestions}
             onToggleLessonCompleted={(lessonId) => {
               setCompletedLessonIds((prev) => {
                 const exists = prev.includes(lessonId);
@@ -1798,9 +1843,7 @@ export default function App() {
             }
             onAddAnkiCardsBatch={handleAddAnkiCardsBatch}
             onSaveConceptToAnki={handleSaveConceptToAnki}
-            onPushQuestionsToArena={(items) =>
-              setCustomArenaQuestions((prev) => [...items, ...prev].slice(0, 150))
-            }
+            onPushQuestionsToArena={addArenaQuestions}
             onOpenFormulaForSubject={handleOpenFormulaForSubject}
             onOpenSettings={() => setSettingsOpen(true)}
             onTriggerBackgroundSync={triggerBackgroundCloudSync}
@@ -1812,10 +1855,10 @@ export default function App() {
           <ArenaWorkspace
             initialPreset={plannerLaunch?.to === 'arena' ? plannerLaunch : undefined}
             questions={allArenaQuestions}
-            errorLogs={errorLogs}
-            onImportQuestions={(items) =>
-              setCustomArenaQuestions((prev) => [...items, ...prev].slice(0, 150))
-            }
+            loggedIds={loggedQuestionIds}
+            freeSlots={MAX_CUSTOM_QUESTIONS - customArenaQuestions.length}
+            onAddQuestions={addArenaQuestions}
+            onDeleteExam={handleDeleteExam}
             onOpenFormulaForSubject={handleOpenFormulaForSubject}
             onExamLockChange={setArenaExamLocked}
             onStartSolving={handleArenaStartSolving}
@@ -1830,6 +1873,7 @@ export default function App() {
             questions={allArenaQuestions}
             retestSchedule={retestSchedule}
             errorLogs={errorLogs}
+            loggedIds={loggedQuestionIds}
             config={persistentConfig}
             onUpdateRetestResult={handleUpdateRetestResult}
             onAddVariantQuestion={handleAddVariantToRetest}
@@ -1876,26 +1920,6 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'hacks' && (
-          <MemoryHacksWorkspace
-            initialSubject={plannerLaunch?.to === 'hacks' ? plannerLaunch.subject : undefined}
-            hacks={allHacks}
-            savedFronts={savedFronts}
-            onAddCustomHack={(hack) => {
-              setCustomHacks((prev) => [
-                { ...hack, id: `hack_custom_${Date.now()}`, custom: true },
-                ...prev,
-              ]);
-              showToast(`Đã lưu mẹo nhớ "${hack.title}".`);
-            }}
-            onDeleteCustomHack={(id) => {
-              setCustomHacks((prev) => prev.filter((h) => h.id !== id));
-              showToast('Đã xóa mẹo nhớ tự thêm.');
-            }}
-            onSaveHackToAnki={handleSaveHackToAnki}
-          />
-        )}
-
         {activeTab === 'cases' && (
           <DetectiveCaseWorkspace
             cases={allCases}
@@ -1921,9 +1945,7 @@ export default function App() {
             onUpdatePdfRecord={handleUpdatePdfRecord}
             onSaveConceptToAnki={handleSaveConceptToAnki}
             onAddAnkiCardsBatch={handleAddAnkiCardsBatch}
-            onPushQuestionsToArena={(items) =>
-              setCustomArenaQuestions((prev) => [...items, ...prev].slice(0, 150))
-            }
+            onPushQuestionsToArena={addArenaQuestions}
             onSyncPush={handleSyncPush}
             onSyncPull={handleSyncPull}
             syncBusy={syncBusy}
@@ -1932,7 +1954,26 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'formulas' && <FormulaWorkspace {...formulaWorkspaceProps} />}
+        {activeTab === 'formulas' &&
+          (isFormulaDrawerLocked ? (
+            <section className="nb-card p-8 text-center space-y-3">
+              <Lock className="w-6 h-6 mx-auto text-ink-muted" aria-hidden="true" />
+              <h1 className="text-lg font-bold">Cheat Sheet đang khóa vì bạn có bài thi chưa nộp</h1>
+              <p className="text-sm text-ink-muted">Nộp bài xong, Cheat Sheet sẽ mở lại ngay.</p>
+              <button
+                type="button"
+                onClick={() => setActiveTab('arena')}
+                className="nb-btn nb-btn-primary px-5 text-sm"
+              >
+                Quay lại bài thi
+              </button>
+            </section>
+          ) : (
+            <CheatSheetHub
+              {...cheatSheetProps}
+              initialTag={plannerLaunch?.to === 'hacks' ? 'hack' : undefined}
+            />
+          ))}
 
         {activeTab === 'simlab' && (
           <SimLabWorkspace onOpenFormulaHint={handleOpenFormulaHint} />
@@ -1997,7 +2038,7 @@ export default function App() {
           setDrawerOpen(false);
           setActiveTab('formulas');
         }}
-        {...formulaWorkspaceProps}
+        {...cheatSheetProps}
       />
 
       <SettingsModal

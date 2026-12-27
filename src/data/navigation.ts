@@ -49,8 +49,7 @@ export const NAV_AREAS: NavArea[] = [
     summary: 'Công thức, bẫy hay sai, hack nhớ, Feynman',
     icon: BookOpen,
     tabs: [
-      { id: 'formulas', name: 'Công thức & Bẫy' },
-      { id: 'hacks', name: 'Hack nhớ' },
+      { id: 'formulas', name: 'Cheat Sheet Hub' },
       { id: 'feynman', name: 'Feynman' },
       { id: 'anki', name: 'Thẻ Anki' },
     ],

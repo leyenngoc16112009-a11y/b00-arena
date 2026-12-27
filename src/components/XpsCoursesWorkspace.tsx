@@ -53,11 +53,8 @@ import {
   type XpsFilterKey,
 } from '../data/xpsData';
 import { isValidAppsScriptUrl } from '../utils/appsScript';
-import {
-  buildExamJsonExtractPrompt,
-  getCachedConceptLookup,
-  saveConceptLookupToCache,
-} from '../utils/aiCache';
+import { getCachedConceptLookup, saveConceptLookupToCache } from '../utils/aiCache';
+import { buildExamJsonExtractPrompt } from '../utils/examImport';
 import {
   buildDrivePdfDocKey,
   formatPdfProgressBadge,

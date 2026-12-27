@@ -1,6 +1,13 @@
 import type { ArenaQuestionFormat, B00Subject } from '../types/b00';
 
-export type ArenaMode = 'practice' | 'exam';
+/** Bộ lọc mở sẵn khi vào từ checklist của Study Planner hoặc từ danh sách đề. */
+export interface ArenaPreset {
+  subject?: B00Subject;
+  format?: ArenaQuestionFormat;
+  questionId?: string;
+  examTitle?: string;
+  exam: boolean;
+}
 
 export type SubjectFilter = 'Tất cả' | B00Subject;
 

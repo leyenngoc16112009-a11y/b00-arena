@@ -1,37 +1,18 @@
 import React, { useEffect, useRef } from 'react';
 import { X, Maximize2 } from 'lucide-react';
-import { FormulaWorkspace } from './FormulaWorkspace';
-import type {
-  FormulaAiExplanation,
-  FormulaFilter,
-  FormulaItem,
-} from '../types/b00';
+import { CheatSheetHub, type CheatSheetHubProps } from './CheatSheetHub';
 
-interface FormulaDrawerProps {
+type FormulaDrawerProps = Omit<CheatSheetHubProps, 'compact' | 'searchInputRef' | 'initialTag'> & {
   open: boolean;
   onClose: () => void;
   onOpenFullTab: () => void;
-  formulas: FormulaItem[];
-  pinnedIds: string[];
-  savedFronts: Set<string>;
-  aiExplanations: Record<string, FormulaAiExplanation>;
-  aiLoadingId: string | null;
-  searchQuery: string;
-  onSearchChange: (value: string) => void;
-  activeFilter: FormulaFilter;
-  onFilterChange: (filter: FormulaFilter) => void;
-  onTogglePin: (id: string) => void;
-  onSaveToAnki: (formula: FormulaItem) => void;
-  onExplainWithAi: (formula: FormulaItem) => void;
-  onAddCustomFormula: (item: Omit<FormulaItem, 'id' | 'custom'>) => void;
-  onDeleteCustomFormula: (id: string) => void;
-}
+};
 
 export const FormulaDrawer: React.FC<FormulaDrawerProps> = ({
   open,
   onClose,
   onOpenFullTab,
-  ...workspaceProps
+  ...hubProps
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -50,7 +31,7 @@ export const FormulaDrawer: React.FC<FormulaDrawerProps> = ({
       className="fixed inset-0 z-50 flex justify-end bg-scrim"
       role="dialog"
       aria-modal="true"
-      aria-label="Tra nhanh công thức và chỉ số B00"
+      aria-label="Tra nhanh Cheat Sheet"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -59,7 +40,7 @@ export const FormulaDrawer: React.FC<FormulaDrawerProps> = ({
         <div className="px-5 py-4 border-b border-line bg-surface flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h2 className="font-display font-bold text-base text-ink truncate">
-              <mark className="mark-yellow">Tra nhanh Công thức</mark> &amp; Chỉ số B00
+              Tra nhanh Cheat Sheet
             </h2>
             <p className="text-xs text-ink-muted mt-0.5">
               Phím tắt F mở/đóng · Esc quay lại bài làm mà không reset đồng hồ hay đáp án
@@ -86,8 +67,8 @@ export const FormulaDrawer: React.FC<FormulaDrawerProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-          <FormulaWorkspace
-            {...workspaceProps}
+          <CheatSheetHub
+            {...hubProps}
             compact={true}
             searchInputRef={inputRef}
           />

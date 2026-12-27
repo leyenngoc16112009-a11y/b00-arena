@@ -5,7 +5,7 @@ import type {
   ErrorLogEntry,
   PersistentConfig,
 } from '../types/b00';
-import { buildExamJsonExtractPrompt } from './aiCache';
+import { buildExamJsonExtractPrompt } from './examImport';
 
 export const PERSISTENT_CONFIG_KEY = 'b00_persistent_config_v1';
 export const CLOUD_SYNC_KEY = 'B00_AppSync';

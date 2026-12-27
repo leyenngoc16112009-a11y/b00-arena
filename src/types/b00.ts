@@ -234,6 +234,8 @@ export interface MemoryHack {
   title: string;
   subject: B00Subject;
   rule: string;
+  /** Chương hiển thị trong Cheat Sheet Hub; mẹo cũ không có thì xếp vào "Khác". */
+  topic?: string;
   custom?: boolean;
 }
 
@@ -353,6 +355,47 @@ export interface ArenaQuestion {
   explanation: string;
   formulaHintQuery?: string;
   isVariant?: boolean;
+  /** Tầng 2–4 của thẻ giải thích. Câu cũ không có thì AI sinh bổ sung. */
+  theoryCore?: string;
+  memoryHack?: string;
+  trapAlert?: string;
+  /** Tên đề đã nhập, dùng để gom câu thành một đề. */
+  examTitle?: string;
+}
+
+export type QuestionLayers = Pick<ArenaQuestion, 'theoryCore' | 'memoryHack' | 'trapAlert'>;
+
+/** Bài làm của một câu; chỉ trường ứng với `format` được dùng. */
+export interface ArenaAnswer {
+  mcq?: number;
+  tf?: Record<number, boolean>;
+  /** Vị trí Cột I -> vị trí gốc của Cột II. */
+  match?: Record<number, number>;
+  short?: string;
+}
+
+export interface ExamSession {
+  id: string;
+  title: string;
+  questionIds: string[];
+  answers: Record<string, ArenaAnswer>;
+  flagged: string[];
+  secondsById: Record<string, number>;
+  currentIdx: number;
+  startedAt: number;
+  deadline: number;
+}
+
+export interface ExamAttempt {
+  id: string;
+  title: string;
+  questionIds: string[];
+  answers: Record<string, ArenaAnswer>;
+  flagged: string[];
+  secondsById: Record<string, number>;
+  finishedAt: number;
+  usedSec: number;
+  score: number;
 }
 
 export interface ExamScheduleItem {

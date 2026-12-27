@@ -7,7 +7,6 @@ export type AppModuleId =
   | 'arena'
   | 'retest'
   | 'feynman'
-  | 'hacks'
   | 'cases'
   | 'drive'
   | 'formulas'
