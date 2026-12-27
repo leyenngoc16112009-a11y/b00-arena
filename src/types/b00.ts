@@ -43,7 +43,10 @@ export type SimulatorId =
   | 'math_cubic'
   | 'math_bayes'
   | 'bio_molecular'
-  | 'bio_physio';
+  | 'bio_physio'
+  | 'math_oxyz3d'
+  | 'chem_vsepr_electro'
+  | 'bio_mutation';
 
 export interface SimulatorMeta {
   id: SimulatorId;
@@ -158,6 +161,15 @@ export interface PdfBookmark {
   createdAt: number;
 }
 
+/** Đoạn chữ được tô/lưu lại từ một trang PDF, kèm ghi chú tùy chọn. */
+export interface PdfHighlight {
+  id: string;
+  page: number;
+  text: string;
+  note?: string;
+  createdAt: number;
+}
+
 export interface PdfReadingRecord {
   docKey: string;
   title: string;
@@ -171,6 +183,9 @@ export interface PdfReadingRecord {
   percent: number;
   zoomScale: number;
   bookmarks: PdfBookmark[];
+  highlights?: PdfHighlight[];
+  /** Dấu vết đã xóa (khóa đánh dấu -> thời điểm xóa) để máy khác không làm sống lại. */
+  removedMarks?: Record<string, number>;
   completed: boolean;
   lastReadAt: number;
   updatedAt: number;

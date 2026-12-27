@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { SubjectBadge } from './SubjectBadge';
 import type { B00Subject, SimulatorId, SimulatorMeta } from '../types/b00';
 import { ChemElectroSim } from './sims/ChemElectroSim';
@@ -8,6 +8,17 @@ import { MathCubicSim } from './sims/MathCubicSim';
 import { MathBayesSim } from './sims/MathBayesSim';
 import { BioMolecularSim } from './sims/BioMolecularSim';
 import { BioPhysioSim } from './sims/BioPhysioSim';
+
+// three.js chỉ tải khi mở một mô phỏng 3D
+const MathOxyz3DSim = lazy(() =>
+  import('./sims/MathOxyz3DSim').then((m) => ({ default: m.MathOxyz3DSim }))
+);
+const ChemVseprElectroSim = lazy(() =>
+  import('./sims/ChemVseprElectroSim').then((m) => ({ default: m.ChemVseprElectroSim }))
+);
+const BioMutationSim = lazy(() =>
+  import('./sims/BioMutationSim').then((m) => ({ default: m.BioMutationSim }))
+);
 
 interface SimLabWorkspaceProps {
   onOpenFormulaHint: (query: string) => void;
@@ -70,6 +81,30 @@ const SIMULATORS: SimulatorMeta[] = [
     title: 'Synapse, Điện thế hoạt động & Đơn vị thận Nephron',
     subtitle: 'Xung thần kinh một chiều & hormone ADH',
   },
+  {
+    id: 'math_oxyz3d',
+    order: 8,
+    subject: 'Toán học',
+    shortTitle: 'Oxyz 3D',
+    title: 'Hình học không gian Oxyz',
+    subtitle: 'Mặt phẳng, đường thẳng, mặt cầu, khoảng cách & góc',
+  },
+  {
+    id: 'chem_vsepr_electro',
+    order: 9,
+    subject: 'Hóa học',
+    shortTitle: 'VSEPR & dòng electron 3D',
+    title: 'Hình học phân tử VSEPR, pin điện hóa và điện phân',
+    subtitle: 'Hình dạng phân tử, chiều electron & ion',
+  },
+  {
+    id: 'bio_mutation',
+    order: 10,
+    subject: 'Sinh học',
+    shortTitle: 'Đột biến điểm 3D',
+    title: 'Đột biến điểm trên gen',
+    subtitle: 'Sửa bộ ba, xem polypeptide đổi ngay',
+  },
 ];
 
 type SubjectFilter = 'Tất cả' | B00Subject;
@@ -111,7 +146,7 @@ export const SimLabWorkspace: React.FC<SimLabWorkspaceProps> = ({
               Phòng <mark className="mark-yellow">Mô Phỏng</mark> Khoa Học B00
             </h1>
             <p className="text-xs text-ink-muted mt-0.5">
-              7 thí nghiệm trực quan Toán – Hóa – Sinh lớp 12 · Điều khiển Play / Pause / Step và đối chiếu bẫy đề thi
+              {SIMULATORS.length} mô phỏng Toán, Hóa, Sinh lớp 12, mỗi bài kèm bẫy đề thi liên quan
             </p>
           </div>
 
@@ -142,7 +177,7 @@ export const SimLabWorkspace: React.FC<SimLabWorkspaceProps> = ({
         </div>
 
         {/* Numbered Lab Selector Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
           {visibleSims.map((sim) => {
             const active = sim.id === activeSimId;
             return (
@@ -158,7 +193,7 @@ export const SimLabWorkspace: React.FC<SimLabWorkspaceProps> = ({
               >
                 <div className="flex items-center justify-between gap-2 text-2xs font-mono tabular-nums">
                   <span className={active ? 'text-ink font-bold' : 'text-primary-ink font-bold'}>
-                    0{sim.order}
+                    {String(sim.order).padStart(2, '0')}
                   </span>
                   <SubjectBadge subject={sim.subject} />
                 </div>
@@ -201,6 +236,21 @@ export const SimLabWorkspace: React.FC<SimLabWorkspaceProps> = ({
         {activeSimId === 'bio_physio' && (
           <BioPhysioSim onOpenFormulaHint={onOpenFormulaHint} />
         )}
+        <Suspense
+          fallback={
+            <p className="nb-card-sm p-6 text-sm text-ink-muted">Đang tải mô hình 3D...</p>
+          }
+        >
+          {activeSimId === 'math_oxyz3d' && (
+            <MathOxyz3DSim onOpenFormulaHint={onOpenFormulaHint} />
+          )}
+          {activeSimId === 'chem_vsepr_electro' && (
+            <ChemVseprElectroSim onOpenFormulaHint={onOpenFormulaHint} />
+          )}
+          {activeSimId === 'bio_mutation' && (
+            <BioMutationSim onOpenFormulaHint={onOpenFormulaHint} />
+          )}
+        </Suspense>
       </section>
     </div>
   );

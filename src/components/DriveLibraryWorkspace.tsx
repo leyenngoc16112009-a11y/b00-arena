@@ -49,6 +49,7 @@ import {
   formatBytesCompact,
   formatPdfProgressBadge,
   listLocalPdfBlobsMeta,
+  normalizePdfFileName,
   saveLocalPdfBlob,
   type LocalPdfBlobMeta,
 } from '../utils/pdfStorage';
@@ -268,6 +269,14 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
     });
 
     const list = Array.from(byKey.values());
+
+    // Sách mở từ máy khác chỉ có tên file: nếu Drive có file trùng tên thì tải được theo ID đó
+    const driveByName = new Map(driveFiles.map((f) => [normalizePdfFileName(f.name), f.id]));
+    list.forEach((doc) => {
+      if (doc.sourceType !== 'local' || doc.driveFileId) return;
+      doc.driveFileId = doc.record?.driveFileId || driveByName.get(doc.docKey.split(':')[1]);
+    });
+
     list.sort((a, b) => {
       const timeA = a.record?.lastReadAt || 0;
       const timeB = b.record?.lastReadAt || 0;
@@ -349,15 +358,19 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
           title: existing?.title || file.name,
           sourceType: 'local',
           subject,
+          driveFileId: existing?.driveFileId,
           localFileSize: file.size,
           currentPage: existing?.currentPage || 1,
           totalPages: existing?.totalPages || 0,
           percent: existing?.percent || 0,
           zoomScale: existing?.zoomScale || 1,
           bookmarks: existing?.bookmarks || [],
+          highlights: existing?.highlights,
+          removedMarks: existing?.removedMarks,
           completed: existing?.completed || false,
           lastReadAt: now,
-          updatedAt: now,
+          // Nạp file không phải là đọc: giữ mốc cũ để không đè trang mới hơn từ máy khác
+          updatedAt: existing?.updatedAt || 1,
         },
         true
       );
@@ -721,7 +734,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                   className="nb-btn nb-btn-soft px-3 py-2 text-xs disabled:opacity-50"
                 >
                   <CloudUpload className="w-3.5 h-3.5 text-primary-ink" />
-                  <span>Push lên B00_AppSync</span>
+                  <span>Đồng bộ ngay</span>
                 </button>
                 <button
                   type="button"
@@ -730,7 +743,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                   className="nb-btn nb-btn-soft px-3 py-2 text-xs disabled:opacity-50"
                 >
                   <CloudDownload className="w-3.5 h-3.5 text-primary-ink" />
-                  <span>Pull từ B00_AppSync</span>
+                  <span>Nạp lại từ Cloud</span>
                 </button>
                 {config.lastSyncAt && (
                   <span className="text-2xs font-mono text-ink-muted">
@@ -960,6 +973,11 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                         <SubjectBadge subject={doc.subject} />
                         <span aria-hidden="true">·</span>
                         <span className="truncate max-w-[110px]">{doc.folder}</span>
+                        {!doc.hasLocalBlob && !doc.mimeType.startsWith('video/') && (
+                          <span className="whitespace-nowrap">
+                            {doc.driveFileId ? '· Chưa tải về máy' : '· Thiếu file trên máy này'}
+                          </span>
+                        )}
 
                         {badge && (
                           <span

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Flame, Snowflake, ArrowDownToLine, ArrowUpFromLine, Zap } from 'lucide-react';
 import { SimulatorPlayer } from '../SimulatorPlayer';
+import { SimSlider } from './SimControls';
 
 interface ChemLeChatelierSimProps {
   onOpenFormulaHint: (q: string) => void;
@@ -100,6 +101,10 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
       onStepBack={() =>
         setStep((s) => (s - 1 + HABER_STAGES.length) % HABER_STAGES.length)
       }
+      onSeek={(next) => {
+        setIsPlaying(false);
+        setStep(next);
+      }}
       onReset={() => {
         setIsPlaying(false);
         setStep(0);
@@ -119,6 +124,43 @@ export const ChemLeChatelierSim: React.FC<ChemLeChatelierSimProps> = ({
       examTrap="Bẫy hay gặp nhất: Thêm chất xúc tác Fe KHÔNG làm chuyển dịch cân bằng và KHÔNG làm tăng hiệu suất % NH₃ ở trạng thái cân bằng — nó chỉ làm tăng tốc độ cả chiều thuận lẫn chiều nghịch như nhau để hệ mau đạt cân bằng. Ngoài ra, hằng số cân bằng Kc CHỈ phụ thuộc vào nhiệt độ T!"
       controls={
         <div className="space-y-3.5">
+          <SimSlider
+            label="Áp suất P"
+            display={`${pressAtm} atm`}
+            value={pressAtm}
+            min={50}
+            max={400}
+            step={10}
+            onChange={(next) => {
+              setIsPlaying(false);
+              setPressAtm(next);
+              setStep(1);
+              setShiftNote(
+                next >= pressAtm
+                  ? 'Tăng P → Chuyển dịch CHIỀU THUẬN (giảm mol khí).'
+                  : 'Giảm P → Chuyển dịch CHIỀU NGHỊCH (tăng mol khí).'
+              );
+            }}
+          />
+          <SimSlider
+            label="Nhiệt độ T"
+            display={`${tempC} °C`}
+            value={tempC}
+            min={300}
+            max={650}
+            step={10}
+            onChange={(next) => {
+              setIsPlaying(false);
+              setTempC(next);
+              setStep(2);
+              setShiftNote(
+                next >= tempC
+                  ? 'Tăng T → Chuyển dịch CHIỀU NGHỊCH (chiều thu nhiệt).'
+                  : 'Giảm T → Chuyển dịch CHIỀU THUẬN (chiều tỏa nhiệt).'
+              );
+            }}
+          />
+
           {/* Action Buttons: Compress/Expand Piston */}
           <div className="space-y-1.5">
             <div className="text-xs font-semibold">Thay đổi áp suất (Piston)</div>

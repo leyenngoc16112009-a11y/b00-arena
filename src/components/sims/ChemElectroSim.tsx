@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { SimulatorPlayer } from '../SimulatorPlayer';
+import { SimSlider } from './SimControls';
 
 interface ChemElectroSimProps {
   onOpenFormulaHint: (q: string) => void;
@@ -93,9 +94,15 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
       onTogglePlay={() => setIsPlaying((p) => !p)}
       onStepForward={() => setStep((s) => (s + 1) % steps.length)}
       onStepBack={() => setStep((s) => (s - 1 + steps.length) % steps.length)}
+      onSeek={(next) => {
+        setIsPlaying(false);
+        setStep(next);
+      }}
       onReset={() => {
         setIsPlaying(false);
         setStep(0);
+        setCurrentA(5);
+        setTimeSec(1930);
       }}
       formulaHintQuery={isDaniell ? 'Pin điện hóa' : 'Faraday'}
       onOpenFormulaHint={onOpenFormulaHint}
@@ -176,41 +183,25 @@ export const ChemElectroSim: React.FC<ChemElectroSimProps> = ({
           {/* Faraday Sliders for Electrolysis */}
           {!isDaniell && (
             <div className="space-y-3 pt-2 border-t border-line">
-              <label className="block space-y-1.5">
-                <div className="flex justify-between text-xs">
-                  <span className="font-medium">Cường độ dòng điện (I)</span>
-                  <span className="font-mono font-semibold tabular-nums text-primary-ink">
-                    {currentA.toFixed(1)} A
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={1}
-                  max={15}
-                  step={0.5}
-                  value={currentA}
-                  onChange={(e) => setCurrentA(Number(e.target.value))}
-                  className="w-full accent-primary"
-                />
-              </label>
+              <SimSlider
+                label="Cường độ dòng điện (I)"
+                display={`${currentA.toFixed(1)} A`}
+                value={currentA}
+                min={1}
+                max={15}
+                step={0.5}
+                onChange={(next) => setCurrentA(next)}
+              />
 
-              <label className="block space-y-1.5">
-                <div className="flex justify-between text-xs">
-                  <span className="font-medium">Thời gian điện phân (t)</span>
-                  <span className="font-mono font-semibold tabular-nums text-primary-ink">
-                    {timeSec} giây ({(timeSec / 60).toFixed(1)} phút)
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={386}
-                  max={7720}
-                  step={193}
-                  value={timeSec}
-                  onChange={(e) => setTimeSec(Number(e.target.value))}
-                  className="w-full accent-primary"
-                />
-              </label>
+              <SimSlider
+                label="Thời gian điện phân (t)"
+                display={`${timeSec} giây (${(timeSec / 60).toFixed(1)} phút)`}
+                value={timeSec}
+                min={386}
+                max={7720}
+                step={193}
+                onChange={(next) => setTimeSec(next)}
+              />
             </div>
           )}
 

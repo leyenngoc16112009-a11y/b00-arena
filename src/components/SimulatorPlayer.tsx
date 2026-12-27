@@ -29,6 +29,8 @@ interface SimulatorPlayerProps {
   onTogglePlay: () => void;
   onStepForward: () => void;
   onStepBack: () => void;
+  /** Nhảy thẳng tới một bước bằng thanh trượt */
+  onSeek: (step: number) => void;
   onReset: () => void;
   metrics: SimMetric[];
   examTrap: string;
@@ -50,6 +52,7 @@ export const SimulatorPlayer: React.FC<SimulatorPlayerProps> = ({
   onTogglePlay,
   onStepForward,
   onStepBack,
+  onSeek,
   onReset,
   metrics,
   examTrap,
@@ -58,9 +61,6 @@ export const SimulatorPlayer: React.FC<SimulatorPlayerProps> = ({
   controls,
   children,
 }) => {
-  const progressPct =
-    totalSteps > 1 ? Math.round((stepIndex / (totalSteps - 1)) * 100) : 100;
-
   const subjectShadowClass =
     subject === 'Toán học'
       ? 'nb-card-math'
@@ -90,8 +90,8 @@ export const SimulatorPlayer: React.FC<SimulatorPlayerProps> = ({
             {equation && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono text-ink min-w-0 break-words">
-                  {equation}
+                <span className="text-ink min-w-0 break-words">
+                  <MathText text={equation} />
                 </span>
               </>
             )}
@@ -143,11 +143,11 @@ export const SimulatorPlayer: React.FC<SimulatorPlayerProps> = ({
           <button
             type="button"
             onClick={onReset}
-            aria-label="Đặt lại mô phỏng"
-            title="Đặt lại"
-            className="nb-btn nb-btn-soft p-2 cursor-pointer"
+            title="Đưa thông số và mô hình về mặc định"
+            className="nb-btn nb-btn-soft text-xs px-3 py-2 whitespace-nowrap cursor-pointer"
           >
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset</span>
           </button>
 
           {formulaHintQuery && onOpenFormulaHint && (
@@ -173,22 +173,27 @@ export const SimulatorPlayer: React.FC<SimulatorPlayerProps> = ({
 
           {/* Stage Narration & Progress Bar */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-primary-ink">
-                {stepLabel}
+            <label data-subject={subject} className="block">
+              <span className="flex items-center justify-between gap-2 text-sm">
+                <span className="font-semibold text-primary-ink">{stepLabel}</span>
+                <span className="font-mono text-xs font-semibold tabular-nums text-ink-muted">
+                  {stepIndex + 1}/{totalSteps}
+                </span>
               </span>
-              <span className="font-mono font-semibold tabular-nums text-ink-muted">
-                {progressPct}%
-              </span>
-            </div>
-            <div data-subject={subject} className="w-full h-2 rounded-full surface-soft border border-line overflow-hidden">
-              <div
-                className="h-full bg-subject transition-all duration-200"
-                style={{ width: `${progressPct}%` }}
+              <input
+                type="range"
+                min={0}
+                max={totalSteps - 1}
+                step={1}
+                value={stepIndex}
+                aria-label="Chọn bước của mô phỏng"
+                aria-valuetext={stepLabel}
+                onChange={(e) => onSeek(Number(e.target.value))}
+                className="sim-range sim-range-subject"
               />
-            </div>
-            <p className="text-xs sm:text-sm leading-relaxed text-ink-muted">
-              {stepDescription}
+            </label>
+            <p className="text-sm leading-relaxed text-ink">
+              <MathText text={stepDescription} />
             </p>
           </div>
         </div>
@@ -210,7 +215,7 @@ export const SimulatorPlayer: React.FC<SimulatorPlayerProps> = ({
                   key={m.label}
                   className="p-3 rounded-xl surface-soft border border-line space-y-1"
                 >
-                  <div className="text-2xs text-ink-muted truncate">
+                  <div className="text-2xs text-ink-muted">
                     {m.label}
                   </div>
                   <div
@@ -226,14 +231,12 @@ export const SimulatorPlayer: React.FC<SimulatorPlayerProps> = ({
           </div>
 
           {/* Exam Trap Callout Box */}
-          <div className="nb-trap-box space-y-1.5">
-            <div className="text-xs font-bold text-danger-ink">
-              ⚠️ Bẫy đề thi THPTQG &amp; VSAT
-            </div>
-            <p className="text-xs leading-relaxed text-danger-ink">
-              <MathText text={examTrap} />
+          <section aria-label="Bẫy đề thi liên quan" className="nb-trap-box p-4 space-y-1.5">
+            <h3 className="text-sm font-bold">Bẫy đề thi liên quan</h3>
+            <p className="text-sm leading-relaxed">
+              <strong>⚠️ Bẫy đề thi:</strong> <MathText text={examTrap} />
             </p>
-          </div>
+          </section>
         </div>
       </div>
     </div>

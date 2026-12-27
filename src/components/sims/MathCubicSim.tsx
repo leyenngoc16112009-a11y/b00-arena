@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SimulatorPlayer } from '../SimulatorPlayer';
+import { SimSlider } from './SimControls';
 
 interface MathCubicSimProps {
   onOpenFormulaHint: (q: string) => void;
@@ -148,6 +149,10 @@ export const MathCubicSim: React.FC<MathCubicSimProps> = ({
           (stepIdx - 1 + CUBIC_LANDMARKS.length) % CUBIC_LANDMARKS.length;
         setX0(CUBIC_LANDMARKS[prevIdx].x);
       }}
+      onSeek={(next) => {
+        setIsPlaying(false);
+        setX0(CUBIC_LANDMARKS[next].x);
+      }}
       onReset={() => {
         setIsPlaying(false);
         setCoeffA(1);
@@ -201,45 +206,29 @@ export const MathCubicSim: React.FC<MathCubicSimProps> = ({
           </div>
 
           {/* Coefficient c */}
-          <label className="block space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="font-medium">Tham số c (thử c = 0 để xem nghiệm kép)</span>
-              <span className="font-mono font-semibold tabular-nums text-primary-ink">
-                c = {coeffC}
-              </span>
-            </div>
-            <input
-              type="range"
-              min={-4}
-              max={4}
-              step={1}
-              value={coeffC}
-              onChange={(e) => setCoeffC(Number(e.target.value))}
-              className="w-full accent-primary"
-            />
-          </label>
+          <SimSlider
+            label="Tham số c (thử c = 0 để xem nghiệm kép)"
+            display={`c = ${coeffC}`}
+            value={coeffC}
+            min={-4}
+            max={4}
+            step={1}
+            onChange={(next) => setCoeffC(next)}
+          />
 
           {/* Moving x0 */}
-          <label className="block space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="font-medium">Hoành độ tiếp điểm (x₀)</span>
-              <span className="font-mono font-semibold tabular-nums text-primary-ink">
-                x₀ = {x0.toFixed(2)}
-              </span>
-            </div>
-            <input
-              type="range"
-              min={-2.1}
-              max={2.1}
-              step={0.05}
-              value={x0}
-              onChange={(e) => {
+          <SimSlider
+            label="Hoành độ tiếp điểm (x₀)"
+            display={`x₀ = ${x0.toFixed(2)}`}
+            value={x0}
+            min={-2.1}
+            max={2.1}
+            step={0.05}
+            onChange={(next) => {
                 setIsPlaying(false);
-                setX0(Number(e.target.value));
+                setX0(next);
               }}
-              className="w-full accent-primary"
-            />
-          </label>
+          />
 
           {/* Mini Variation Sign Legend */}
           <div className="p-3 rounded-xl surface-soft border text-xs space-y-1.5">

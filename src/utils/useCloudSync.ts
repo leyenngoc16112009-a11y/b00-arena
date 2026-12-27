@@ -1,0 +1,224 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PersistentConfig } from '../types/b00';
+import { UnreadableCloudPayloadError, pullCloudPayload, pushCloudPayload } from './appsScript';
+import { mergeCloudPayload } from './cloudSync';
+
+export type CloudSyncStatus = 'idle' | 'pending' | 'syncing' | 'synced' | 'error';
+
+type SyncPayload = Record<string, unknown>;
+
+/** Còn thay đổi chưa đẩy lên; sống qua lần tải lại trang để lần mở sau đẩy bù. */
+const PENDING_KEY = 'b00_sync_pending_v1';
+const EDIT_DELAY_MS = 1_500;
+/** Lật trang liên tục chỉ tạo tối đa một lượt sync mỗi khoảng này (hạn mức Apps Script). */
+const MIN_BACKGROUND_GAP_MS = 10_000;
+const REFRESH_AFTER_HIDDEN_MS = 30_000;
+const RETRY_DELAYS_MS = [15_000, 60_000, 180_000];
+
+function readPending(): boolean {
+  try {
+    return window.localStorage.getItem(PENDING_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writePending(pending: boolean): void {
+  try {
+    if (pending) window.localStorage.setItem(PENDING_KEY, '1');
+    else window.localStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Bộ nhớ đầy: phiên này vẫn sync bình thường, chỉ mất khả năng đẩy bù
+  }
+}
+
+export function hasCloudSyncAccount(config: PersistentConfig): boolean {
+  return Boolean(config.appsScriptUrl && config.syncUser && config.syncPin);
+}
+
+interface UseCloudSyncOptions {
+  config: PersistentConfig;
+  getPayload: () => SyncPayload;
+  /** Áp dữ liệu từ cloud vào state của app. */
+  applyPayload: (payload: SyncPayload) => void;
+  onSynced: () => void;
+}
+
+/**
+ * Đồng bộ hai chiều với B00_AppSync. Mỗi lượt là đọc cloud -> trộn -> ghi, chạy tuần tự
+ * để hai lượt không bao giờ đè nhau.
+ */
+export function useCloudSync(options: UseCloudSyncOptions) {
+  const optionsRef = useRef(options);
+  useEffect(() => {
+    optionsRef.current = options;
+  });
+
+  const enabled = hasCloudSyncAccount(options.config);
+  const [status, setStatus] = useState<CloudSyncStatus>(() => (readPending() ? 'pending' : 'idle'));
+  const [error, setError] = useState('');
+
+  const queueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const editSeqRef = useRef(0);
+  const timerRef = useRef<number | null>(null);
+  const lastRunAtRef = useRef(0);
+  const retryRef = useRef(0);
+
+  const runExclusive = useCallback((task: () => Promise<void>): Promise<void> => {
+    const run = queueRef.current.then(async () => {
+      setStatus('syncing');
+      try {
+        await task();
+        retryRef.current = 0;
+        setError('');
+        setStatus(readPending() ? 'pending' : 'synced');
+        optionsRef.current.onSynced();
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Lỗi đồng bộ B00_AppSync.');
+        setStatus('error');
+        throw err;
+      } finally {
+        lastRunAtRef.current = Date.now();
+      }
+    });
+    queueRef.current = run.catch(() => undefined);
+    return run;
+  }, []);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+  }, []);
+
+  /** Đọc cloud -> trộn -> ghi. `overwriteUnreadable` chỉ dùng khi người học chủ động bấm. */
+  const syncNow = useCallback(
+    (overwriteUnreadable = false): Promise<void> => {
+      clearTimer();
+      return runExclusive(async () => {
+        const { config } = optionsRef.current;
+        const seqAtStart = editSeqRef.current;
+        const remote = await pullCloudPayload(config).catch((err: unknown) => {
+          if (overwriteUnreadable && err instanceof UnreadableCloudPayloadError) return null;
+          throw err;
+        });
+        let payload = optionsRef.current.getPayload();
+        if (remote) {
+          const merged = mergeCloudPayload(payload, remote);
+          optionsRef.current.applyPayload(merged.patch);
+          payload = merged.payload;
+        }
+        await pushCloudPayload(config, payload);
+        if (editSeqRef.current === seqAtStart) writePending(false);
+      });
+    },
+    [clearTimer, runExclusive]
+  );
+
+  const schedule = useCallback(
+    (delayMs: number) => {
+      clearTimer();
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        const seqAtStart = editSeqRef.current;
+        syncNow().then(
+          () => {
+            if (editSeqRef.current !== seqAtStart && timerRef.current === null) {
+              schedule(MIN_BACKGROUND_GAP_MS);
+            }
+          },
+          () => {
+            const retryDelay = RETRY_DELAYS_MS[retryRef.current];
+            retryRef.current += 1;
+            if (retryDelay !== undefined && timerRef.current === null) schedule(retryDelay);
+          }
+        );
+      }, delayMs);
+    },
+    [clearTimer, syncNow]
+  );
+
+  /** Gọi sau mỗi thay đổi cần đồng bộ; nhiều lần gọi gần nhau được gộp thành một lượt. */
+  const requestSync = useCallback(() => {
+    editSeqRef.current += 1;
+    writePending(true);
+    if (!hasCloudSyncAccount(optionsRef.current.config)) return;
+    setStatus((prev) => (prev === 'syncing' ? prev : 'pending'));
+    if (timerRef.current !== null && retryRef.current === 0) return;
+    retryRef.current = 0;
+    schedule(
+      Math.max(EDIT_DELAY_MS, lastRunAtRef.current + MIN_BACKGROUND_GAP_MS - Date.now())
+    );
+  }, [schedule]);
+
+  /** Chỉ đọc cloud và trộn vào máy này, không ghi. */
+  const refresh = useCallback(
+    () =>
+      runExclusive(async () => {
+        const { config, getPayload, applyPayload } = optionsRef.current;
+        const remote = await pullCloudPayload(config);
+        if (remote) applyPayload(mergeCloudPayload(getPayload(), remote).patch);
+      }),
+    [runExclusive]
+  );
+
+  /** Nạp nguyên bản trên cloud (nút Pull). Trả về false khi cloud còn trống. */
+  const pullAll = useCallback(async (): Promise<boolean> => {
+    let found = false;
+    await runExclusive(async () => {
+      const remote = await pullCloudPayload(optionsRef.current.config);
+      if (!remote) return;
+      found = true;
+      optionsRef.current.applyPayload(remote);
+    });
+    return found;
+  }, [runExclusive]);
+
+  // Mở app hoặc đổi tài khoản: lấy tiến độ mới nhất; còn thay đổi treo thì đẩy bù luôn
+  const accountKey = enabled
+    ? `${options.config.appsScriptUrl}|${options.config.syncUser}|${options.config.syncPin}`
+    : '';
+  useEffect(() => {
+    if (!accountKey) return;
+    const timer = window.setTimeout(() => {
+      (readPending() ? syncNow() : refresh()).catch(() => undefined);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [accountKey, refresh, syncNow]);
+
+  // Rời app: đẩy ngay phần đang chờ. Quay lại hoặc có mạng: lấy bản mới
+  useEffect(() => {
+    if (!enabled) return;
+    let hiddenAt = 0;
+    const resume = () => {
+      if (readPending()) schedule(0);
+      else refresh().catch(() => undefined);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+        // Chờ một nhịp để trình đọc PDF ghi xong trang cuối vào state
+        window.setTimeout(() => {
+          if (readPending()) schedule(0);
+        }, 120);
+      } else if (hiddenAt && Date.now() - hiddenAt > REFRESH_AFTER_HIDDEN_MS) {
+        resume();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('online', resume);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('online', resume);
+    };
+  }, [enabled, refresh, schedule]);
+
+  useEffect(() => clearTimer, [clearTimer]);
+
+  return {
+    status: enabled ? status : ('idle' as const),
+    error,
+    requestSync,
+    syncNow,
+    pullAll,
+  };
+}

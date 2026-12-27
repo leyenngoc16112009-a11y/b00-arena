@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { SimulatorPlayer } from '../SimulatorPlayer';
+import { SimSlider } from './SimControls';
 
 interface MathBayesSimProps {
   onOpenFormulaHint: (q: string) => void;
@@ -76,6 +77,10 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
       onStepBack={() =>
         setStep((s) => (s - 1 + BAYES_STAGES.length) % BAYES_STAGES.length)
       }
+      onSeek={(next) => {
+        setIsPlaying(false);
+        setStep(next);
+      }}
       onReset={() => {
         setIsPlaying(false);
         setPrevPct(1.0);
@@ -110,59 +115,35 @@ export const MathBayesSim: React.FC<MathBayesSimProps> = ({
       examTrap="Bẫy đổi ngược điều kiện & Độ đặc hiệu: (1) Đề cho Độ đặc hiệu 95% tức là P(−|B̄) = 0,95 ⇒ nhánh Dương tính giả P(+|B̄) = 1 − 0,95 = 0,05 (rất hay thay nhầm 0,95!). (2) Đừng bao giờ nhầm P(B|+) với độ nhạy P(+|B) — với bệnh hiếm 1% và test chính xác 98%/95%, người dương tính chỉ có ~16,5% thực sự mắc bệnh!"
       controls={
         <div className="space-y-4">
-          <label className="block space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="font-medium">Tỷ lệ bệnh nền P(B)</span>
-              <span className="font-mono font-semibold tabular-nums text-primary-ink">
-                {prevPct.toFixed(1)}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0.5}
-              max={20}
-              step={0.5}
-              value={prevPct}
-              onChange={(e) => setPrevPct(Number(e.target.value))}
-              className="w-full accent-primary"
-            />
-          </label>
+          <SimSlider
+            label="Tỷ lệ bệnh nền P(B)"
+            display={`${prevPct.toFixed(1)}%`}
+            value={prevPct}
+            min={0.5}
+            max={20}
+            step={0.5}
+            onChange={(next) => setPrevPct(next)}
+          />
 
-          <label className="block space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="font-medium">Độ nhạy P(+|B)</span>
-              <span className="font-mono font-semibold tabular-nums text-primary-ink">
-                {sensPct}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min={70}
-              max={100}
-              step={1}
-              value={sensPct}
-              onChange={(e) => setSensPct(Number(e.target.value))}
-              className="w-full accent-primary"
-            />
-          </label>
+          <SimSlider
+            label="Độ nhạy P(+|B)"
+            display={`${sensPct}%`}
+            value={sensPct}
+            min={70}
+            max={100}
+            step={1}
+            onChange={(next) => setSensPct(next)}
+          />
 
-          <label className="block space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="font-medium">Độ đặc hiệu P(−|B̄)</span>
-              <span className="font-mono font-semibold tabular-nums text-warn-ink">
-                {specPct}% (DT giả: {(100 - specPct)}%)
-              </span>
-            </div>
-            <input
-              type="range"
-              min={70}
-              max={100}
-              step={1}
-              value={specPct}
-              onChange={(e) => setSpecPct(Number(e.target.value))}
-              className="w-full accent-primary"
-            />
-          </label>
+          <SimSlider
+            label="Độ đặc hiệu P(−|B̄)"
+            display={`${specPct}% (DT giả: ${100 - specPct}%)`}
+            value={specPct}
+            min={70}
+            max={100}
+            step={1}
+            onChange={(next) => setSpecPct(next)}
+          />
 
           {/* Live Ratio Bar of Positive Tests */}
           <div className="p-3 rounded-xl surface-soft border space-y-2 text-xs">

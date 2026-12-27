@@ -110,6 +110,10 @@ export const BioMolecularSim: React.FC<BioMolecularSimProps> = ({
       onStepBack={() =>
         setStep((s) => (s - 1 + steps.length) % steps.length)
       }
+      onSeek={(next) => {
+        setIsPlaying(false);
+        setStep(next);
+      }}
       onReset={() => {
         setIsPlaying(false);
         setStep(0);

@@ -1,6 +1,7 @@
 import type {
   B00Subject,
   PdfBookmark,
+  PdfHighlight,
   PdfPersistentState,
   PdfReadingRecord,
 } from '../types/b00';
@@ -82,6 +83,48 @@ function normalizeBookmarks(raw: unknown): PdfBookmark[] {
   return out.slice(0, 80);
 }
 
+const MAX_HIGHLIGHTS_PER_DOC = 60;
+const MAX_REMOVED_MARKS_PER_DOC = 120;
+const MAX_SYNCED_RECORDS = 180;
+
+export function getBookmarkMarkKey(bm: Pick<PdfBookmark, 'page' | 'note'>): string {
+  return `b:${bm.page}::${bm.note.trim().toLowerCase()}`;
+}
+
+export function getHighlightMarkKey(hl: Pick<PdfHighlight, 'id'>): string {
+  return `h:${hl.id}`;
+}
+
+function normalizeHighlights(raw: unknown): PdfHighlight[] {
+  if (!Array.isArray(raw)) return [];
+  const byId = new Map<string, PdfHighlight>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const text = String(obj.text || '').trim().slice(0, 400);
+    if (!text) continue;
+    const page = Math.max(1, Math.round(Number(obj.page) || 1));
+    const createdAt = Number(obj.createdAt) || 0;
+    const id = String(obj.id || `${page}_${createdAt}`).slice(0, 60);
+    const note = String(obj.note || '').trim().slice(0, 180);
+    if (!byId.has(id)) byId.set(id, { id, page, text, createdAt, ...(note ? { note } : {}) });
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => a.page - b.page || a.createdAt - b.createdAt)
+    .slice(0, MAX_HIGHLIGHTS_PER_DOC);
+}
+
+function normalizeRemovedMarks(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw as Record<string, unknown>)
+      .map(([key, at]) => [key.slice(0, 220), Number(at) || 0] as const)
+      .filter(([, at]) => at > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, MAX_REMOVED_MARKS_PER_DOC)
+  );
+}
+
 export function normalizePdfRecord(raw: unknown, fallbackKey?: string): PdfReadingRecord | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
@@ -109,7 +152,8 @@ export function normalizePdfRecord(raw: unknown, fallbackKey?: string): PdfReadi
       ? Math.round(rawZoom * 100) / 100
       : 1;
 
-  const updatedAt = Number(obj.updatedAt) || Number(obj.lastReadAt) || Date.now();
+  // Bản ghi thiếu mốc thời gian phải thua khi merge, không được coi là "vừa cập nhật"
+  const updatedAt = Number(obj.updatedAt) || Number(obj.lastReadAt) || 1;
   const lastReadAt = Number(obj.lastReadAt) || updatedAt;
 
   const driveFileId =
@@ -132,6 +176,9 @@ export function normalizePdfRecord(raw: unknown, fallbackKey?: string): PdfReadi
       ? Math.round(obj.localFileSize)
       : undefined;
 
+  const highlights = normalizeHighlights(obj.highlights);
+  const removedMarks = normalizeRemovedMarks(obj.removedMarks);
+
   return {
     docKey,
     title: String(obj.title || 'Tài liệu PDF').trim().slice(0, 220),
@@ -145,6 +192,8 @@ export function normalizePdfRecord(raw: unknown, fallbackKey?: string): PdfReadi
     percent,
     zoomScale,
     bookmarks: normalizeBookmarks(obj.bookmarks),
+    ...(highlights.length > 0 ? { highlights } : {}),
+    ...(Object.keys(removedMarks).length > 0 ? { removedMarks } : {}),
     completed,
     lastReadAt,
     updatedAt,
@@ -189,22 +238,34 @@ export function loadPdfPersistentState(): PdfPersistentState {
   }
 }
 
+function keepRecentRecords(
+  records: Record<string, PdfReadingRecord>
+): Record<string, PdfReadingRecord> {
+  const entries = Object.values(records);
+  if (entries.length <= MAX_SYNCED_RECORDS) return records;
+  entries.sort((a, b) => b.lastReadAt - a.lastReadAt);
+  return Object.fromEntries(
+    entries.slice(0, MAX_SYNCED_RECORDS).map((rec) => [rec.docKey, rec])
+  );
+}
+
+/**
+ * Metadata học tập được phép rời thiết bị: trang đang đọc, đánh dấu, highlight, ghi chú, tiến độ.
+ * normalizePdfRecord chỉ giữ các trường đã khai báo nên file nhị phân không thể lọt vào payload.
+ */
+export function buildPdfSyncMetadata(state: PdfPersistentState): PdfPersistentState {
+  return normalizePdfPersistentState({
+    records: keepRecentRecords(state.records),
+    updatedAt: state.updatedAt,
+  });
+}
+
 export function savePdfPersistentState(state: PdfPersistentState): void {
   try {
-    // Keep at most 180 most recently read documents to ensure lightweight localStorage & Cloud Sync payload
-    const entries = Object.values(state.records);
-    let recordsToSave = state.records;
-    if (entries.length > 180) {
-      entries.sort((a, b) => b.lastReadAt - a.lastReadAt);
-      recordsToSave = {};
-      entries.slice(0, 180).forEach((rec) => {
-        recordsToSave[rec.docKey] = rec;
-      });
-    }
     window.localStorage.setItem(
       PDF_STATE_STORAGE_KEY,
       JSON.stringify({
-        records: recordsToSave,
+        records: keepRecentRecords(state.records),
         updatedAt: state.updatedAt || Date.now(),
       })
     );
@@ -213,14 +274,10 @@ export function savePdfPersistentState(state: PdfPersistentState): void {
   }
 }
 
-function mergeBookmarkLists(a: PdfBookmark[], b: PdfBookmark[]): PdfBookmark[] {
-  const combined = [...a, ...b];
-  return normalizeBookmarks(combined);
-}
-
 /**
  * Conflict-free Cloud Merge for b00_pdf_state_v1:
- * Merges each document by newest updatedAt timestamp while preserving union of bookmarks.
+ * Merges each document by newest updatedAt timestamp; bookmarks & highlights are unioned,
+ * except marks deleted on either device (removedMarks).
  * Never wipes local progress or calls localStorage.clear().
  */
 export function mergePdfStates(
@@ -239,11 +296,27 @@ export function mergePdfStates(
     const primary = useCloudPrimary ? cloudRec : localRec;
     const secondary = useCloudPrimary ? localRec : cloudRec;
 
+    const removedMarks = { ...secondary.removedMarks };
+    Object.entries(primary.removedMarks ?? {}).forEach(([key, at]) => {
+      removedMarks[key] = Math.max(at, removedMarks[key] || 0);
+    });
+    const isAlive = (key: string, createdAt: number) => createdAt > (removedMarks[key] || 0);
+
     mergedRecords[docKey] = {
       ...secondary,
       ...primary,
       totalPages: Math.max(primary.totalPages || 0, secondary.totalPages || 0),
-      bookmarks: mergeBookmarkLists(primary.bookmarks, secondary.bookmarks),
+      bookmarks: normalizeBookmarks(
+        [...primary.bookmarks, ...secondary.bookmarks].filter((bm) =>
+          isAlive(getBookmarkMarkKey(bm), bm.createdAt)
+        )
+      ),
+      highlights: normalizeHighlights(
+        [...(primary.highlights ?? []), ...(secondary.highlights ?? [])].filter((hl) =>
+          isAlive(getHighlightMarkKey(hl), hl.createdAt)
+        )
+      ),
+      removedMarks: normalizeRemovedMarks(removedMarks),
       openUrl: primary.openUrl || secondary.openUrl,
       driveFileId: primary.driveFileId || secondary.driveFileId,
       localFileSize: primary.localFileSize || secondary.localFileSize,
@@ -473,6 +546,10 @@ export function setCachedDrivePdfBytes(docKey: string, bytes: Uint8Array): void 
   }
 }
 
+export function clearCachedDrivePdfBytes(docKey: string): void {
+  DRIVE_PDF_RAM_CACHE.delete(docKey);
+}
+
 export function decodeBase64ToUint8Array(base64Raw: string): Uint8Array {
   const cleaned = base64Raw
     .replace(/^data:[^;]+;base64,/i, '')
@@ -486,33 +563,32 @@ export function decodeBase64ToUint8Array(base64Raw: string): Uint8Array {
   return bytes;
 }
 
+/** Bản PDF đã có sẵn trên máy này (RAM hoặc IndexedDB). Không bao giờ gọi mạng. */
+export async function getOnDevicePdfBytes(docKey: string): Promise<Uint8Array | null> {
+  const ramHit = getCachedDrivePdfBytes(docKey);
+  if (ramHit && ramHit.byteLength > 0) return ramHit;
+  const blob = await getLocalPdfBlob(docKey);
+  if (blob?.data && blob.data.byteLength > 0) return new Uint8Array(blob.data.slice(0));
+  return null;
+}
+
 export interface DrivePdfFetchResult {
   ok: boolean;
   bytes?: Uint8Array;
-  fromRamCache?: boolean;
+  /** false khi máy hết chỗ: vẫn đọc được phiên này nhưng lần sau phải tải lại */
+  savedOnDevice?: boolean;
   fallbackOpen?: boolean;
   reason?: string;
 }
 
-export async function fetchDrivePdfBytesViaAppsScript(
+/** Tải PDF từ Drive theo File ID rồi lưu vào IndexedDB của máy này để lần sau mở ngay. */
+export async function downloadDrivePdf(
   appsScriptUrl: string,
   docKey: string,
+  title: string,
   fileId: string,
   openUrl?: string
 ): Promise<DrivePdfFetchResult> {
-  // 1. Check RAM LRU cache first (0ms)
-  const ramHit = getCachedDrivePdfBytes(docKey);
-  if (ramHit && ramHit.byteLength > 0) {
-    return { ok: true, bytes: ramHit, fromRamCache: true };
-  }
-
-  // 2. Check if user previously attached a local downloaded copy to this exact Drive docKey in IndexedDB
-  const localOverride = await getLocalPdfBlob(docKey);
-  if (localOverride && localOverride.data && localOverride.data.byteLength > 0) {
-    const bytes = new Uint8Array(localOverride.data.slice(0));
-    return { ok: true, bytes, fromRamCache: false };
-  }
-
   if (!appsScriptUrl || !isValidAppsScriptUrl(appsScriptUrl)) {
     return {
       ok: false,
@@ -571,7 +647,16 @@ export async function fetchDrivePdfBytesViaAppsScript(
     }
 
     setCachedDrivePdfBytes(docKey, bytes);
-    return { ok: true, bytes: new Uint8Array(bytes), fromRamCache: false };
+    const savedOnDevice = await saveLocalPdfBlob(
+      docKey,
+      title,
+      bytes.byteLength,
+      new Uint8Array(bytes).buffer
+    ).then(
+      () => true,
+      () => false
+    );
+    return { ok: true, bytes, savedOnDevice };
   } catch (err: unknown) {
     return {
       ok: false,

@@ -99,6 +99,10 @@ export function inferSubjectFromText(text: string): B00Subject | 'Khác' {
   return 'Khác';
 }
 
+const REQUEST_TIMEOUT_MS = 60_000;
+/** File PDF base64 tới ~15 MB cần nhiều thời gian hơn trên mạng di động */
+const FILE_REQUEST_TIMEOUT_MS = 180_000;
+
 export async function callB00AppsScript<T = Record<string, unknown>>(
   appsScriptUrl: string,
   action: string,
@@ -112,26 +116,47 @@ export async function callB00AppsScript<T = Record<string, unknown>>(
     throw new Error('URL Apps Script phải bắt đầu bằng https://script.google.com/...');
   }
 
-  const res = await fetch(cleanUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({
-      action,
-      syncKey: CLOUD_SYNC_KEY,
-      appKey: CLOUD_SYNC_KEY,
-      ...extraPayload,
-    }),
-  });
-
-  if (!res.ok) {
-    throw new Error(`Apps Script trả về mã lỗi HTTP ${res.status}`);
-  }
+  const controller = new AbortController();
+  const timer = window.setTimeout(
+    () => controller.abort(),
+    action === 'getDriveFileBase64' ? FILE_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS
+  );
 
   let data: Record<string, unknown> = {};
   try {
-    data = (await res.json()) as Record<string, unknown>;
-  } catch {
-    throw new Error('Không đọc được JSON từ Apps Script. Kiểm tra quyền truy cập "Anyone" khi Deploy.');
+    const res = await fetch(cleanUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action,
+        syncKey: CLOUD_SYNC_KEY,
+        appKey: CLOUD_SYNC_KEY,
+        ...extraPayload,
+      }),
+      signal: controller.signal,
+    }).catch(() => {
+      throw new Error(
+        controller.signal.aborted
+          ? 'Apps Script phản hồi quá lâu. Kiểm tra mạng rồi thử lại.'
+          : 'Không kết nối được Apps Script. Kiểm tra mạng và URL /exec.'
+      );
+    });
+
+    if (!res.ok) {
+      throw new Error(`Apps Script trả về mã lỗi HTTP ${res.status}`);
+    }
+
+    try {
+      data = (await res.json()) as Record<string, unknown>;
+    } catch {
+      throw new Error(
+        controller.signal.aborted
+          ? 'Apps Script phản hồi quá lâu. Kiểm tra mạng rồi thử lại.'
+          : 'Không đọc được JSON từ Apps Script. Kiểm tra quyền truy cập "Anyone" khi Deploy.'
+      );
+    }
+  } finally {
+    window.clearTimeout(timer);
   }
 
   if (data && data.status === 'error') {
@@ -139,6 +164,48 @@ export async function callB00AppsScript<T = Record<string, unknown>>(
   }
 
   return data as T;
+}
+
+/** Có dữ liệu trên cloud nhưng không đọc được (JSON bị cắt hoặc hỏng). */
+export class UnreadableCloudPayloadError extends Error {}
+
+/** Đọc payload của tài khoản trên B00_AppSync; null khi cloud còn trống. */
+export async function pullCloudPayload(
+  config: PersistentConfig
+): Promise<Record<string, unknown> | null> {
+  const res = await callB00AppsScript<{ status?: string; ok?: boolean; message?: string; payload?: unknown }>(
+    config.appsScriptUrl,
+    'getSyncData',
+    { account: config.syncUser, pin: config.syncPin }
+  );
+  if (res.ok === false) throw new Error(res.message || 'Apps Script từ chối đọc dữ liệu đồng bộ.');
+  if (res.status === 'empty' || !res.payload) return null;
+  let parsed: unknown = res.payload;
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      parsed = null;
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new UnreadableCloudPayloadError(
+      'Bản lưu trên B00_AppSync bị hỏng. Bấm Force Sync để ghi lại từ máy này.'
+    );
+  }
+  return parsed as Record<string, unknown>;
+}
+
+export async function pushCloudPayload(
+  config: PersistentConfig,
+  payload: Record<string, unknown>
+): Promise<void> {
+  const res = await callB00AppsScript<{ ok?: boolean; message?: string }>(
+    config.appsScriptUrl,
+    'saveSyncData',
+    { account: config.syncUser, pin: config.syncPin, payload }
+  );
+  if (res.ok === false) throw new Error(res.message || 'Apps Script từ chối lưu dữ liệu đồng bộ.');
 }
 
 export function normalizeDriveFilesResponse(rawFiles: unknown[]): DriveFileItem[] {

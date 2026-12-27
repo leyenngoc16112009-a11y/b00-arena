@@ -48,9 +48,10 @@ import {
 } from './components/HeaderModals';
 import {
   PERSISTENT_CONFIG_KEY,
-  callB00AppsScript,
   pushErrorLogToAppsScript,
 } from './utils/appsScript';
+import { hasCloudSyncAccount, useCloudSync } from './utils/useCloudSync';
+import { SYNC_STATUS_VIEW, SyncStatusControl } from './components/SyncStatusControl';
 import {
   decodeConfigPackage,
   getAppBaseUrl,
@@ -76,6 +77,7 @@ import {
 } from './utils/xpsCourses';
 import {
   PDF_STATE_STORAGE_KEY,
+  buildPdfSyncMetadata,
   loadPdfPersistentState,
   mergePdfStates,
   normalizePdfPersistentState,
@@ -335,11 +337,6 @@ export default function App() {
   >(() => loadFormulaExplanationsFromCache());
 
   const [aiLoadingId, setAiLoadingId] = useState<string | null>(null);
-  const [syncBusy, setSyncBusy] = useState(false);
-  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>(
-    () =>
-      persistentConfig.appsScriptUrl && persistentConfig.lastSyncAt ? 'synced' : 'idle'
-  );
   const [searchQuery, setSearchQuery] = useState('');
   const [formulaFilter, setFormulaFilter] = useState<FormulaFilter>('Tất cả');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -869,7 +866,8 @@ export default function App() {
       xpsState,
       xpsPinnedCourseIds: xpsState.pinnedCourses,
       xpsNotes,
-      pdfState,
+      // Chỉ metadata học tập; file PDF nằm ở IndexedDB của từng máy
+      pdfState: buildPdfSyncMetadata(pdfState),
       completedLessonIds,
       stats,
       examSchedule,
@@ -896,10 +894,6 @@ export default function App() {
   );
 
   const applySyncPayload = useCallback((parsed: Record<string, unknown>) => {
-    const nowStr = new Date().toLocaleTimeString('vi-VN', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
     setPersistentConfig((prev) => ({
       ...prev,
       youtubeApiKey:
@@ -919,7 +913,6 @@ export default function App() {
         typeof parsed.dailyGoal === 'number' && parsed.dailyGoal > 0
           ? parsed.dailyGoal
           : prev.dailyGoal,
-      lastSyncAt: nowStr,
     }));
     if (Array.isArray(parsed.pinnedIds))
       setPinnedIds(normalizePinnedFormulaIds(parsed.pinnedIds as string[]));
@@ -1005,35 +998,27 @@ export default function App() {
     latestSyncPayloadRef.current = buildSyncPayload();
   }, [buildSyncPayload]);
 
-  const triggerBackgroundCloudSync = useCallback(() => {
-    if (
-      !persistentConfig.appsScriptUrl ||
-      !persistentConfig.syncUser ||
-      !persistentConfig.syncPin
-    ) {
-      return;
-    }
-    const { appsScriptUrl, syncUser, syncPin } = persistentConfig;
-    window.setTimeout(() => {
-      setSyncStatus('syncing');
-      void callB00AppsScript(appsScriptUrl, 'saveSyncData', {
-        account: syncUser,
-        pin: syncPin,
-        payload: latestSyncPayloadRef.current,
-      })
-        .then(() => {
-          const nowStr = new Date().toLocaleTimeString('vi-VN', {
-            hour: '2-digit',
-            minute: '2-digit',
-          });
-          setPersistentConfig((prev) => ({ ...prev, lastSyncAt: nowStr }));
-          setSyncStatus('synced');
-        })
-        .catch(() => {
-          setSyncStatus('error');
-        });
-    }, 450);
-  }, [persistentConfig]);
+  const markSynced = useCallback(() => {
+    const nowStr = new Date().toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    setPersistentConfig((prev) => ({ ...prev, lastSyncAt: nowStr }));
+  }, []);
+
+  const {
+    status: syncStatus,
+    error: syncError,
+    requestSync: triggerBackgroundCloudSync,
+    syncNow,
+    pullAll,
+  } = useCloudSync({
+    config: persistentConfig,
+    getPayload: () => latestSyncPayloadRef.current,
+    applyPayload: applySyncPayload,
+    onSynced: markSynced,
+  });
+  const syncBusy = syncStatus === 'syncing';
 
   const xpsCompletedCount = useMemo(
     () => countCompletedXpsLessons(xpsState),
@@ -1120,75 +1105,33 @@ export default function App() {
   }, []);
 
   const handleSyncPush = useCallback(async () => {
-    if (
-      !persistentConfig.appsScriptUrl ||
-      !persistentConfig.syncUser ||
-      !persistentConfig.syncPin
-    ) {
-      showToast('Nhập Apps Script URL (⚙️ Cài đặt & Key), Tài khoản và PIN trước khi Push.');
+    if (!hasCloudSyncAccount(persistentConfig)) {
+      showToast('Nhập Apps Script URL (⚙️ Cài đặt & Key), Tài khoản và PIN trước khi đồng bộ.');
       return;
     }
-    setSyncBusy(true);
-    setSyncStatus('syncing');
     try {
-      await callB00AppsScript(persistentConfig.appsScriptUrl, 'saveSyncData', {
-        account: persistentConfig.syncUser,
-        pin: persistentConfig.syncPin,
-        payload: buildSyncPayload(),
-      });
-      const nowStr = new Date().toLocaleTimeString('vi-VN', {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-      setPersistentConfig((prev) => ({ ...prev, lastSyncAt: nowStr }));
-      setSyncStatus('synced');
-      showToast(`Đã đẩy dữ liệu lên B00_AppSync lúc ${nowStr}.`);
+      await syncNow(true);
+      showToast('Đã trộn và lưu dữ liệu lên B00_AppSync.');
     } catch (err: unknown) {
-      setSyncStatus('error');
       showToast(err instanceof Error ? err.message : 'Lỗi đồng bộ B00_AppSync.');
-    } finally {
-      setSyncBusy(false);
     }
-  }, [persistentConfig, buildSyncPayload, showToast]);
+  }, [persistentConfig, syncNow, showToast]);
 
   const handleSyncPull = useCallback(async () => {
-    if (
-      !persistentConfig.appsScriptUrl ||
-      !persistentConfig.syncUser ||
-      !persistentConfig.syncPin
-    ) {
+    if (!hasCloudSyncAccount(persistentConfig)) {
       showToast('Nhập Apps Script URL (⚙️ Cài đặt & Key), Tài khoản và PIN trước khi Pull.');
       return;
     }
-    setSyncBusy(true);
-    setSyncStatus('syncing');
     try {
-      const res = await callB00AppsScript<{
-        status?: string;
-        payload?: string | Record<string, unknown>;
-      }>(persistentConfig.appsScriptUrl, 'getSyncData', {
-        account: persistentConfig.syncUser,
-        pin: persistentConfig.syncPin,
-      });
-      if (res.status === 'empty' || !res.payload) {
-        setSyncStatus('synced');
-        showToast('Chưa có dữ liệu trên B00_AppSync cho tài khoản này.');
-        return;
-      }
-      const parsed =
-        typeof res.payload === 'string'
-          ? (JSON.parse(res.payload) as Record<string, unknown>)
-          : res.payload;
-      applySyncPayload(parsed);
-      setSyncStatus('synced');
-      showToast('Đã tải thành công toàn bộ tiến độ từ B00_AppSync.');
+      showToast(
+        (await pullAll())
+          ? 'Đã tải thành công toàn bộ tiến độ từ B00_AppSync.'
+          : 'Chưa có dữ liệu trên B00_AppSync cho tài khoản này.'
+      );
     } catch (err: unknown) {
-      setSyncStatus('error');
       showToast(err instanceof Error ? err.message : 'Lỗi tải từ B00_AppSync.');
-    } finally {
-      setSyncBusy(false);
     }
-  }, [persistentConfig, applySyncPayload, showToast]);
+  }, [persistentConfig, pullAll, showToast]);
 
   const handleCopyInstantSyncCode = useCallback(async () => {
     const json = JSON.stringify(buildSyncPayload());
@@ -1276,24 +1219,8 @@ export default function App() {
     setPwaUpdating(true);
     showToast('Đang đồng bộ nền (tối đa 2s) & làm mới cache PWA...');
 
-    const hasCloudSync = Boolean(
-      persistentConfig.appsScriptUrl &&
-        persistentConfig.syncUser &&
-        persistentConfig.syncPin
-    );
-
-    const backgroundSync = hasCloudSync
-      ? async () => {
-          await callB00AppsScript(persistentConfig.appsScriptUrl, 'saveSyncData', {
-            account: persistentConfig.syncUser,
-            pin: persistentConfig.syncPin,
-            payload: buildSyncPayload(),
-          });
-        }
-      : undefined;
-
-    await performPwaSafeUpdate(backgroundSync);
-  }, [pwaUpdating, persistentConfig, buildSyncPayload, showToast]);
+    await performPwaSafeUpdate(hasCloudSyncAccount(persistentConfig) ? syncNow : undefined);
+  }, [pwaUpdating, persistentConfig, syncNow, showToast]);
 
   const handleExportJsonBackup = useCallback(() => {
     const blob = new Blob([JSON.stringify(buildSyncPayload(), null, 2)], {
@@ -1452,11 +1379,7 @@ export default function App() {
   const openErrorCount = errorLogs.filter((e) => !e.resolved).length;
 
   const handleQuickCloudSync = useCallback(() => {
-    if (
-      persistentConfig.appsScriptUrl &&
-      persistentConfig.syncUser &&
-      persistentConfig.syncPin
-    ) {
+    if (hasCloudSyncAccount(persistentConfig)) {
       void handleSyncPush();
     } else {
       setSyncOpen(true);
@@ -1486,18 +1409,6 @@ export default function App() {
     if (area.id === activeArea.id) return;
     setActiveTab(lastTabByArea.current[area.id] ?? area.tabs[0].id);
   };
-
-  const syncDotClass =
-    syncBusy || syncStatus === 'syncing'
-      ? 'bg-warn animate-pulse motion-reduce:animate-none'
-      : syncStatus === 'error'
-        ? 'bg-danger'
-        : persistentConfig.appsScriptUrl &&
-            (syncStatus === 'synced' || Boolean(persistentConfig.lastSyncAt))
-          ? 'bg-success'
-          : persistentConfig.appsScriptUrl
-            ? 'bg-warn'
-            : 'bg-ink-muted';
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -1579,6 +1490,14 @@ export default function App() {
                 </button>
               )}
             </div>
+
+            <SyncStatusControl
+              status={syncStatus}
+              lastSyncAt={persistentConfig.lastSyncAt}
+              error={syncError}
+              onOpenDetails={() => setSyncOpen(true)}
+              onForceSync={handleQuickCloudSync}
+            />
 
             <button
               type="button"
@@ -1685,7 +1604,7 @@ export default function App() {
               <span className="relative shrink-0">
                 <Cloud className="w-5 h-5" />
                 <span
-                  className={`absolute -bottom-0.5 -right-1 w-2.5 h-2.5 rounded-full border-2 border-surface ${syncDotClass}`}
+                  className={`absolute -bottom-0.5 -right-1 w-2.5 h-2.5 rounded-full border-2 border-surface ${SYNC_STATUS_VIEW[syncStatus].dot}`}
                 />
               </span>
               {!sidebarCompact && (
@@ -2063,6 +1982,7 @@ export default function App() {
         onClose={() => setSyncOpen(false)}
         config={persistentConfig}
         syncBusy={syncBusy}
+        syncError={syncError}
         onUpdateConfig={setPersistentConfig}
         onSyncPush={handleSyncPush}
         onSyncPull={handleSyncPull}

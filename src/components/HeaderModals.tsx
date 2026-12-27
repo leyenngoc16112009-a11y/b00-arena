@@ -495,6 +495,7 @@ interface CloudSyncModalProps {
   onClose: () => void;
   config: PersistentConfig;
   syncBusy: boolean;
+  syncError: string;
   onUpdateConfig: (next: PersistentConfig) => void;
   onSyncPush: () => Promise<void>;
   onSyncPull: () => Promise<void>;
@@ -508,6 +509,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   onClose,
   config,
   syncBusy,
+  syncError,
   onUpdateConfig,
   onSyncPush,
   onSyncPull,
@@ -582,9 +584,15 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               )}
             </div>
             <div className="text-2xs text-ink-muted">
-              Khóa đồng bộ: <span className="font-mono font-semibold">B00_AppSync</span> · Hỗ trợ Push/Pull thư mục Drive, công thức ghim, thẻ Anki và Error_Log.
+              Khóa đồng bộ: <span className="font-mono font-semibold">B00_AppSync</span> · Đồng bộ trang đang đọc, đánh dấu, highlight, thư mục Drive, công thức ghim, thẻ Anki và Error_Log. File PDF chỉ nằm trên từng máy.
             </div>
           </div>
+
+          {syncError && (
+            <div role="alert" className="p-3.5 rounded-lg bg-danger-soft border border-danger text-danger-ink">
+              <span className="font-bold">Lần đồng bộ gần nhất bị lỗi:</span> {syncError}
+            </div>
+          )}
 
           <form
             onSubmit={handleSaveAccount}
@@ -629,7 +637,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 ) : (
                   <CloudUpload className="w-3.5 h-3.5 text-primary-ink" />
                 )}
-                <span>Push Cloud</span>
+                <span>Đồng bộ ngay</span>
               </button>
               <button
                 type="button"
@@ -638,7 +646,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 className="nb-btn nb-btn-soft px-3 py-2 disabled:opacity-50"
               >
                 <CloudDownload className="w-3.5 h-3.5 text-primary-ink" />
-                <span>Pull Cloud</span>
+                <span>Nạp lại từ Cloud</span>
               </button>
             </div>
           </form>

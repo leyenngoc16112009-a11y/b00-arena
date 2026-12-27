@@ -5,13 +5,14 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Download,
   ExternalLink,
   FileUp,
+  Highlighter,
   Loader2,
   Maximize2,
   Minus,
   Plus,
-  RefreshCw,
   Search,
   Sparkles,
   Trash2,
@@ -25,6 +26,7 @@ import type {
   ConceptLookupResult,
   FormulaFilter,
   PdfBookmark,
+  PdfHighlight,
   PdfReaderTarget,
   PdfReadingRecord,
 } from '../types/b00';
@@ -34,8 +36,11 @@ import {
   PDFJS_CDN_VERSION,
   ensurePdfJsLoaded,
   extractSafeDriveId,
-  fetchDrivePdfBytesViaAppsScript,
-  getLocalPdfBlob,
+  clearCachedDrivePdfBytes,
+  downloadDrivePdf,
+  getBookmarkMarkKey,
+  getHighlightMarkKey,
+  getOnDevicePdfBytes,
   saveLocalPdfBlob,
   type PdfJsDocumentProxy,
   type PdfJsRenderTask,
@@ -230,17 +235,19 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const pageElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
   const localAttachInputRef = useRef<HTMLInputElement | null>(null);
+  const extractedTextRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [pdfDoc, setPdfDoc] = useState<PdfJsDocumentProxy | null>(null);
   const [totalPages, setTotalPages] = useState<number>(savedRecord?.totalPages ?? 0);
   const [baseDims, setBaseDims] = useState<{ w: number; h: number }>({ w: 595, h: 842 });
   const [loading, setLoading] = useState(true);
   const [loadingLabel, setLoadingLabel] = useState('Đang chuẩn bị trình đọc PDF.js...');
-  const [fallbackInfo, setFallbackInfo] = useState<{
-    reason: string;
-    isMissingLocal?: boolean;
-  } | null>(null);
+  // File PDF chưa có trên máy này: `error` rỗng nghĩa là chưa tải, không phải lỗi
+  const [missingFile, setMissingFile] = useState<{ error: string } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const downloadRequestedRef = useRef(false);
+  // Bản trên máy không mở được (hỏng): lần thử lại phải tải mới từ Drive
+  const skipDeviceCopyRef = useRef(false);
 
   // Viewport & Zoom
   const [containerWidth, setContainerWidth] = useState(760);
@@ -301,14 +308,22 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
     totalPagesRef.current = totalPages;
   }, [totalPages]);
 
-  const suppressScrollTrackingUntilRef = useRef<number>(0);
+  // Bản mới nhất của prop, để các callback bên dưới giữ nguyên danh tính giữa các lần render.
+  // Nếu chúng đổi theo `target` (object mới mỗi lần render) thì cleanup sẽ ghi và sync vô hạn.
+  const latestRef = useRef({ target, onUpdateRecord, onNotify, fitWidthMode });
+  useEffect(() => {
+    latestRef.current = { target, onUpdateRecord, onNotify, fitWidthMode };
+  });
+  const ownUpdatedAtRef = useRef<number>(savedRecord?.updatedAt ?? 0);
+
+  // Chỉ khi người dùng tự cuộn thì vị trí cuộn mới được ghi thành trang đang đọc.
+  // Cuộn do app (mở sách, nhảy trang) có thể đến muộn trên máy chậm và báo nhầm trang 1.
+  const userScrolledRef = useRef<boolean>(false);
   const debounceTimerRef = useRef<number | null>(null);
   const hasRestoredPositionRef = useRef<boolean>(false);
 
-  const safeOpenUrl = useMemo(() => {
-    if (target.sourceType !== 'drive') return '';
-    return sanitizeGoogleDriveUrl(target.openUrl, target.driveFileId);
-  }, [target.sourceType, target.openUrl, target.driveFileId]);
+  const driveId = extractSafeDriveId(target.driveFileId, target.openUrl);
+  const safeOpenUrl = driveId ? sanitizeGoogleDriveUrl(target.openUrl, driveId) : '';
 
   const fitScale = useMemo(() => {
     const usable = Math.max(280, containerWidth - 36);
@@ -324,14 +339,20 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
 
   const bookmarks = savedRecord?.bookmarks ?? [];
   const isCompleted = Boolean(savedRecord?.completed);
+  const highlights = savedRecord?.highlights ?? [];
+  const markCount = bookmarks.length + highlights.length;
   const bookmarkPageSet = useMemo(() => new Set(bookmarks.map((b) => b.page)), [bookmarks]);
 
-  // Helper to build and persist updated reading record
+  // Helper to build and persist updated reading record.
+  // `isProgress = false`: chỉ mở sách, giữ mốc updatedAt cũ để không đè trang mới hơn từ máy khác.
   const persistProgress = useCallback(
     (
       overrides: Partial<PdfReadingRecord> = {},
-      triggerCloudSync = false
+      triggerCloudSync = false,
+      isProgress = true
     ) => {
+      const latest = latestRef.current;
+      const doc = latest.target;
       const prev = savedRecordRef.current;
       const tot = overrides.totalPages ?? (totalPagesRef.current || prev?.totalPages || 0);
       const rawPg = overrides.currentPage ?? currentPageRef.current ?? prev?.currentPage ?? 1;
@@ -343,27 +364,32 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           ? Math.min(100, Math.max(0, Math.round((page / tot) * 100)))
           : prev?.percent ?? 0;
       const now = Date.now();
+      const fileId = extractSafeDriveId(doc.driveFileId, doc.openUrl);
 
       const nextRecord: PdfReadingRecord = {
-        docKey: target.docKey,
-        title: target.title,
-        sourceType: target.sourceType,
-        subject: target.subject,
-        openUrl: safeOpenUrl || prev?.openUrl,
-        driveFileId: target.driveFileId || prev?.driveFileId,
-        localFileSize: target.localFileSize || prev?.localFileSize,
+        docKey: doc.docKey,
+        title: doc.title,
+        sourceType: doc.sourceType,
+        subject: doc.subject,
+        openUrl: (fileId && sanitizeGoogleDriveUrl(doc.openUrl, fileId)) || prev?.openUrl,
+        driveFileId: fileId || prev?.driveFileId,
+        localFileSize: doc.localFileSize || prev?.localFileSize,
         currentPage: page,
         totalPages: tot,
         percent,
-        zoomScale: overrides.zoomScale ?? (fitWidthMode ? 1 : effectiveScaleRef.current),
+        zoomScale: overrides.zoomScale ?? (latest.fitWidthMode ? 1 : effectiveScaleRef.current),
         bookmarks: overrides.bookmarks ?? prev?.bookmarks ?? [],
+        highlights: overrides.highlights ?? prev?.highlights,
+        removedMarks: overrides.removedMarks ?? prev?.removedMarks,
         completed,
         lastReadAt: now,
-        updatedAt: now,
+        updatedAt: isProgress ? now : prev?.updatedAt || 1,
       };
-      onUpdateRecord(nextRecord, triggerCloudSync);
+      savedRecordRef.current = nextRecord;
+      ownUpdatedAtRef.current = nextRecord.updatedAt;
+      latest.onUpdateRecord(nextRecord, triggerCloudSync);
     },
-    [target, safeOpenUrl, fitWidthMode, onUpdateRecord]
+    []
   );
 
   const scheduleDebouncedSave = useCallback(
@@ -379,14 +405,12 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
     [persistProgress]
   );
 
-  // Flush immediately on visibilitychange / pagehide / unmount
+  // Flush the page still waiting in the debounce on visibilitychange / pagehide / unmount
   useEffect(() => {
     const flushNow = () => {
-      if (totalPagesRef.current <= 0) return;
-      if (debounceTimerRef.current !== null) {
-        window.clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
+      if (debounceTimerRef.current === null) return;
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
       persistProgress({ currentPage: currentPageRef.current }, true);
     };
 
@@ -418,7 +442,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
     const ro = new ResizeObserver(updateWidth);
     ro.observe(container);
     return () => ro.disconnect();
-  }, [loading, fallbackInfo]);
+  }, [loading, missingFile]);
 
   // Load PDF binary + open PDF.js document whenever target or reloadNonce changes
   useEffect(() => {
@@ -427,8 +451,9 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
 
     pageElementsRef.current.clear();
     hasRestoredPositionRef.current = false;
+    userScrolledRef.current = false;
     setPdfDoc(null);
-    setFallbackInfo(null);
+    setMissingFile(null);
     setLoading(true);
     setStudyOpen(false);
     setSummaryResult(null);
@@ -450,49 +475,34 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
 
     void (async () => {
       try {
-        let bytes: Uint8Array | null = null;
+        setLoadingLabel('Đang mở bản PDF trên máy này...');
+        let bytes = skipDeviceCopyRef.current ? null : await getOnDevicePdfBytes(target.docKey);
+        if (cancelled) return;
 
-        if (target.sourceType === 'local') {
-          setLoadingLabel('Đang nạp PDF cục bộ từ IndexedDB (b00_pdf_blobs_v1)...');
-          const blobRec = await getLocalPdfBlob(target.docKey);
-          if (cancelled) return;
-          if (!blobRec || !blobRec.data || blobRec.data.byteLength === 0) {
+        if (!bytes) {
+          if (!downloadRequestedRef.current || !driveId) {
             setLoading(false);
-            setFallbackInfo({
-              isMissingLocal: true,
-              reason:
-                'Tài liệu này là file PDF từ máy (được đồng bộ tiến trình đọc từ thiết bị khác hoặc đã dọn bộ nhớ cục bộ). Hãy chọn lại đúng file PDF đó từ máy để tiếp tục tại trang đang dừng!',
-            });
+            setMissingFile({ error: '' });
             return;
           }
-          bytes = new Uint8Array(blobRec.data.slice(0));
-        } else {
-          const driveId = extractSafeDriveId(target.driveFileId, target.openUrl);
-          if (!driveId) {
-            setLoading(false);
-            setFallbackInfo({
-              reason: 'Không tìm thấy Google Drive File ID hợp lệ để tải PDF.',
-            });
-            return;
-          }
-          setLoadingLabel('Đang tải PDF từ Google Drive qua Apps Script (RAM cache 3 file)...');
-          const res = await fetchDrivePdfBytesViaAppsScript(
+          setLoadingLabel('Đang tải PDF từ Google Drive về máy này...');
+          const res = await downloadDrivePdf(
             appsScriptUrl,
             target.docKey,
+            target.title,
             driveId,
             target.openUrl
           );
           if (cancelled) return;
           if (!res.ok || !res.bytes) {
             setLoading(false);
-            setFallbackInfo({
-              reason:
-                res.reason ||
-                'Không tải được dữ liệu PDF qua Apps Script. Hãy mở Drive gốc hoặc nạp bản PDF đã tải về từ máy.',
-            });
+            setMissingFile({ error: res.reason || 'Không tải được PDF từ Drive.' });
             return;
           }
           bytes = res.bytes;
+          skipDeviceCopyRef.current = false;
+          if (res.savedOnDevice) onLocalBlobSaved?.();
+          else onNotify('Máy đã hết chỗ lưu PDF: đọc được lần này, lần sau cần tải lại.');
         }
 
         setLoadingLabel(`Đang khởi tạo PDF.js ${PDFJS_CDN_VERSION}...`);
@@ -523,7 +533,11 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
         setTotalPages(doc.numPages);
         totalPagesRef.current = doc.numPages;
 
-        const clampedPage = Math.min(doc.numPages, Math.max(1, initialSavedPage));
+        // Trang có thể vừa được cập nhật từ cloud trong lúc tải file
+        const clampedPage = Math.min(
+          doc.numPages,
+          Math.max(1, savedRecordRef.current?.currentPage || initialSavedPage)
+        );
         setCurrentPage(clampedPage);
         currentPageRef.current = clampedPage;
         setNearPages(
@@ -540,12 +554,13 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
         setLoading(false);
 
         // Record totalPages immediately in b00_pdf_state_v1
-        persistProgress({ currentPage: clampedPage, totalPages: doc.numPages }, false);
+        persistProgress({ currentPage: clampedPage, totalPages: doc.numPages }, false, false);
       } catch (err: unknown) {
         if (cancelled) return;
+        skipDeviceCopyRef.current = true;
         setLoading(false);
-        setFallbackInfo({
-          reason:
+        setMissingFile({
+          error:
             err instanceof Error
               ? err.message
               : 'Lỗi đọc tệp PDF bằng PDF.js. Thử mở Drive gốc hoặc nạp lại bản PDF cục bộ.',
@@ -560,7 +575,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target.docKey, target.sourceType, target.driveFileId, appsScriptUrl, reloadNonce]);
+  }, [target.docKey, reloadNonce]);
 
   // Register page element reference
   const handleRegisterPageEl = useCallback((pageNum: number, el: HTMLDivElement | null) => {
@@ -575,7 +590,8 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
   const scrollToPage = useCallback(
     (pageNum: number, behavior: ScrollBehavior = 'smooth', saveImmediate = true) => {
       const clamped = Math.min(Math.max(1, totalPagesRef.current || 1), Math.max(1, pageNum));
-      suppressScrollTrackingUntilRef.current = Date.now() + 500;
+      userScrolledRef.current = false;
+      currentPageRef.current = clamped;
       setCurrentPage(clamped);
       setNearPages((prev) => {
         const next = new Set(prev);
@@ -602,15 +618,31 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
   useEffect(() => {
     if (!pdfDoc || totalPages <= 0 || hasRestoredPositionRef.current) return;
     hasRestoredPositionRef.current = true;
-    const targetPage = Math.min(totalPages, Math.max(1, savedRecordRef.current?.currentPage || 1));
-    if (targetPage > 1) {
+    if (currentPageRef.current > 1) {
       const timer = window.setTimeout(() => {
+        // Đọc lúc chạy: người dùng có thể đã nhảy trang hoặc tự cuộn trong lúc chờ
+        if (userScrolledRef.current) return;
+        const targetPage = Math.min(totalPages, Math.max(1, currentPageRef.current));
         scrollToPage(targetPage, 'auto', false);
-        onNotify(`📖 Đã mở lại tại trang ${targetPage} / ${totalPages}`);
+        latestRef.current.onNotify(`📖 Đã mở lại tại trang ${targetPage} / ${totalPages}`);
       }, 120);
       return () => window.clearTimeout(timer);
     }
-  }, [pdfDoc, totalPages, scrollToPage, onNotify]);
+  }, [pdfDoc, totalPages, scrollToPage]);
+
+  // Máy khác vừa đọc xa hơn: nhảy theo, trừ khi đang lật trang dở trên máy này
+  useEffect(() => {
+    if (!savedRecord || savedRecord.updatedAt <= ownUpdatedAtRef.current) return;
+    ownUpdatedAtRef.current = savedRecord.updatedAt;
+    if (debounceTimerRef.current !== null || savedRecord.currentPage === currentPageRef.current) {
+      return;
+    }
+    currentPageRef.current = savedRecord.currentPage;
+    setCurrentPage(savedRecord.currentPage);
+    if (!pdfDoc) return;
+    scrollToPage(savedRecord.currentPage, 'auto', false);
+    latestRef.current.onNotify(`Đã chuyển tới trang ${savedRecord.currentPage} theo thiết bị khác.`);
+  }, [savedRecord, pdfDoc, scrollToPage]);
 
   // Dual IntersectionObservers:
   // 1) Lazy render observer (rootMargin 900px) -> decides which pages mount canvas bitmaps (+/- 2 pages)
@@ -664,7 +696,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           }
         });
 
-        if (Date.now() < suppressScrollTrackingUntilRef.current) return;
+        if (!userScrolledRef.current) return;
 
         let bestPage = currentPageRef.current;
         let bestRatio = 0;
@@ -683,6 +715,21 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
       { root, threshold: [0.15, 0.35, 0.6, 0.85] }
     );
 
+    const markUserScroll = () => {
+      userScrolledRef.current = true;
+    };
+    const markKeyScroll = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el?.closest?.('input, textarea, select, button, [contenteditable="true"]')) return;
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) {
+        markUserScroll();
+      }
+    };
+    root.addEventListener('wheel', markUserScroll, { passive: true });
+    root.addEventListener('touchmove', markUserScroll, { passive: true });
+    root.addEventListener('pointerdown', markUserScroll);
+    window.addEventListener('keydown', markKeyScroll);
+
     // Observe all rendered slot containers
     pageElementsRef.current.forEach((el) => {
       lazyObserver.observe(el);
@@ -692,6 +739,10 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
     return () => {
       lazyObserver.disconnect();
       activeObserver.disconnect();
+      root.removeEventListener('wheel', markUserScroll);
+      root.removeEventListener('touchmove', markUserScroll);
+      root.removeEventListener('pointerdown', markUserScroll);
+      window.removeEventListener('keydown', markKeyScroll);
     };
   }, [pdfDoc, totalPages, scheduleDebouncedSave]);
 
@@ -707,6 +758,8 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
     try {
       const buf = await file.arrayBuffer();
       await saveLocalPdfBlob(target.docKey, file.name, file.size, buf);
+      skipDeviceCopyRef.current = false;
+      clearCachedDrivePdfBytes(target.docKey);
       onLocalBlobSaved?.();
       onNotify(`📂 Đã nạp bản PDF "${file.name}" vào bộ nhớ cục bộ — tiếp tục đọc ngay!`);
       setReloadNonce((n) => n + 1);
@@ -761,7 +814,50 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
     const nextList = bookmarks.filter(
       (b) => !(b.page === bm.page && b.createdAt === bm.createdAt)
     );
-    persistProgress({ bookmarks: nextList }, true);
+    persistProgress(
+      {
+        bookmarks: nextList,
+        removedMarks: {
+          ...savedRecordRef.current?.removedMarks,
+          [getBookmarkMarkKey(bm)]: Date.now(),
+        },
+      },
+      true
+    );
+  };
+
+  // Highlights: phần chữ đang bôi trong ô "Văn bản trích"
+  const handleAddHighlight = () => {
+    const box = extractedTextRef.current;
+    const text = box ? box.value.slice(box.selectionStart, box.selectionEnd).trim() : '';
+    if (!text) {
+      onNotify('Bôi chọn một đoạn trong ô văn bản trích trước khi lưu highlight.');
+      return;
+    }
+    const createdAt = Date.now();
+    const created: PdfHighlight = {
+      id: `${createdAt}_${Math.random().toString(36).slice(2, 6)}`,
+      page: extractedPageNum,
+      text: text.slice(0, 400),
+      note: bookmarkNote.trim() || undefined,
+      createdAt,
+    };
+    persistProgress({ highlights: [...highlights, created] }, true);
+    setBookmarkNote('');
+    onNotify(`Đã lưu highlight trang ${extractedPageNum}.`);
+  };
+
+  const handleRemoveHighlight = (hl: PdfHighlight) => {
+    persistProgress(
+      {
+        highlights: highlights.filter((h) => h.id !== hl.id),
+        removedMarks: {
+          ...savedRecordRef.current?.removedMarks,
+          [getHighlightMarkKey(hl)]: Date.now(),
+        },
+      },
+      true
+    );
   };
 
   // Toggle completed
@@ -1062,7 +1158,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           {/* 🔖 Đánh dấu trang */}
           <button
             type="button"
-            disabled={!pdfDoc}
+            disabled={!pdfDoc && markCount === 0}
             onClick={() => setBookmarkOpen((prev) => !prev)}
             className={`nb-btn h-9 px-2.5 text-2xs whitespace-nowrap shrink-0 disabled:opacity-40 ${
               bookmarkOpen || bookmarkPageSet.has(currentPage)
@@ -1072,7 +1168,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           >
             <Bookmark className="w-3.5 h-3.5" />
             <span>
-              Đánh dấu{bookmarks.length > 0 ? ` (${bookmarks.length})` : ''}
+              Đánh dấu{markCount > 0 ? ` (${markCount})` : ''}
             </span>
           </button>
 
@@ -1184,10 +1280,41 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
             </button>
           </form>
 
+          {highlights.length > 0 && (
+            <ul className="max-h-40 overflow-y-auto divide-y divide-line rounded-lg border border-line bg-surface">
+              {highlights.map((hl) => (
+                <li key={hl.id} className="flex items-start gap-2 pl-3 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      scrollToPage(hl.page, 'smooth', true);
+                      setBookmarkOpen(false);
+                    }}
+                    className="flex-1 min-w-0 py-2 text-left cursor-pointer hover:text-primary-ink"
+                  >
+                    <span className="font-mono font-bold text-primary-ink">Tr.{hl.page}</span>{' '}
+                    <span className="bg-warn-soft text-ink">{hl.text}</span>
+                    {hl.note && <span className="block text-ink-muted">Ghi chú: {hl.note}</span>}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveHighlight(hl)}
+                    aria-label={`Xóa highlight trang ${hl.page}`}
+                    className="shrink-0 text-ink-muted hover:text-danger-ink cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
           {bookmarks.length === 0 ? (
-            <div className="text-2xs text-ink-muted">
-              Chưa có trang nào được đánh dấu trong tài liệu này.
-            </div>
+            markCount === 0 && (
+              <div className="text-2xs text-ink-muted">
+                Chưa có trang nào được đánh dấu trong tài liệu này.
+              </div>
+            )
           ) : (
             <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
               {bookmarks.map((bm) => (
@@ -1295,12 +1422,32 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           {studyTab === 'text' && (
             <div className="space-y-2">
               <textarea
+                ref={extractedTextRef}
                 rows={4}
                 value={extractedText}
                 onChange={(e) => setExtractedText(e.target.value)}
                 placeholder="Nội dung chữ trích từ trang PDF hiện ở đây (có thể chỉnh sửa hoặc dán thêm nếu trang là ảnh scan)..."
                 className="w-full p-2.5 rounded-xl surface-soft border border-line text-xs leading-relaxed resize-y"
               />
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={bookmarkNote}
+                  onChange={(e) => setBookmarkNote(e.target.value)}
+                  placeholder="Ghi chú cho highlight (tùy chọn)"
+                  aria-label="Ghi chú cho highlight"
+                  maxLength={140}
+                  className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-surface border border-line text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddHighlight}
+                  className="nb-btn nb-btn-soft px-3 py-1.5 text-xs"
+                >
+                  <Highlighter className="w-3.5 h-3.5" />
+                  <span>Lưu đoạn đang bôi</span>
+                </button>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -1599,65 +1746,70 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           </div>
         )}
 
-        {!loading && fallbackInfo && (
+        {!loading && missingFile && (
           <div className="max-w-lg mx-auto my-8 nb-card-sm p-5 bg-surface space-y-4">
-            <div className="space-y-1.5">
-              <div className="nb-eyebrow text-warn-ink">
-                {fallbackInfo.isMissingLocal
-                  ? 'CẦN NẠP LẠI BẢN PDF CỤC BỘ'
-                  : 'CHẾ ĐỘ DỰ PHÒNG ĐỌC PDF LỚN / DRIVE'}
-              </div>
-              <h3 className="font-display font-bold text-base text-ink">
-                {target.title}
-              </h3>
-              <p className="text-xs leading-relaxed text-ink-muted">
-                {fallbackInfo.reason}
+            <div className="space-y-2">
+              <h3 className="font-display font-bold text-base text-ink">{target.title}</h3>
+              <p className="text-sm text-ink-muted">
+                {driveId
+                  ? 'Máy này chưa có file PDF. Tải một lần, những lần sau mở ngay cả khi không có mạng.'
+                  : 'File PDF nằm trên thiết bị khác và chưa có trên Drive. Chọn lại đúng file đó trên máy này để đọc tiếp.'}
               </p>
-              {savedRecord && savedRecord.currentPage > 1 && (
-                <div className="text-xs font-mono font-semibold text-primary-ink">
-                  Tiến trình đã lưu sẵn: Trang {savedRecord.currentPage}
-                  {savedRecord.totalPages > 0 ? ` / ${savedRecord.totalPages}` : ''} · Nạp file từ máy sẽ tự nhảy đúng trang này!
-                </div>
+              {savedRecord && (savedRecord.currentPage > 1 || markCount > 0) && (
+                <p className="text-sm text-ink">
+                  Tiến độ đã đồng bộ: trang{' '}
+                  <span className="font-mono font-semibold tabular-nums">
+                    {savedRecord.currentPage}
+                    {savedRecord.totalPages > 0 ? `/${savedRecord.totalPages}` : ''}
+                  </span>
+                  {markCount > 0 ? `, ${markCount} đánh dấu và highlight` : ''}.
+                </p>
+              )}
+              {missingFile.error && (
+                <p role="alert" className="text-sm text-danger-ink">
+                  {missingFile.error}
+                </p>
               )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {driveId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadRequestedRef.current = true;
+                    setReloadNonce((n) => n + 1);
+                  }}
+                  className="nb-btn nb-btn-primary px-4 text-sm"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{missingFile.error ? 'Thử tải lại từ Drive' : 'Tải PDF từ Drive'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => localAttachInputRef.current?.click()}
-                className="nb-btn nb-btn-primary px-4 py-2.5 text-xs"
+                className={`nb-btn px-4 text-sm ${driveId ? 'nb-btn-soft' : 'nb-btn-primary'}`}
               >
                 <FileUp className="w-4 h-4" />
-                <span>Nạp bản PDF tải về từ máy</span>
+                <span>Chọn file từ máy</span>
               </button>
-
               {safeOpenUrl && (
                 <a
                   href={safeOpenUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="nb-btn nb-btn-yellow px-4 py-2.5 text-xs"
+                  className="nb-btn nb-btn-soft px-4 text-sm"
                 >
                   <ExternalLink className="w-4 h-4" />
                   <span>Mở Drive gốc</span>
                 </a>
               )}
-
-              {target.sourceType === 'drive' && (
-                <button
-                  type="button"
-                  onClick={() => setReloadNonce((n) => n + 1)}
-                  className="nb-btn nb-btn-soft px-3.5 py-2.5 text-xs"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Thử tải lại</span>
-                </button>
-              )}
             </div>
           </div>
         )}
 
-        {!loading && !fallbackInfo && pdfDoc && totalPages > 0 && (
+        {!loading && !missingFile && pdfDoc && totalPages > 0 && (
           <div className="flex flex-col items-center gap-4 pb-8 min-w-fit">
             {pageNumbers.map((pageNum) => (
               <PdfPageCanvasSlot

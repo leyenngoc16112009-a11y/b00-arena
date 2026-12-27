@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SimulatorPlayer } from '../SimulatorPlayer';
+import { SimSlider } from './SimControls';
 
 interface ChemTitrationSimProps {
   onOpenFormulaHint: (q: string) => void;
@@ -166,9 +167,15 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
           (stageIdx - 1 + TITRATION_STAGES.length) % TITRATION_STAGES.length;
         setVol(TITRATION_STAGES[prevStage].vol);
       }}
+      onSeek={(next) => {
+        setIsPlaying(false);
+        setVol(TITRATION_STAGES[next].vol);
+      }}
       onReset={() => {
         setIsPlaying(false);
         setVol(0);
+        setAcidType('weak');
+        setIndicator('phenol');
       }}
       formulaHintQuery="Dung dịch đệm"
       onOpenFormulaHint={onOpenFormulaHint}
@@ -240,32 +247,19 @@ export const ChemTitrationSim: React.FC<ChemTitrationSimProps> = ({
           </div>
 
           {/* Volume Slider */}
-          <label className="block space-y-1.5 pt-1">
-            <div className="flex justify-between text-xs">
-              <span className="font-medium">Thể tích NaOH 0,10 M từ Buret</span>
-              <span className="font-mono font-semibold tabular-nums text-primary-ink">
-                {vol.toFixed(1)} mL
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={45}
-              step={0.5}
-              value={vol}
-              onChange={(e) => {
+          <SimSlider
+            label="Thể tích NaOH 0,10 M từ Buret"
+            display={`${vol.toFixed(1)} mL`}
+            value={vol}
+            min={0}
+            max={45}
+            step={0.5}
+            onChange={(next) => {
                 setIsPlaying(false);
-                setVol(Number(e.target.value));
+                setVol(next);
               }}
-              className="w-full accent-primary"
-            />
-            <div className="flex justify-between text-2xs font-mono text-ink-muted">
-              <span>0 mL</span>
-              <span>12,5 (½ tđ)</span>
-              <span>25,0 (TĐ)</span>
-              <span>45 mL</span>
-            </div>
-          </label>
+            marks={['0 mL', '12,5 (½ tđ)', '25,0 (TĐ)', '45 mL']}
+          />
 
           {acidType === 'weak' && indicator === 'methyl' && (
             <div className="p-2.5 rounded-xl bg-warn-soft border border-warn text-warn-ink text-xs">
