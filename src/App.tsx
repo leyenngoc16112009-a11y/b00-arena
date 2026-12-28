@@ -81,6 +81,7 @@ import {
   normalizeExamJournal,
   upsertJournalEntry,
 } from './utils/examDebrief';
+import { askFormulaExplanation } from './utils/geminiStudyTasks';
 import { deleteExamImages } from './utils/examImages';
 import { collectImageIds } from './utils/examImportFiles';
 import { loadExamSession } from './utils/examSession';
@@ -1467,31 +1468,12 @@ export default function App() {
 
       setAiLoadingId(formula.id);
       try {
-        const res = await fetch('/api/explain-formula', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: formula.name,
-            subject: formula.subject,
-            topic: formula.topic,
-            formula: formula.formula,
-            units: formula.units,
-            trap: formula.trap,
-          }),
-        });
-        const data = (await res.json()) as {
-          explanation?: string;
-          model?: string;
-          error?: string;
-        };
-        if (!res.ok || !data.explanation) {
-          throw new Error(data.error || 'Không thể lấy lời giải thích từ AI.');
-        }
+        const reply = await askFormulaExplanation(formula);
         setAiExplanations((prev) => ({
           ...prev,
           [formula.id]: {
-            text: data.explanation as string,
-            model: data.model || 'gemini-3.5-flash-lite',
+            text: reply.text,
+            model: reply.model,
             cached: false,
           },
         }));

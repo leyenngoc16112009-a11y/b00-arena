@@ -33,6 +33,11 @@ import type {
 import { sanitizeGoogleDriveUrl } from '../utils/appsScript';
 import { getCachedConceptLookup, saveConceptLookupToCache } from '../utils/aiCache';
 import {
+  askConceptLookup,
+  askPdfPageQuiz,
+  askPdfPageSummary,
+} from '../utils/geminiStudyTasks';
+import {
   PDFJS_CDN_VERSION,
   ensurePdfJsLoaded,
   extractSafeDriveId,
@@ -921,7 +926,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
     }
   };
 
-  // AI Summarize current page (gemini-3.5-flash-lite)
+  // AI Summarize current page
   const handleAiSummarizePage = async () => {
     if (extractedText.trim().length < 20) {
       setSummaryError('Nội dung trang quá ngắn. Hãy trích trang có văn bản hoặc dán thêm nội dung.');
@@ -932,26 +937,13 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
     setSummaryBusy(true);
     setSummaryError('');
     try {
-      const res = await fetch('/api/pdf-page-study', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: 'summary',
-          subject: toB00SubjectOrChem(target.subject),
-          title: target.title,
-          page: extractedPageNum,
-          text: extractedText,
-        }),
+      const summary = await askPdfPageSummary({
+        subject: toB00SubjectOrChem(target.subject),
+        title: target.title,
+        page: extractedPageNum,
+        text: extractedText,
       });
-      const data = (await res.json()) as {
-        summary?: PageSummaryResult;
-        model?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.summary) {
-        throw new Error(data.error || 'Chưa tóm tắt được nội dung trang PDF.');
-      }
-      setSummaryResult({ ...data.summary, model: data.model });
+      setSummaryResult(summary);
     } catch (err: unknown) {
       setSummaryError(err instanceof Error ? err.message : 'Lỗi gọi AI tóm tắt trang PDF.');
     } finally {
@@ -959,7 +951,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
     }
   };
 
-  // AI Generate 3 review questions from current page (gemini-3.5-flash-lite)
+  // AI Generate 3 review questions from current page
   const handleAiQuizPage = async () => {
     if (extractedText.trim().length < 20) {
       setQuizError('Nội dung trang quá ngắn. Hãy trích trang có văn bản hoặc dán thêm nội dung.');
@@ -971,25 +963,13 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
     setQuizError('');
     setQuizAnswers({});
     try {
-      const res = await fetch('/api/pdf-page-study', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: 'quiz',
-          subject: toB00SubjectOrChem(target.subject),
-          title: target.title,
-          page: extractedPageNum,
-          text: extractedText,
-        }),
+      const items = await askPdfPageQuiz({
+        subject: toB00SubjectOrChem(target.subject),
+        title: target.title,
+        page: extractedPageNum,
+        text: extractedText,
       });
-      const data = (await res.json()) as {
-        items?: ArenaQuestion[];
-        error?: string;
-      };
-      if (!res.ok || !Array.isArray(data.items) || data.items.length === 0) {
-        throw new Error(data.error || 'AI chưa tạo được 3 câu hỏi ôn tập.');
-      }
-      setQuizItems(data.items);
+      setQuizItems(items);
     } catch (err: unknown) {
       setQuizError(err instanceof Error ? err.message : 'Lỗi tạo 3 câu hỏi ôn tập từ trang PDF.');
     } finally {
@@ -1019,25 +999,13 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
     }
 
     try {
-      const res = await fetch('/api/lookup-concept', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          term: clean,
-          subject: subj,
-          contextTitle: `${target.title} (Trang ${extractedPageNum})`,
-        }),
+      const { concept } = await askConceptLookup({
+        term: clean,
+        subject: subj,
+        contextTitle: `${target.title} (Trang ${extractedPageNum})`,
       });
-      const data = (await res.json()) as {
-        concept?: ConceptLookupResult;
-        model?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.concept) {
-        throw new Error(data.error || 'Không tra cứu được khái niệm này.');
-      }
-      saveConceptLookupToCache(subj, clean, data.concept);
-      setLookupResult(data.concept);
+      saveConceptLookupToCache(subj, clean, concept);
+      setLookupResult(concept);
     } catch (err: unknown) {
       setLookupError(err instanceof Error ? err.message : 'Lỗi tra cứu khái niệm.');
     } finally {
@@ -1484,7 +1452,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               {summaryBusy && (
                 <div className="py-4 flex items-center justify-center gap-2 text-ink-muted">
                   <Loader2 className="w-4 h-4 animate-spin text-primary-ink" />
-                  <span>Gemini 3.5 Flash Lite đang tóm tắt trang {extractedPageNum}...</span>
+                  <span>Gemini đang tóm tắt trang {extractedPageNum}...</span>
                 </div>
               )}
               {summaryError && (
@@ -1563,7 +1531,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               {quizBusy && (
                 <div className="py-4 flex items-center justify-center gap-2 text-ink-muted">
                   <Loader2 className="w-4 h-4 animate-spin text-primary-ink" />
-                  <span>Gemini 3.5 Flash Lite đang tạo 3 câu hỏi ôn tập trang {extractedPageNum}...</span>
+                  <span>Gemini đang tạo 3 câu hỏi ôn tập trang {extractedPageNum}...</span>
                 </div>
               )}
               {quizError && (

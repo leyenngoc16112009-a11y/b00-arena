@@ -20,6 +20,7 @@ import {
   getCachedConceptLookup,
   saveConceptLookupToCache,
 } from '../utils/aiCache';
+import { askConceptLookup, askDetectiveCase } from '../utils/geminiStudyTasks';
 
 interface DetectiveCaseWorkspaceProps {
   cases: DetectiveCase[];
@@ -93,25 +94,11 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
     if (e) e.preventDefault();
     setGenerating(true);
     try {
-      const res = await fetch('/api/generate-case', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subject: selectedSubject,
-          topic: topicPrompt.trim(),
-        }),
-      });
-      const data = (await res.json()) as {
-        caseStudy?: DetectiveCase;
-        error?: string;
-      };
-      if (!res.ok || !data.caseStudy) {
-        throw new Error(data.error || 'Không thể tạo hồ sơ phá án mới.');
-      }
-      onAddCase(data.caseStudy);
-      setActiveCaseId(data.caseStudy.id);
+      const { caseStudy, model } = await askDetectiveCase(selectedSubject, topicPrompt);
+      onAddCase(caseStudy);
+      setActiveCaseId(caseStudy.id);
       setTopicPrompt('');
-      onNotify(`Đã tạo hồ sơ phá án mới môn ${selectedSubject} (gemini-3.5-flash-lite).`);
+      onNotify(`Đã tạo hồ sơ phá án mới môn ${selectedSubject} (${model}).`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Lỗi kết nối Gemini AI.';
       onNotify(msg);
@@ -175,24 +162,13 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
     setConceptLoading(true);
     setConceptError('');
     try {
-      const res = await fetch('/api/lookup-concept', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          term,
-          subject: activeCase.subject,
-          contextTitle: activeCase.title,
-        }),
+      const { concept } = await askConceptLookup({
+        term,
+        subject: activeCase.subject,
+        contextTitle: activeCase.title,
       });
-      const data = (await res.json()) as {
-        concept?: ConceptLookupResult;
-        error?: string;
-      };
-      if (!res.ok || !data.concept) {
-        throw new Error(data.error || 'Không tra cứu được khái niệm.');
-      }
-      saveConceptLookupToCache(activeCase.subject, term, data.concept);
-      setConceptResult(data.concept);
+      saveConceptLookupToCache(activeCase.subject, term, concept);
+      setConceptResult(concept);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Lỗi kết nối tra cứu AI.';
       setConceptError(msg);

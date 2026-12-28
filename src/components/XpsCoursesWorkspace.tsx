@@ -54,6 +54,7 @@ import {
 } from '../data/xpsData';
 import { isValidAppsScriptUrl } from '../utils/appsScript';
 import { getCachedConceptLookup, saveConceptLookupToCache } from '../utils/aiCache';
+import { askConceptLookup, askLessonSummary } from '../utils/geminiStudyTasks';
 import { buildExamJsonExtractPrompt } from '../utils/examImport';
 import {
   buildDrivePdfDocKey,
@@ -987,29 +988,16 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
     setAiNoteLoading(true);
     setAiNoteError('');
     try {
-      const res = await fetch('/api/summarize-micro-video', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subject: activeB00Subject,
-          topic: activeLesson?.chapter || activeCourse?.title || activeB00Subject,
-          lessonTitle,
-          videoTitle: activeAsset?.name || lessonTitle,
-          channelTitle: activeCourseShortName || activeCourse?.teacher || '2K9 XPS',
-          extraTranscript: pastedSummaryText.trim().slice(0, 2600),
-        }),
+      const { note5, ankiCards, model } = await askLessonSummary({
+        subject: activeB00Subject,
+        topic: activeLesson?.chapter || activeCourse?.title || activeB00Subject,
+        lessonTitle,
+        videoTitle: activeAsset?.name || lessonTitle,
+        channelTitle: activeCourseShortName || activeCourse?.teacher || '2K9 XPS',
+        extraTranscript: pastedSummaryText,
       });
-      const data = (await res.json()) as {
-        note5?: MicroLessonNote5;
-        ankiCards?: { front: string; back: string }[];
-        model?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.note5) {
-        throw new Error(data.error || 'Không thể tạo Note 5 tầng từ AI.');
-      }
 
-      onSaveLessonNote(activeLessonStableKey, data.note5);
+      onSaveLessonNote(activeLessonStableKey, note5);
 
       const subjectTag = activeB00Subject
         .normalize('NFD')
@@ -1017,9 +1005,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
         .replace(/đ/g, 'd')
         .replace(/\s+/g, '_');
 
-      const incomingCards: Omit<AnkiCard, 'id' | 'createdAt'>[] = (
-        data.ankiCards ?? []
-      ).map((c) => ({
+      const incomingCards: Omit<AnkiCard, 'id' | 'createdAt'>[] = ankiCards.map((c) => ({
         subject: activeB00Subject,
         topic: activeLesson?.chapter || activeCourse?.title || 'Kho 2K9 XPS',
         lessonId: activeLessonStableKey,
@@ -1031,7 +1017,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
       const addedCount = onAddAnkiCardsBatch(incomingCards);
       onTriggerBackgroundSync?.();
       onNotify(
-        `✨ Đã tạo Note 5 tầng (${data.model || 'gemini-3.5-flash-lite'}) & nạp ${addedCount} thẻ Anki mới vào kho B00!`
+        `✨ Đã tạo Note 5 tầng (${model}) & nạp ${addedCount} thẻ Anki mới vào kho B00!`
       );
     } catch (err: unknown) {
       setAiNoteError(
@@ -1067,7 +1053,7 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
     window.setTimeout(() => setCopiedPrompt(false), 2200);
   }, [activeAsset, activeLesson, activeCourse, onNotify]);
 
-  // Concept lookup (0ms cache via b00_ai_cache_v1 -> /api/lookup-concept)
+  // Concept lookup (0ms cache via b00_ai_cache_v1 -> Gemini)
   const handleLookupConcept = useCallback(
     async (e?: React.FormEvent) => {
       if (e) e.preventDefault();
@@ -1089,27 +1075,14 @@ export const XpsCoursesWorkspace: React.FC<XpsCoursesWorkspaceProps> = ({
       setLookupBusy(true);
       setLookupError('');
       try {
-        const res = await fetch('/api/lookup-concept', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            term,
-            subject: activeB00Subject,
-            contextTitle:
-              activeLesson?.title || activeCourse?.title || 'Kho Khóa 2K9 XPS',
-          }),
+        const { concept, model } = await askConceptLookup({
+          term,
+          subject: activeB00Subject,
+          contextTitle: activeLesson?.title || activeCourse?.title || 'Kho Khóa 2K9 XPS',
         });
-        const data = (await res.json()) as {
-          concept?: ConceptLookupResult;
-          model?: string;
-          error?: string;
-        };
-        if (!res.ok || !data.concept) {
-          throw new Error(data.error || 'Không thể tra cứu khái niệm.');
-        }
-        saveConceptLookupToCache(activeB00Subject, term, data.concept);
-        setLookupResult(data.concept);
-        setLookupMeta({ model: data.model || 'gemini-3.5-flash-lite', cached: false });
+        saveConceptLookupToCache(activeB00Subject, term, concept);
+        setLookupResult(concept);
+        setLookupMeta({ model, cached: false });
       } catch (err: unknown) {
         setLookupError(
           err instanceof Error ? err.message : 'Lỗi kết nối AI tra cứu khái niệm.'

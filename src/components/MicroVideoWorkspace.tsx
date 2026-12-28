@@ -46,6 +46,11 @@ import {
   normalizeShortAnswerValue,
   saveConceptLookupToCache,
 } from '../utils/aiCache';
+import {
+  askConceptLookup,
+  askLessonQuestions,
+  askLessonSummary,
+} from '../utils/geminiStudyTasks';
 import { buildDefaultNote5FromLesson, mergeTwoNotes5 } from '../utils/lessonNotes';
 import { stripStrongAndTags } from '../utils/textHelpers';
 import {
@@ -499,35 +504,18 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
         }
       }
 
-      const res = await fetch('/api/summarize-micro-video', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subject: activeLesson.subject,
-          topic: activeLesson.topic,
-          lessonTitle: activeLesson.title,
-          videoTitle,
-          channelTitle,
-          videoDescription,
-          extraTranscript: extraTranscript.trim(),
-        }),
+      const summary = await askLessonSummary({
+        subject: activeLesson.subject,
+        topic: activeLesson.topic,
+        lessonTitle: activeLesson.title,
+        videoTitle,
+        channelTitle,
+        videoDescription,
+        extraTranscript,
       });
-      const data = (await res.json()) as {
-        note5?: MicroLessonNote5;
-        ankiCards?: { front: string; back: string }[];
-        model?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.note5) {
-        throw new Error(data.error || 'Không thể tóm tắt Video bằng AI.');
-      }
-      setPendingSummary({
-        note5: data.note5,
-        ankiCards: Array.isArray(data.ankiCards) ? data.ankiCards : [],
-        model: data.model || 'gemini-3.5-flash-lite',
-      });
+      setPendingSummary(summary);
       onNotify(
-        `✨ AI đã tạo xong Note 5 tầng & ${data.ankiCards?.length ?? 0} thẻ Anki! Hãy chọn Ghi đè hoặc Nối tiếp.`
+        `✨ AI đã tạo xong Note 5 tầng & ${summary.ankiCards.length} thẻ Anki! Hãy chọn Ghi đè hoặc Nối tiếp.`
       );
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Lỗi khi gọi AI tóm tắt Video.');
@@ -582,24 +570,13 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
 
     setConceptLoading(true);
     try {
-      const res = await fetch('/api/lookup-concept', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          term,
-          subject: activeLesson.subject,
-          contextTitle: `${activeLesson.title} (${activeLesson.topic})`,
-        }),
+      const { concept } = await askConceptLookup({
+        term,
+        subject: activeLesson.subject,
+        contextTitle: `${activeLesson.title} (${activeLesson.topic})`,
       });
-      const data = (await res.json()) as {
-        concept?: ConceptLookupResult;
-        error?: string;
-      };
-      if (!res.ok || !data.concept) {
-        throw new Error(data.error || 'Không tra cứu được khái niệm.');
-      }
-      saveConceptLookupToCache(activeLesson.subject, term, data.concept);
-      setConceptResult(data.concept);
+      saveConceptLookupToCache(activeLesson.subject, term, concept);
+      setConceptResult(concept);
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Lỗi kết nối tra cứu AI.');
     } finally {
@@ -805,26 +782,15 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
         .join(' | ')
         .slice(0, 850);
 
-      const res = await fetch('/api/generate-micro-questions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subject: activeLesson.subject,
-          topic: activeLesson.topic,
-          lessonTitle: activeLesson.title,
-          format: genFormat,
-          noteSummary,
-        }),
+      const items = await askLessonQuestions({
+        subject: activeLesson.subject,
+        topic: activeLesson.topic,
+        lessonTitle: activeLesson.title,
+        format: genFormat,
+        noteSummary,
       });
-      const data = (await res.json()) as {
-        items?: ArenaQuestion[];
-        error?: string;
-      };
-      if (!res.ok || !Array.isArray(data.items) || data.items.length === 0) {
-        throw new Error(data.error || 'Chưa tạo được bộ 5 câu hỏi.');
-      }
-      onAppendLessonQuestions(activeLesson.id, data.items);
-      onNotify(`🎯 Đã tạo thêm ${data.items.length} câu hỏi chuẩn B00 cho "${activeLesson.topic}"!`);
+      onAppendLessonQuestions(activeLesson.id, items);
+      onNotify(`🎯 Đã tạo thêm ${items.length} câu hỏi chuẩn B00 cho "${activeLesson.topic}"!`);
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Lỗi khi tạo 5 câu hỏi AI.');
     } finally {

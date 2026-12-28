@@ -8,11 +8,12 @@ const TEACHER =
 export const FORMULA_RULE =
   'Công thức Toán viết LaTeX trong $...$ với dấu gạch chéo ngược viết đôi trong JSON; công thức hóa học dùng Unicode.';
 
-const STR: GeminiSchema = { type: 'STRING' };
-const STR_LIST: GeminiSchema = { type: 'ARRAY', items: STR };
+export const STR: GeminiSchema = { type: 'STRING' };
+export const STR_LIST: GeminiSchema = { type: 'ARRAY', items: STR };
+export const INT: GeminiSchema = { type: 'INTEGER' };
 
-const text = (v: unknown): string => String(v ?? '').trim();
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+export const text = (v: unknown): string => String(v ?? '').trim();
+export const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /* ---------- Feynman & Hỏi đáp trọng tâm ---------- */
 
@@ -156,8 +157,9 @@ const VARIANT_FORMAT_RULES: Record<ArenaQuestion['format'], string> = {
     'Giữ nguyên dạng short (Trả lời ngắn): gồm answer (1 giá trị số rút gọn) và acceptedAnswers.',
 };
 
-const VARIANT_FIELDS: Record<ArenaQuestion['format'], Record<string, GeminiSchema>> = {
-  mcq4: { options: STR_LIST, correctIndex: { type: 'INTEGER' } },
+/** Schema trường đáp án của từng dạng câu. */
+export const ANSWER_FIELDS: Record<ArenaQuestion['format'], Record<string, GeminiSchema>> = {
+  mcq4: { options: STR_LIST, correctIndex: INT },
   tf4: {
     statements: {
       type: 'ARRAY',
@@ -177,6 +179,42 @@ const VARIANT_FIELDS: Record<ArenaQuestion['format'], Record<string, GeminiSchem
   short: { answer: STR, acceptedAnswers: STR_LIST },
 };
 
+/** Đọc trường đáp án AI trả về; thiếu hoặc sai thì trả `null` chứ không đoán đáp án. */
+export function readAnswerFields(
+  format: ArenaQuestion['format'],
+  data: Record<string, unknown>
+): Partial<ArenaQuestion> | null {
+  if (format === 'mcq4') {
+    const options = list(data.options).map(text).slice(0, 4);
+    const correctIndex = Number(data.correctIndex ?? NaN);
+    return options.length === 4 && options.every(Boolean) && [0, 1, 2, 3].includes(correctIndex)
+      ? { options, correctIndex }
+      : null;
+  }
+  if (format === 'tf4') {
+    const statements = list(data.statements)
+      .slice(0, 4)
+      .map((s) => {
+        const o = (s ?? {}) as Record<string, unknown>;
+        return { text: text(o.text), answer: o.answer === true };
+      });
+    return statements.length === 4 && statements.every((s) => s.text) ? { statements } : null;
+  }
+  if (format === 'match') {
+    const pairs = list(data.pairs)
+      .slice(0, 6)
+      .map((p) => {
+        const o = (p ?? {}) as Record<string, unknown>;
+        return { left: text(o.left), right: text(o.right) };
+      });
+    return pairs.length >= 2 && pairs.every((p) => p.left && p.right) ? { pairs } : null;
+  }
+  const answer = text(data.answer);
+  return answer
+    ? { answer, acceptedAnswers: buildAcceptedShortAnswers(answer, data.acceptedAnswers) }
+    : null;
+}
+
 export async function askVariantQuestion(src: VariantSource): Promise<ArenaQuestion> {
   const original = src.question.trim().slice(0, 600);
   if (!original) throw new Error('Thiếu nội dung câu gốc để tạo câu biến thể.');
@@ -184,7 +222,7 @@ export async function askVariantQuestion(src: VariantSource): Promise<ArenaQuest
   const exam = src.exam ?? 'THPTQG';
   const topic = (src.topic || subject).slice(0, 120);
   const trap = (src.explanation ?? '').trim().slice(0, 500);
-  const fields = VARIANT_FIELDS[format];
+  const fields = ANSWER_FIELDS[format];
 
   const { data } = await runGeminiJson({
     parts: [
@@ -219,46 +257,24 @@ export async function askVariantQuestion(src: VariantSource): Promise<ArenaQuest
     },
   });
 
+  const question = text(data.question);
+  const answerFields = readAnswerFields(format, data);
+  if (!question || !answerFields) {
+    throw new Error('AI chưa tạo đủ dữ liệu cho câu biến thể. Hãy thử lại.');
+  }
   const variant: ArenaQuestion = {
     id: `var_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
     exam,
     subject,
     topic,
     format,
-    question: text(data.question),
+    question,
     hint: text(data.hint) || 'Chú ý tránh lặp lại bẫy tư duy của câu gốc.',
     explanation: text(data.explanation),
     formulaHintQuery: (src.formulaHintQuery || topic).slice(0, 40),
     isVariant: true,
+    ...answerFields,
   };
   if (text(data.passage)) variant.passage = text(data.passage);
-
-  let complete = Boolean(variant.question);
-  if (format === 'mcq4') {
-    variant.options = list(data.options).map(text).slice(0, 4);
-    variant.correctIndex = Number(data.correctIndex);
-    complete &&= variant.options.length === 4 && [0, 1, 2, 3].includes(variant.correctIndex);
-  } else if (format === 'tf4') {
-    variant.statements = list(data.statements)
-      .slice(0, 4)
-      .map((s) => {
-        const o = (s ?? {}) as Record<string, unknown>;
-        return { text: text(o.text), answer: o.answer === true };
-      });
-    complete &&= variant.statements.length === 4;
-  } else if (format === 'match') {
-    variant.pairs = list(data.pairs)
-      .slice(0, 6)
-      .map((p) => {
-        const o = (p ?? {}) as Record<string, unknown>;
-        return { left: text(o.left), right: text(o.right) };
-      });
-    complete &&= variant.pairs.length >= 2;
-  } else {
-    variant.answer = text(data.answer);
-    variant.acceptedAnswers = buildAcceptedShortAnswers(variant.answer, data.acceptedAnswers);
-    complete &&= Boolean(variant.answer);
-  }
-  if (!complete) throw new Error('AI chưa tạo đủ dữ liệu cho câu biến thể. Hãy thử lại.');
   return variant;
 }

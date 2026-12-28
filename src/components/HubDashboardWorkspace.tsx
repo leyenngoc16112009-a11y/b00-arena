@@ -42,6 +42,7 @@ import {
   normalizeUpcomingCalendarEvents,
 } from '../utils/appsScript';
 import { formatCalendarEventDate, getLocalTodayIso } from '../utils/dateFormat';
+import { askBrainWarmup } from '../utils/geminiStudyTasks';
 import { computeMastery } from '../utils/examDebrief';
 import { formatPdfProgressBadge } from '../utils/pdfStorage';
 import {
@@ -196,20 +197,9 @@ export const HubDashboardWorkspace: React.FC<HubDashboardWorkspaceProps> = ({
       setWarmupAnswers({});
       setWarmupRewarded(false);
       try {
-        const res = await fetch('/api/brain-warmup', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ subject: subj }),
-        });
-        const data = (await res.json()) as {
-          items?: BrainWarmupQuestion[];
-          error?: string;
-        };
-        if (!res.ok || !Array.isArray(data.items) || data.items.length === 0) {
-          throw new Error(data.error || 'Chưa tạo được 3 câu phản xạ AI.');
-        }
-        setWarmupItems(data.items);
-        onNotify(`⚡ Đã tạo 3 câu phản xạ ${subj} mới tinh!`);
+        const items = await askBrainWarmup(subj);
+        setWarmupItems(items);
+        onNotify(`⚡ Đã tạo ${items.length} câu phản xạ ${subj} mới tinh!`);
       } catch (err: unknown) {
         onNotify(err instanceof Error ? err.message : 'Lỗi kết nối AI Khởi Động Não.');
       } finally {
@@ -536,7 +526,7 @@ export const HubDashboardWorkspace: React.FC<HubDashboardWorkspaceProps> = ({
                     >
                       <div className="text-sm font-semibold text-ink leading-[1.55]">
                         <span className="font-mono font-semibold text-primary-ink mr-1.5">
-                          Câu {qIdx + 1}/3:
+                          Câu {qIdx + 1}/{warmupItems.length}:
                         </span>
                         <MathText text={item.question} />
                       </div>

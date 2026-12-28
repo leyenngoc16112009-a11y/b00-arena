@@ -266,7 +266,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 htmlFor="settings-gemini-key"
                 className="block text-2xs text-ink font-semibold"
               >
-                Gemini API Key (tách và giải đề, đúc kết đề, câu biến thể, Feynman):
+                Gemini API Key (dùng cho mọi tính năng AI trong app):
               </label>
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
