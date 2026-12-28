@@ -3,18 +3,21 @@ import { BookOpenCheck, FilePlus2, Timer } from 'lucide-react';
 import type {
   ArenaQuestion,
   ErrorLogEntry,
+  ExamAttempt,
   ExamJournal,
   ExamSetMeta,
   FormulaFilter,
 } from '../types/b00';
 import type { ArenaPreset } from '../data/arenaPresets';
 import { buildErrorLogInput } from '../utils/arenaGrading';
+import { buildHistoryRows } from '../utils/examAttempts';
 import { sortByImportOrder } from '../utils/examImportFiles';
 import { loadExamSession, loadReviewSpot } from '../utils/examSession';
 import type { PlannerLink } from '../utils/studyPlanner';
 import { getDefaultVsatMinutes } from '../utils/vsatScoring';
 import { AddExamPanel, type ExamSet } from './arena/AddExamPanel';
 import type { QuestionActions } from './arena/ExplanationCard';
+import { ExamHistory } from './arena/ExamHistory';
 import { ExamMode } from './arena/ExamMode';
 import type { DebriefActions } from './arena/ExamReport';
 import { StudyMode } from './arena/StudyMode';
@@ -27,7 +30,15 @@ const VIEWS: { id: ArenaView; label: string; icon: React.ReactElement }[] = [
   { id: 'add', label: 'Nạp đề', icon: <FilePlus2 /> },
 ];
 
+export type ArenaSection = 'arena' | 'history';
+
 interface ArenaWorkspaceProps extends DebriefActions {
+  /** Hai tab dùng chung một workspace để bài đang luyện không mất khi ghé Lịch sử. */
+  section: ArenaSection;
+  onSectionChange: (section: ArenaSection) => void;
+  attempts: ExamAttempt[];
+  onSaveAttempt: (attempt: ExamAttempt) => void;
+  onDeleteAttempt: (id: string) => void;
   initialPreset?: ArenaPreset;
   questions: ArenaQuestion[];
   /** Môn, thời gian và ngày nạp của từng đề; đề nạp từ bản cũ không có. */
@@ -50,6 +61,11 @@ interface ArenaWorkspaceProps extends DebriefActions {
 }
 
 export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
+  section,
+  onSectionChange,
+  attempts,
+  onSaveAttempt,
+  onDeleteAttempt,
   initialPreset,
   questions,
   examMetas,
@@ -70,10 +86,12 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
   ...debrief
 }) => {
   const [examRunning, setExamRunning] = useState(() => loadExamSession() !== null);
-  const [view, setView] = useState<ArenaView>(
+  const [view, setView] = useState<ArenaView>(() => {
     // Rời phòng thi để ôn rồi quay lại thì mở đúng báo cáo đang xem dở
-    examRunning || initialPreset?.exam || (!initialPreset && loadReviewSpot()) ? 'exam' : 'practice'
-  );
+    const spot = initialPreset ? null : loadReviewSpot();
+    const reviewing = spot !== null && spot.from !== 'history';
+    return examRunning || initialPreset?.exam || reviewing ? 'exam' : 'practice';
+  });
   const [preset, setPreset] = useState<ArenaPreset | undefined>(initialPreset);
   const [presetNonce, setPresetNonce] = useState(0);
 
@@ -103,6 +121,19 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
   }, [questions, examMetas]);
   const examTitles = useMemo(() => examSets.map((s) => s.title), [examSets]);
 
+  const byId = useMemo(() => new Map(questions.map((q) => [q.id, q])), [questions]);
+  const history = useMemo(
+    () => buildHistoryRows(attempts, journal, byId),
+    [attempts, journal, byId]
+  );
+
+  const openExam = (next: ArenaPreset, mode: ArenaView) => {
+    setPreset(next);
+    setPresetNonce((n) => n + 1);
+    setView(mode);
+    onSectionChange('arena');
+  };
+
   const actions: QuestionActions = {
     loggedIds,
     onNotify,
@@ -124,8 +155,10 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold">Đấu Trường B00</h1>
-        {!examRunning && (
+        <h1 className="text-xl font-bold">
+          {section === 'history' ? 'Lịch sử làm bài' : 'Đấu Trường B00'}
+        </h1>
+        {!examRunning && section === 'arena' && (
           <div role="tablist" aria-label="Chế độ" className="flex flex-wrap gap-2">
             {VIEWS.map((v) => (
               <button
@@ -147,10 +180,10 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
       </header>
 
       {/* Ẩn thay vì unmount để bài đang luyện không mất khi ghé tab khác trong Đấu Trường */}
-      <div hidden={view !== 'practice'}>
+      <div hidden={section !== 'arena' || view !== 'practice'}>
         <StudyMode
           key={`study-${presetNonce}`}
-          active={view === 'practice'}
+          active={section === 'arena' && view === 'practice'}
           preset={preset?.exam ? undefined : preset}
           questions={questions}
           examTitles={examTitles}
@@ -168,13 +201,35 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
         />
       </div>
 
-      {view === 'exam' && (
+      {section === 'history' && (
+        <ExamHistory
+          rows={history}
+          byId={byId}
+          journal={journal}
+          locked={examRunning}
+          onOpenExams={() => {
+            setView('exam');
+            onSectionChange('arena');
+          }}
+          onRetake={({ title, questionIds }) =>
+            openExam({ exam: true, retake: { title, questionIds } }, 'exam')
+          }
+          onDelete={onDeleteAttempt}
+          {...debrief}
+          {...actions}
+        />
+      )}
+
+      {section === 'arena' && view === 'exam' && (
         <ExamMode
           key={`exam-${presetNonce}`}
           preset={preset?.exam ? preset : undefined}
           questions={orderedQuestions}
           examSets={examSets}
           journal={journal}
+          history={history}
+          onSaveAttempt={onSaveAttempt}
+          onOpenHistory={() => onSectionChange('history')}
           onExamLockChange={handleLockChange}
           onStartSolving={onStartSolving}
           onAnswerRecorded={onAnswerRecorded}
@@ -184,18 +239,14 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
         />
       )}
 
-      {view === 'add' && (
+      {section === 'arena' && view === 'add' && (
         <AddExamPanel
           examSets={examSets}
           questions={questions}
           freeSlots={freeSlots}
           onSave={onSaveExam}
           onDeleteExam={onDeleteExam}
-          onOpenExam={(examTitle, mode) => {
-            setPreset({ exam: mode === 'exam', examTitle });
-            setPresetNonce((n) => n + 1);
-            setView(mode);
-          }}
+          onOpenExam={(examTitle, mode) => openExam({ exam: mode === 'exam', examTitle }, mode)}
           onNotify={onNotify}
         />
       )}

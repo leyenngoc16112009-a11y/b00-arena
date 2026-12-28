@@ -24,7 +24,7 @@ import {
 } from './vsatScoring';
 
 export const EXAM_JOURNAL_STORAGE_KEY = 'b00_exam_journal_v1';
-const MAX_JOURNAL_ENTRIES = 80;
+export const MAX_JOURNAL_ENTRIES = 120;
 /** Payload đồng bộ chỉ mang các đề gần nhất; máy nào đã có đề cũ hơn vẫn giữ. */
 const MAX_SYNCED_ENTRIES = 20;
 

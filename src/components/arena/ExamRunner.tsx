@@ -199,7 +199,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange,
               {hasPassage && (
                 // key theo nhóm: đổi câu trong cùng ngữ liệu thì giữ nguyên chỗ đang cuộn
                 <section
-                  key={question.passageGroup ?? question.id}
+                  key={`passage-${question.passageGroup ?? question.id}`}
                   aria-label="Ngữ liệu"
                   tabIndex={0}
                   className="max-h-[42dvh] xl:max-h-[calc(100dvh-260px)] overflow-y-auto xl:sticky xl:top-[150px]"

@@ -67,3 +67,30 @@ export function diffIsoDays(from: string, to: string): number {
 export function formatIsoDateVi(iso: string): string {
   return iso.split('-').reverse().join('/');
 }
+
+/** Giờ nộp bài luôn hiện theo UTC+7, kể cả khi máy đặt múi giờ khác. */
+const VN_TIME_ZONE = 'Asia/Ho_Chi_Minh';
+
+/** 28/12 */
+export function formatVnDay(ms: number): string {
+  return new Date(ms)
+    .toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', timeZone: VN_TIME_ZONE })
+    .replace('-', '/');
+}
+
+/** 14:05 28/12/2026 */
+export function formatVnDateTime(ms: number): string {
+  const date = new Date(ms);
+  const time = date.toLocaleTimeString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: VN_TIME_ZONE,
+  });
+  const day = date.toLocaleDateString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: VN_TIME_ZONE,
+  });
+  return `${time} ${day}`;
+}

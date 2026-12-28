@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
-import type { ExamJournal, ExamJournalEntry } from '../../types/b00';
+import { History } from 'lucide-react';
+import type { ExamJournal } from '../../types/b00';
 import { SUBJECT_FILTERS, type SubjectFilter } from '../../data/arenaPresets';
 import { listJournal, summarizeCauses } from '../../utils/examDebrief';
+import { formatVnDay } from '../../utils/dateFormat';
 import { formatPoints } from '../../utils/vsatScoring';
 import { CauseBars } from '../arena/DebriefPanel';
+import { ScoreTrend } from '../arena/ScoreTrend';
 import { MathText } from '../MathText';
 import { SubjectBadge } from '../SubjectBadge';
 
@@ -11,15 +14,12 @@ import { SubjectBadge } from '../SubjectBadge';
 const CHART_EXAMS = 10;
 const PAGE_SIZE = 5;
 
-function formatDay(ms: number): string {
-  return new Date(ms).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-}
-
 /** Nhật Ký Đúc Kết Đề: điểm qua từng đề, lỗi hay lặp lại và bài học đã chốt. */
-export const DebriefJournal: React.FC<{ journal: ExamJournal; onOpenExams: () => void }> = ({
-  journal,
-  onOpenExams,
-}) => {
+export const DebriefJournal: React.FC<{
+  journal: ExamJournal;
+  onOpenExams: () => void;
+  onOpenHistory: () => void;
+}> = ({ journal, onOpenExams, onOpenHistory }) => {
   const [subject, setSubject] = useState<SubjectFilter>('Tất cả');
   const [limit, setLimit] = useState(PAGE_SIZE);
   const all = listJournal(journal);
@@ -44,7 +44,17 @@ export const DebriefJournal: React.FC<{ journal: ExamJournal; onOpenExams: () =>
   return (
     <section className="nb-card p-4 sm:p-5 space-y-5">
       <div className="space-y-3">
-        <h2 className="font-semibold text-lg text-ink">Nhật Ký Đúc Kết Đề</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-lg text-ink">Nhật Ký Đúc Kết Đề</h2>
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            className="nb-btn nb-btn-soft px-3 text-sm"
+          >
+            <History className="w-4 h-4" aria-hidden="true" />
+            Lịch sử làm bài
+          </button>
+        </div>
         <div role="group" aria-label="Lọc nhật ký theo môn" className="flex flex-wrap gap-2">
           {SUBJECT_FILTERS.map((s) => (
             <button
@@ -93,7 +103,7 @@ export const DebriefJournal: React.FC<{ journal: ExamJournal; onOpenExams: () =>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2 text-xs text-ink-muted">
                   {e.subject && <SubjectBadge subject={e.subject} />}
-                  <span>{formatDay(e.finishedAt)}</span>
+                  <span>{formatVnDay(e.finishedAt)}</span>
                   <span>{Math.max(1, Math.round(e.usedSec / 60))} phút</span>
                   {!e.timed && <span>Không bấm giờ</span>}
                 </div>
@@ -127,49 +137,5 @@ export const DebriefJournal: React.FC<{ journal: ExamJournal; onOpenExams: () =>
         </>
       )}
     </section>
-  );
-};
-
-/** Cột điểm /150, đề cũ bên trái. Danh sách bên dưới là bản chữ của cùng dữ liệu. */
-const ScoreTrend: React.FC<{ entries: ExamJournalEntry[] }> = ({ entries }) => {
-  const first = entries[0];
-  const last = entries[entries.length - 1];
-  const delta = Math.round((last.score150 - first.score150) * 100) / 100;
-  return (
-    <figure className="space-y-2">
-      <figcaption className="text-sm text-ink-muted">
-        Điểm quy về thang 150, {entries.length} đề gần nhất
-        {entries.length > 1 && (
-          <>
-            {' '}
-            <strong className={delta >= 0 ? 'text-success-ink' : 'text-danger-ink'}>
-              {delta >= 0 ? 'tăng' : 'giảm'} {formatPoints(Math.abs(delta))} điểm
-            </strong>{' '}
-            so với đề đầu
-          </>
-        )}
-      </figcaption>
-      <div aria-hidden="true" className="flex items-end gap-2 h-36 border-b border-line-strong">
-        {entries.map((e) => (
-          <div key={e.id} className="flex-1 max-w-16 h-full flex flex-col justify-end items-center">
-            <span className="font-mono text-xs tabular-nums">{Math.round(e.score150)}</span>
-            <div
-              className="w-full rounded-t bg-primary"
-              style={{ height: `${Math.max(2, (e.score150 / 150) * 80)}%` }}
-            />
-          </div>
-        ))}
-      </div>
-      <div aria-hidden="true" className="flex gap-2">
-        {entries.map((e) => (
-          <span
-            key={e.id}
-            className="flex-1 max-w-16 text-center font-mono text-2xs text-ink-muted tabular-nums"
-          >
-            {formatDay(e.finishedAt)}
-          </span>
-        ))}
-      </div>
-    </figure>
   );
 };

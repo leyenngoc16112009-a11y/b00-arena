@@ -5,6 +5,7 @@ export type AppModuleId =
   | 'micro'
   | 'xps'
   | 'arena'
+  | 'history'
   | 'retest'
   | 'feynman'
   | 'cases'

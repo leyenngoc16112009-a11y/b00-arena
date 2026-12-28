@@ -6,6 +6,8 @@ export interface ArenaPreset {
   format?: ArenaQuestionFormat;
   questionId?: string;
   examTitle?: string;
+  /** Thi lại đúng bộ câu của một lượt đã làm. */
+  retake?: { title: string; questionIds: string[] };
   exam: boolean;
 }
 

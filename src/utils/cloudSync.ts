@@ -6,6 +6,12 @@ import {
   normalizeExamSchedule,
   normalizePlannerProgress,
 } from './studyPlanner';
+import {
+  buildAttemptSyncPayload,
+  mergeAttemptStates,
+  normalizeAttemptState,
+  omitRemovedEntries,
+} from './examAttempts';
 import { buildJournalSyncPayload, mergeExamJournals, normalizeExamJournal } from './examDebrief';
 
 type SyncPayload = Record<string, unknown>;
@@ -73,11 +79,22 @@ export function mergeCloudPayload(
     );
   }
 
+  const attempts = mergeAttemptStates(
+    normalizeAttemptState(local.examAttempts),
+    normalizeAttemptState(remote.examAttempts)
+  );
+  if (isPlainObject(remote.examAttempts)) {
+    patch.examAttempts = buildAttemptSyncPayload(attempts);
+  }
+
   if (isPlainObject(remote.examJournal)) {
     patch.examJournal = buildJournalSyncPayload(
-      mergeExamJournals(
-        normalizeExamJournal(local.examJournal),
-        normalizeExamJournal(remote.examJournal)
+      omitRemovedEntries(
+        mergeExamJournals(
+          normalizeExamJournal(local.examJournal),
+          normalizeExamJournal(remote.examJournal)
+        ),
+        attempts.removed
       )
     );
   }

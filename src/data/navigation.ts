@@ -38,6 +38,7 @@ export const NAV_AREAS: NavArea[] = [
     icon: Swords,
     tabs: [
       { id: 'arena', name: 'Giải đề & Thêm đề' },
+      { id: 'history', name: 'Lịch sử làm bài' },
       { id: 'retest', name: 'Error Log & Retest' },
       { id: 'cases', name: 'Phá án B00' },
     ],

@@ -1,9 +1,7 @@
-import type { ExamAttempt, ExamSession } from '../types/b00';
+import type { ExamSession } from '../types/b00';
 
 /** Bài thi đang chạy: giữ qua reload và khi chuyển tab, đồng hồ tính theo `deadline`. */
 const SESSION_KEY = 'b00_exam_session_v1';
-const ATTEMPTS_KEY = 'b00_exam_attempts_v1';
-const MAX_ATTEMPTS = 12;
 
 function readJson<T>(key: string): T | null {
   try {
@@ -38,18 +36,6 @@ export function saveExamSession(session: ExamSession | null): void {
   }
 }
 
-export function loadExamAttempts(): ExamAttempt[] {
-  const list = readJson<ExamAttempt[]>(ATTEMPTS_KEY);
-  return Array.isArray(list) ? list : [];
-}
-
-/** Thêm lượt thi mới nhất lên đầu và trả về danh sách đã lưu. */
-export function pushExamAttempt(attempt: ExamAttempt): ExamAttempt[] {
-  const next = [attempt, ...loadExamAttempts()].slice(0, MAX_ATTEMPTS);
-  writeJson(ATTEMPTS_KEY, next);
-  return next;
-}
-
 /** Chỗ đang xem ở màn kết quả: mở Cheat Sheet hay video rồi quay lại vẫn đúng câu cũ. */
 const REVIEW_SPOT_KEY = 'b00_exam_review_spot_v1';
 
@@ -58,6 +44,10 @@ export interface ReviewSpot {
   tab: 'summary' | 'questions';
   filter: 'all' | 'lost' | 'flagged';
   questionId: string;
+  /** Đang che đáp án để làm lại. */
+  masked?: boolean;
+  /** Báo cáo mở từ phòng thi hay từ tab Lịch sử làm bài. */
+  from?: 'history';
 }
 
 export function loadReviewSpot(): ReviewSpot | null {

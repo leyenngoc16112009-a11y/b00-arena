@@ -61,6 +61,17 @@ import {
   performPwaSafeUpdate,
 } from './utils/persistentConfig';
 import {
+  addAttempt,
+  buildAttemptSyncPayload,
+  loadAttemptState,
+  mergeAttemptStates,
+  normalizeAttemptState,
+  omitRemovedEntries,
+  removeAttempt,
+  saveAttemptState,
+  setAttemptNote,
+} from './utils/examAttempts';
+import {
   EXAM_JOURNAL_STORAGE_KEY,
   buildJournalSyncPayload,
   buildRemediationPlans,
@@ -106,6 +117,8 @@ import type {
   DetectiveCase,
   DriveFileItem,
   ErrorLogEntry,
+  ExamAttempt,
+  ExamAttemptState,
   ExamJournal,
   ExamJournalEntry,
   ExamScheduleState,
@@ -335,7 +348,12 @@ export default function App() {
   const [examMetas, setExamMetas] = useState<Record<string, ExamSetMeta>>(() =>
     readLocalJson<Record<string, ExamSetMeta>>(STORAGE_KEYS.examSets, {})
   );
-  const [examJournal, setExamJournal] = useState<ExamJournal>(loadExamJournal);
+  const [examAttempts, setExamAttempts] = useState<ExamAttemptState>(loadAttemptState);
+  const [savedJournal, setExamJournal] = useState<ExamJournal>(loadExamJournal);
+  const examJournal = useMemo(
+    () => omitRemovedEntries(savedJournal, examAttempts.removed),
+    [savedJournal, examAttempts.removed]
+  );
   // Đích vừa mở từ checklist; xóa khi rời tab để lần vào sau không bị lọc sẵn
   const [plannerLaunch, setPlannerLaunch] = useState<PlannerLink | null>(null);
   useEffect(() => {
@@ -554,6 +572,14 @@ export default function App() {
       showToast('Bộ nhớ trình duyệt đã đầy, nhật ký đúc kết chưa được lưu.');
     }
   }, [examJournal, showToast]);
+
+  useEffect(() => {
+    try {
+      saveAttemptState(examAttempts);
+    } catch {
+      showToast('Bộ nhớ trình duyệt đã đầy, lịch sử làm bài chưa được lưu. Hãy xóa bớt đề cũ.');
+    }
+  }, [examAttempts, showToast]);
 
   useEffect(() => {
     saveFormulaExplanationsToCache(aiExplanations);
@@ -941,6 +967,7 @@ export default function App() {
       examSchedule,
       plannerProgress,
       examJournal: buildJournalSyncPayload(examJournal),
+      examAttempts: buildAttemptSyncPayload(examAttempts),
     }),
     [
       persistentConfig,
@@ -960,6 +987,7 @@ export default function App() {
       examSchedule,
       plannerProgress,
       examJournal,
+      examAttempts,
     ]
   );
 
@@ -1065,6 +1093,10 @@ export default function App() {
       const incomingJournal = normalizeExamJournal(parsed.examJournal);
       setExamJournal((prev) => mergeExamJournals(prev, incomingJournal));
     }
+    if (parsed.examAttempts && typeof parsed.examAttempts === 'object') {
+      const incomingAttempts = normalizeAttemptState(parsed.examAttempts);
+      setExamAttempts((prev) => mergeAttemptStates(prev, incomingAttempts));
+    }
   }, []);
 
   const latestSyncPayloadRef = useRef(buildSyncPayload());
@@ -1154,6 +1186,7 @@ export default function App() {
   const handleUpdateJournal = useCallback(
     (entry: ExamJournalEntry) => {
       setExamJournal((prev) => upsertJournalEntry(prev, entry));
+      setExamAttempts((prev) => setAttemptNote(prev, entry.id, entry.note));
       const causes = new Map(entry.losses.map((l) => [l.questionId, l.cause]));
       setErrorLogs((prev) =>
         prev.some((e) => e.questionId && causes.has(e.questionId) && causes.get(e.questionId) !== e.cause)
@@ -1167,6 +1200,23 @@ export default function App() {
       triggerBackgroundCloudSync();
     },
     [triggerBackgroundCloudSync]
+  );
+
+  const handleSaveAttempt = useCallback(
+    (attempt: ExamAttempt) => {
+      setExamAttempts((prev) => addAttempt(prev, attempt));
+      triggerBackgroundCloudSync();
+    },
+    [triggerBackgroundCloudSync]
+  );
+
+  const handleDeleteAttempt = useCallback(
+    (id: string) => {
+      setExamAttempts((prev) => removeAttempt(prev, id));
+      triggerBackgroundCloudSync();
+      showToast('Đã xóa lượt làm bài.');
+    },
+    [showToast, triggerBackgroundCloudSync]
   );
 
   const handleSaveLesson = useCallback(
@@ -1920,8 +1970,13 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'arena' && (
+        {(activeTab === 'arena' || activeTab === 'history') && (
           <ArenaWorkspace
+            section={activeTab}
+            onSectionChange={setActiveTab}
+            attempts={examAttempts.items}
+            onSaveAttempt={handleSaveAttempt}
+            onDeleteAttempt={handleDeleteAttempt}
             initialPreset={plannerLaunch?.to === 'arena' ? plannerLaunch : undefined}
             questions={allArenaQuestions}
             examMetas={examMetas}

@@ -10,12 +10,12 @@ import type {
 import type { ArenaPreset } from '../../data/arenaPresets';
 import { loadCachedQuestionLayers } from '../../utils/aiCache';
 import { buildErrorLogInput, countAnsweredParts, gradeQuestion } from '../../utils/arenaGrading';
+import { formatVnDateTime } from '../../utils/dateFormat';
+import { describeDelta, withScoreSummary, type HistoryRow } from '../../utils/examAttempts';
 import { buildJournalEntry, buildOfflineTakeaways } from '../../utils/examDebrief';
 import {
-  loadExamAttempts,
   loadExamSession,
   loadReviewSpot,
-  pushExamAttempt,
   saveExamSession,
   saveReviewSpot,
 } from '../../utils/examSession';
@@ -31,11 +31,21 @@ interface ExamModeProps extends QuestionActions, DebriefActions {
   questions: ArenaQuestion[];
   examSets: ExamSet[];
   journal: ExamJournal;
+  /** Lịch sử làm bài, lượt mới nhất đứng đầu. */
+  history: HistoryRow[];
+  onSaveAttempt: (attempt: ExamAttempt) => void;
+  onOpenHistory: () => void;
   onExamLockChange: (locked: boolean) => void;
   onStartSolving?: () => void;
   /** Ghi nhận từng câu đã trả lời khi nộp bài. */
   onAnswerRecorded: (questionId: string, correct: boolean) => void;
   onRecordErrorLogs: (entries: Omit<ErrorLogEntry, 'id' | 'date' | 'synced'>[]) => void;
+}
+
+export function describeAttempt(row: HistoryRow): string {
+  return [`Lần ${row.no}`, `nộp lúc ${formatVnDateTime(row.attempt.finishedAt)}`, describeDelta(row)]
+    .filter(Boolean)
+    .join(', ');
 }
 
 /** Phòng thi: cấu hình -> làm bài -> kết quả và đúc kết. */
@@ -44,6 +54,9 @@ export const ExamMode: React.FC<ExamModeProps> = ({
   questions,
   examSets,
   journal,
+  history,
+  onSaveAttempt,
+  onOpenHistory,
   onExamLockChange,
   onStartSolving,
   onAnswerRecorded,
@@ -51,10 +64,10 @@ export const ExamMode: React.FC<ExamModeProps> = ({
   ...actions
 }) => {
   const [session, setSession] = useState<ExamSession | null>(loadExamSession);
-  const [attempts, setAttempts] = useState<ExamAttempt[]>(loadExamAttempts);
-  const [reviewId, setReviewId] = useState<string | null>(() =>
-    preset ? null : (loadReviewSpot()?.attemptId ?? null)
-  );
+  const [reviewId, setReviewId] = useState<string | null>(() => {
+    const spot = preset ? null : loadReviewSpot();
+    return spot && spot.from !== 'history' ? spot.attemptId : null;
+  });
   const byId = useMemo(() => new Map(questions.map((q) => [q.id, q])), [questions]);
   const finishedRef = useRef<string | null>(null);
 
@@ -114,16 +127,17 @@ export const ExamMode: React.FC<ExamModeProps> = ({
         }),
       });
       if (mistakes.length > 0) onRecordErrorLogs(mistakes);
-      setAttempts(pushExamAttempt(attempt));
+      onSaveAttempt(withScoreSummary(attempt, entry, byId));
       saveReviewSpot({ attemptId: attempt.id, tab: 'summary', filter: 'all', questionId: '' });
       setSession(null);
       setReviewId(attempt.id);
       window.scrollTo({ top: 0 });
     },
-    [byId, onAnswerRecorded, onRecordErrorLogs, onUpdateJournal]
+    [byId, onAnswerRecorded, onRecordErrorLogs, onSaveAttempt, onUpdateJournal]
   );
 
-  const review = attempts.find((a) => a.id === reviewId);
+  const reviewRow = history.find((r) => r.attempt.id === reviewId);
+  const review = reviewRow?.attempt;
   // Bài làm trước khi có nhật ký: dựng lại từ đáp án đã lưu
   const reviewEntry = useMemo<ExamJournalEntry | null>(
     () => (review ? (journal[review.id] ?? buildJournalEntry(review, byId)) : null),
@@ -142,13 +156,15 @@ export const ExamMode: React.FC<ExamModeProps> = ({
     );
   }
 
-  if (review && reviewEntry) {
+  if (reviewRow && review && reviewEntry) {
     return (
       <ExamReport
         key={review.id}
         attempt={review}
         entry={reviewEntry}
         byId={byId}
+        subtitle={describeAttempt(reviewRow)}
+        backLabel="Về danh sách đề"
         onBack={() => {
           saveReviewSpot(null);
           setReviewId(null);
@@ -163,9 +179,9 @@ export const ExamMode: React.FC<ExamModeProps> = ({
       preset={preset}
       questions={questions}
       examSets={examSets}
-      attempts={attempts}
-      journal={journal}
+      history={history}
       onReview={setReviewId}
+      onOpenHistory={onOpenHistory}
       onStart={(picked, title, minutes) => {
         const now = Date.now();
         setSession({

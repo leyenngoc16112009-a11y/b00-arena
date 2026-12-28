@@ -622,6 +622,7 @@ export const HubDashboardWorkspace: React.FC<HubDashboardWorkspaceProps> = ({
           <DebriefJournal
             journal={examJournal}
             onOpenExams={() => onOpenPlannerLink({ to: 'arena', exam: true })}
+            onOpenHistory={() => onNavigate('history')}
           />
 
           <SyllabusTracker

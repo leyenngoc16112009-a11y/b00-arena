@@ -10,6 +10,7 @@ import { getSubjectCardTone } from '../../data/arenaPresets';
 import { loadCachedQuestionLayers } from '../../utils/aiCache';
 import { countAnsweredParts, gradeQuestion, type GradeResult } from '../../utils/arenaGrading';
 import { buildPartGroups, formatTimer } from '../../utils/arenaHelpers';
+import { buildPartBreakdown } from '../../utils/examAttempts';
 import { getNearMissTrueFalse } from '../../utils/examDebrief';
 import { loadReviewSpot, saveReviewSpot, type ReviewSpot } from '../../utils/examSession';
 import { downloadQuestionsAnkiTsv } from '../../utils/questionAnki';
@@ -41,6 +42,9 @@ interface ExamReportProps extends QuestionActions, DebriefActions {
   attempt: ExamAttempt;
   entry: ExamJournalEntry;
   byId: Map<string, ArenaQuestion>;
+  /** Lần làm thứ mấy, giờ nộp và so sánh với lần trước. */
+  subtitle: string;
+  backLabel: string;
   onBack: () => void;
 }
 
@@ -48,6 +52,8 @@ export const ExamReport: React.FC<ExamReportProps> = ({
   attempt,
   entry,
   byId,
+  subtitle,
+  backLabel,
   onBack,
   onUpdateJournal,
   onSaveLesson,
@@ -80,10 +86,13 @@ export const ExamReport: React.FC<ExamReportProps> = ({
     <div className="space-y-4">
       <section className="nb-card p-4 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h2 className="text-lg font-bold min-w-0">Kết quả: {entry.title}</h2>
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold">Kết quả: {entry.title}</h2>
+            <p className="text-sm text-ink-muted">{subtitle}</p>
+          </div>
           <button type="button" onClick={onBack} className="nb-btn nb-btn-soft px-4 text-sm">
             <ArrowLeft className="w-4 h-4" />
-            Về danh sách đề
+            {backLabel}
           </button>
         </div>
         <ScoreTiles entry={entry} />
@@ -191,14 +200,10 @@ const PartBreakdown: React.FC<{
   byId: Map<string, ArenaQuestion>;
   onOpenQuestion: (id: string) => void;
 }> = ({ attempt, entry, byId, onOpenQuestion }) => {
+  const scores = attempt.partBreakdown ?? buildPartBreakdown(attempt, byId);
   const parts = VSAT_PARTS.flatMap((p) => {
-    const group = attempt.questionIds.flatMap((id) => {
-      const q = byId.get(id);
-      return q?.format === p.format ? [scoreVsatQuestion(q, attempt.answers[id])] : [];
-    });
-    const earned = group.reduce((sum, s) => sum + s, 0);
-    const max = group.length * VSAT_POINTS_PER_QUESTION;
-    return max > 0 ? [{ ...p, count: group.length, earned, max }] : [];
+    const score = scores.find((s) => s.format === p.format);
+    return score ? [{ ...p, ...score }] : [];
   });
   const near = getNearMissTrueFalse(entry.losses);
   const blanks = entry.losses.filter((l) => l.detail === 'Bỏ trống').length;
@@ -206,7 +211,8 @@ const PartBreakdown: React.FC<{
   if (parts.length === 0) {
     return (
       <p className="nb-card p-4 text-sm text-ink-muted">
-        Các câu của đề này đã bị xóa khỏi ngân hàng, chỉ còn điểm và phần đúc kết đã lưu.
+        Máy này không có câu hỏi của đề (đã xóa hoặc nạp ở máy khác), chỉ còn điểm và phần đúc kết
+        đã lưu.
       </p>
     );
   }
@@ -277,7 +283,7 @@ const QuestionReview: React.FC<
     onSetCause: (questionId: string, cause: LossCause | undefined) => void;
   }
 > = ({ attempt, entry, byId, spot, onSpotChange, onSetCause, ...actions }) => {
-  const [masked, setMasked] = useState(false);
+  const masked = spot.masked ?? false;
   /** Kết quả làm lại khi đang che đáp án. */
   const [redo, setRedo] = useState<Record<string, GradeResult>>({});
   const [batch, setBatch] = useState<{ done: number; total: number } | null>(null);
@@ -353,7 +359,8 @@ const QuestionReview: React.FC<
   if (rows.length === 0) {
     return (
       <p className="nb-card p-8 text-center text-sm text-ink-muted">
-        Các câu của đề này đã bị xóa khỏi ngân hàng nên không xem lại được.
+        Máy này không có câu hỏi của đề (đã xóa hoặc nạp ở máy khác) nên không xem lại từng câu
+        được.
       </p>
     );
   }
@@ -376,7 +383,7 @@ const QuestionReview: React.FC<
           type="button"
           aria-pressed={masked}
           onClick={() => {
-            setMasked((prev) => !prev);
+            onSpotChange((prev) => ({ ...prev, masked: !prev.masked }));
             setRedo({});
           }}
           className={`nb-btn px-3 text-sm ${masked ? 'nb-btn-yellow' : 'nb-btn-soft'}`}

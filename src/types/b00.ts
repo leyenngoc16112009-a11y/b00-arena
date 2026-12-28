@@ -465,6 +465,31 @@ export interface ExamAttempt {
   usedSec: number;
   score: number;
   timed?: boolean;
+  /* Bài nộp trước khi có tab Lịch sử không có các trường dưới đây. */
+  /** null khi đề trộn nhiều môn. */
+  subject?: B00Subject | null;
+  score150?: number;
+  score10?: number | null;
+  /** "Top 5%" hoặc "Ngoài top 90%". */
+  percentile?: string | null;
+  partBreakdown?: ExamPartScore[];
+  /** Bản sao câu tự nhắc trong Nhật Ký Đúc Kết. */
+  debriefNote?: string;
+}
+
+/** Điểm của một phần trong đề V-SAT. */
+export interface ExamPartScore {
+  format: ArenaQuestionFormat;
+  count: number;
+  earned: number;
+  max: number;
+}
+
+export interface ExamAttemptState {
+  /** Lượt mới nhất đứng đầu. */
+  items: ExamAttempt[];
+  /** Id lượt đã xóa -> thời điểm xóa, để máy khác không làm sống lại. */
+  removed: Record<string, number>;
 }
 
 /** Một câu mất điểm, gọn đủ để đồng bộ mà không cần kèm nội dung câu hỏi. */

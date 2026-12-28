@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { History, Hourglass, Play, Timer } from 'lucide-react';
-import type { ArenaQuestion, ExamAttempt, ExamJournal } from '../../types/b00';
+import type { ArenaQuestion } from '../../types/b00';
 import {
   FORMAT_FILTERS,
   FORMAT_LABELS,
@@ -10,19 +10,24 @@ import {
   type SubjectFilter,
 } from '../../data/arenaPresets';
 import { formatTimer } from '../../utils/arenaHelpers';
+import { formatVnDateTime } from '../../utils/dateFormat';
+import type { HistoryRow } from '../../utils/examAttempts';
 import { VSAT_PARTS, formatPoints } from '../../utils/vsatScoring';
 import { SubjectBadge } from '../SubjectBadge';
 import type { ExamSet } from './AddExamPanel';
 
 const MAX_MINUTES = 240;
+const RECENT_ATTEMPTS = 5;
+/** Giá trị của ô chọn đề khi thi lại đúng bộ câu của một lượt cũ. */
+const RETAKE_SOURCE = '__retake__';
 
 interface ExamSetupProps {
   preset?: ArenaPreset;
   questions: ArenaQuestion[];
   examSets: ExamSet[];
-  attempts: ExamAttempt[];
-  journal: ExamJournal;
+  history: HistoryRow[];
   onReview: (id: string) => void;
+  onOpenHistory: () => void;
   /** minutes = null: tự luyện, không bấm giờ. */
   onStart: (picked: ArenaQuestion[], title: string, minutes: number | null) => void;
 }
@@ -40,14 +45,18 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
   preset,
   questions,
   examSets,
-  attempts,
-  journal,
+  history,
   onReview,
+  onOpenHistory,
   onStart,
 }) => {
   // Vào từ checklist có sẵn môn/dạng thì rút từ ngân hàng, còn lại mở đề mới nạp nhất
   const [examTitle, setExamTitle] = useState(
-    preset ? (preset.examTitle ?? '') : (examSets[0]?.title ?? '')
+    preset?.retake
+      ? RETAKE_SOURCE
+      : preset
+        ? (preset.examTitle ?? '')
+        : (examSets[0]?.title ?? '')
   );
   const [subject, setSubject] = useState<SubjectFilter>(preset?.subject ?? 'Tất cả');
   const [format, setFormat] = useState<FormatFilter>(preset?.format ?? 'Tất cả');
@@ -55,15 +64,30 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
   const [timed, setTimed] = useState(true);
   const [minutesInput, setMinutesInput] = useState('');
 
-  const examSet = examSets.find((s) => s.title === examTitle);
-  const pool = questions.filter(
+  const retakeQuestions = useMemo(() => {
+    const byId = new Map(questions.map((q) => [q.id, q]));
+    return (preset?.retake?.questionIds ?? []).flatMap((id) => byId.get(id) ?? []);
+  }, [preset, questions]);
+  const retake = examTitle === RETAKE_SOURCE ? preset?.retake : undefined;
+  const sourceTitle = retake ? retake.title : examTitle;
+  const source = retake
+    ? retakeQuestions
+    : questions.filter((q) => !examTitle || q.examTitle === examTitle);
+  // Lượt cũ chỉ thi một phần đề thì không dùng thời gian mặc định của cả đề
+  const examSet = examSets.find(
+    (s) =>
+      s.title === sourceTitle &&
+      (!retake ||
+        (s.count === source.length && source.every((q) => q.examTitle === sourceTitle)))
+  );
+  const fixedOrder = Boolean(retake || examSet);
+  const pool = source.filter(
     (q) =>
-      (!examTitle || q.examTitle === examTitle) &&
       (subject === 'Tất cả' || q.subject === subject) &&
       (format === 'Tất cả' || q.format === format)
   );
   // Đề đã nạp thì thi trọn đề theo thứ tự gốc; ngân hàng chung thì rút ngẫu nhiên
-  const defaultCount = examSet ? pool.length : Math.min(20, pool.length);
+  const defaultCount = fixedOrder ? pool.length : Math.min(20, pool.length);
   const count = Math.max(1, Math.min(pool.length, Math.round(Number(countInput)) || defaultCount));
   const isWholeSet = examSet !== undefined && count === examSet.count;
   const defaultMinutes = isWholeSet ? examSet.minutes : Math.max(5, Math.ceil((count * 90) / 60));
@@ -73,13 +97,14 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
   );
 
   const start = () => {
-    const picked = examSet && count === pool.length ? pool : shuffle(pool).slice(0, count);
+    const keepOrder = fixedOrder && count === pool.length;
+    const picked = keepOrder ? pool : shuffle(pool).slice(0, count);
     const partOrder = (q: ArenaQuestion) => VSAT_PARTS.findIndex((p) => p.format === q.format);
     onStart(
-      examSet && count === pool.length
+      keepOrder
         ? picked
         : [...picked].sort((a, b) => partOrder(a) - partOrder(b)),
-      examTitle || (subject === 'Tất cả' ? 'Đề tổng hợp B00' : `Đề ${subject}`),
+      sourceTitle || (subject === 'Tất cả' ? 'Đề tổng hợp B00' : `Đề ${subject}`),
       timed ? minutes : null
     );
   };
@@ -101,6 +126,11 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
         <label className="block space-y-1.5">
           <span className="text-sm font-semibold">Đề thi</span>
           <select value={examTitle} onChange={(e) => pickSource(e.target.value)} className={field}>
+            {preset?.retake && (
+              <option value={RETAKE_SOURCE}>
+                Làm lại: {preset.retake.title} ({retakeQuestions.length} câu)
+              </option>
+            )}
             {examSets.map((s) => (
               <option key={s.title} value={s.title}>
                 {s.title} ({s.count} câu)
@@ -112,7 +142,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
 
         <div className="rounded-lg border border-line">
           <div className="px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line">
-            <span className="font-semibold min-w-0">{examTitle || 'Đề rút ngẫu nhiên'}</span>
+            <span className="font-semibold min-w-0">{sourceTitle || 'Đề rút ngẫu nhiên'}</span>
             {examSet?.subject ? (
               <SubjectBadge subject={examSet.subject} />
             ) : (
@@ -135,10 +165,16 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
             </dl>
           )}
         </div>
+        {retake && retakeQuestions.length < retake.questionIds.length && (
+          <p className="text-sm text-warn-ink">
+            Máy này chỉ còn {retakeQuestions.length}/{retake.questionIds.length} câu của lượt cũ, nên
+            điểm lần này không so sánh trực tiếp được.
+          </p>
+        )}
 
-        <details open={!examSet} className="group">
+        <details open={!fixedOrder} className="group">
           <summary className="min-h-[44px] flex items-center text-sm font-semibold cursor-pointer text-primary-ink">
-            {examSet ? 'Chỉ thi một phần của đề' : 'Chọn môn, dạng và số câu'}
+            {fixedOrder ? 'Chỉ thi một phần của đề' : 'Chọn môn, dạng và số câu'}
           </summary>
           <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-4">
             <label className="block space-y-1.5">
@@ -242,14 +278,14 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
           <History className="w-4 h-4" aria-hidden="true" />
           Bài đã làm
         </h2>
-        {attempts.length === 0 ? (
+        {history.length === 0 ? (
           <p className="text-sm text-ink-muted">
             Chưa có bài nào. Sau khi nộp, bài thi nằm ở đây để xem lại hoặc che đáp án làm lại.
           </p>
         ) : (
+          <>
           <ul className="divide-y divide-line">
-            {attempts.map((a) => {
-              const entry = journal[a.id];
+            {history.slice(0, RECENT_ATTEMPTS).map(({ attempt: a, no, score150 }) => {
               return (
                 <li key={a.id}>
                   <button
@@ -258,20 +294,16 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
                     className="w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:text-primary-ink"
                   >
                     <span className="min-w-0">
-                      <span className="block text-sm font-semibold">{a.title}</span>
+                      <span className="block text-sm font-semibold">
+                        {a.title} <span className="font-normal text-ink-muted">(Lần {no})</span>
+                      </span>
                       <span className="block text-xs text-ink-muted">
-                        {new Date(a.finishedAt).toLocaleString('vi-VN', {
-                          day: '2-digit',
-                          month: '2-digit',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                        , làm trong {formatTimer(a.usedSec)}
+                        {formatVnDateTime(a.finishedAt)}, làm trong {formatTimer(a.usedSec)}
                       </span>
                     </span>
                     <span className="font-mono text-sm font-bold tabular-nums shrink-0">
-                      {entry
-                        ? `${formatPoints(entry.score150)}/150`
+                      {score150 !== null
+                        ? `${formatPoints(score150)}/150`
                         : `${formatPoints(a.score)}/${a.questionIds.length}`}
                     </span>
                   </button>
@@ -279,6 +311,14 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
               );
             })}
           </ul>
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            className="nb-btn nb-btn-soft w-full px-4 text-sm"
+          >
+            Xem tất cả {history.length} lượt trong Lịch sử làm bài
+          </button>
+          </>
         )}
       </section>
     </div>
