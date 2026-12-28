@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ImageOff, Maximize2, X } from 'lucide-react';
-import { loadExamImage } from '../../utils/examImages';
+import { loadExamImage, onExamImageStored } from '../../utils/examImages';
 
 /** URL tạm của một ảnh trong IndexedDB; null khi đang tải, '' khi máy này không có ảnh. */
 function useExamImageUrl(id: string): string | null {
@@ -9,15 +9,21 @@ function useExamImageUrl(id: string): string | null {
     let objectUrl = '';
     let cancelled = false;
     setUrl(null);
-    loadExamImage(id)
-      .catch(() => null)
-      .then((blob) => {
-        if (cancelled) return;
-        if (blob) objectUrl = URL.createObjectURL(blob);
-        setUrl(objectUrl);
-      });
+    const load = () =>
+      loadExamImage(id)
+        .catch(() => null)
+        .then((blob) => {
+          if (cancelled || objectUrl) return;
+          if (blob) objectUrl = URL.createObjectURL(blob);
+          setUrl(objectUrl);
+        });
+    void load();
+    const unsubscribe = onExamImageStored((stored) => {
+      if (stored === id) void load();
+    });
     return () => {
       cancelled = true;
+      unsubscribe();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [id]);
@@ -45,7 +51,7 @@ const Figure: React.FC<{ id: string; alt: string }> = ({ id, alt }) => {
     return (
       <p className="flex items-center gap-2 px-3 py-2 rounded-lg border border-line text-sm text-ink-muted">
         <ImageOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-        Ảnh chỉ có trên máy đã nạp đề này.
+        Ảnh chưa có trên máy này. Bấm Force Sync để tải từ Cloud.
       </p>
     );
   }

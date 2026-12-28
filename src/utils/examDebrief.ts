@@ -25,8 +25,6 @@ import {
 
 export const EXAM_JOURNAL_STORAGE_KEY = 'b00_exam_journal_v1';
 export const MAX_JOURNAL_ENTRIES = 120;
-/** Payload đồng bộ chỉ mang các đề gần nhất; máy nào đã có đề cũ hơn vẫn giữ. */
-const MAX_SYNCED_ENTRIES = 20;
 
 export const LOSS_CAUSES: { id: LossCause; label: string; advice: string }[] = [
   { id: 'theory', label: 'Hổng lý thuyết', advice: 'Học lại lý thuyết gốc rồi Blurting trước khi giải đề mới.' },
@@ -362,5 +360,5 @@ export function mergeExamJournals(local: ExamJournal, incoming: ExamJournal): Ex
 }
 
 export function buildJournalSyncPayload(journal: ExamJournal): ExamJournal {
-  return keepNewest(journal, MAX_SYNCED_ENTRIES);
+  return keepNewest(journal, MAX_JOURNAL_ENTRIES);
 }

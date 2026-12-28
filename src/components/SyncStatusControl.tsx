@@ -1,5 +1,6 @@
 import React from 'react';
 import { CircleAlert, CircleCheck, CloudOff, CloudUpload, Loader2, RefreshCw } from 'lucide-react';
+import type { ExamSyncSummary } from '../utils/examSync';
 import type { CloudSyncStatus } from '../utils/useCloudSync';
 
 export const SYNC_STATUS_VIEW: Record<
@@ -11,6 +12,56 @@ export const SYNC_STATUS_VIEW: Record<
   syncing: { label: 'Đang đồng bộ', icon: Loader2, tone: 'text-primary-ink', dot: 'bg-warn' },
   synced: { label: 'Đã đồng bộ', icon: CircleCheck, tone: 'text-success-ink', dot: 'bg-success' },
   error: { label: 'Lỗi đồng bộ', icon: CircleAlert, tone: 'text-danger-ink', dot: 'bg-danger' },
+};
+
+interface ExamSyncStatusProps {
+  status: CloudSyncStatus;
+  summary: ExamSyncSummary | null;
+  progress: string;
+  error: string;
+}
+
+function describeExamSync({ status, summary, progress, error }: ExamSyncStatusProps): string {
+  if (status === 'idle' && !summary) {
+    return 'Đề mới chỉ lưu trên máy này. Nhập Apps Script URL, tài khoản và PIN để đồng bộ.';
+  }
+  if (status === 'error') return `Chưa đồng bộ được đề: ${error}`;
+  if (status === 'syncing') return `${progress || 'Đang đối chiếu đề với Cloud'}…`;
+  if (status === 'pending') return 'Có thay đổi chưa đồng bộ, app sẽ tự gửi lên Cloud sau ít giây.';
+  if (!summary) return 'Đang chờ đối chiếu đề với Cloud.';
+  const time = new Date(summary.at).toLocaleTimeString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `Đã đồng bộ ${summary.cloudCount} bộ đề lên Cloud lúc ${time}.`;
+}
+
+/** Dòng trạng thái đồng bộ bộ đề, dùng ở Đấu Trường, Cài đặt và hộp Đồng bộ. */
+export const ExamSyncStatus: React.FC<ExamSyncStatusProps> = (props) => {
+  const { status, summary } = props;
+  const { icon: Icon, tone } = SYNC_STATUS_VIEW[status];
+  return (
+    <div role="status" className="flex items-start gap-2 text-sm leading-relaxed">
+      <Icon
+        aria-hidden="true"
+        className={`w-4 h-4 mt-1 shrink-0 ${tone} ${status === 'syncing' ? 'animate-spin motion-reduce:animate-none' : ''}`}
+      />
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        <p className={tone}>{describeExamSync(props)}</p>
+        {summary !== null && summary.noRoom > 0 && (
+          <p className="text-warn-ink">
+            {summary.noRoom} đề trên Cloud chưa tải về vì kho câu trên máy này đã đầy. Xóa bớt đề cũ
+            rồi đồng bộ lại; lưu ý xóa đề là xóa trên mọi máy.
+          </p>
+        )}
+        {summary !== null && summary.broken > 0 && (
+          <p className="text-warn-ink">
+            {summary.broken} đề trên Cloud bị thiếu dữ liệu. Mở app trên máy đã nạp đề đó để gửi lại.
+          </p>
+        )}
+      </div>
+    </div>
+  );
 };
 
 interface SyncStatusControlProps {

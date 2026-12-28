@@ -100,6 +100,9 @@ export function inferSubjectFromText(text: string): B00Subject | 'Khác' {
   return 'Khác';
 }
 
+/** Apps Script nhận được yêu cầu nhưng từ chối, khác với lỗi mạng. */
+export class AppsScriptRejectedError extends Error {}
+
 const REQUEST_TIMEOUT_MS = 60_000;
 /** File PDF base64 tới ~15 MB cần nhiều thời gian hơn trên mạng di động */
 const FILE_REQUEST_TIMEOUT_MS = 180_000;
@@ -161,7 +164,7 @@ export async function callB00AppsScript<T = Record<string, unknown>>(
   }
 
   if (data && data.status === 'error') {
-    throw new Error(String(data.message || 'Apps Script báo lỗi xử lý.'));
+    throw new AppsScriptRejectedError(String(data.message || 'Apps Script báo lỗi xử lý.'));
   }
 
   return data as T;
@@ -227,7 +230,9 @@ export async function pullCloudPayload(
     'getSyncData',
     { account: config.syncUser, pin: config.syncPin }
   );
-  if (res.ok === false) throw new Error(res.message || 'Apps Script từ chối đọc dữ liệu đồng bộ.');
+  if (res.ok === false) {
+    throw new AppsScriptRejectedError(res.message || 'Apps Script từ chối đọc dữ liệu đồng bộ.');
+  }
   if (res.status === 'empty' || !res.payload) return null;
   let parsed: unknown = res.payload;
   if (typeof parsed === 'string') {
@@ -254,7 +259,9 @@ export async function pushCloudPayload(
     'saveSyncData',
     { account: config.syncUser, pin: config.syncPin, payload }
   );
-  if (res.ok === false) throw new Error(res.message || 'Apps Script từ chối lưu dữ liệu đồng bộ.');
+  if (res.ok === false) {
+    throw new AppsScriptRejectedError(res.message || 'Apps Script từ chối lưu dữ liệu đồng bộ.');
+  }
 }
 
 export function normalizeDriveFilesResponse(rawFiles: unknown[]): DriveFileItem[] {
@@ -424,6 +431,69 @@ export function buildGeminiProExtractPrompt(file: DriveFileItem): string {
     file.subject
   );
 }
+
+/**
+ * Đoạn nâng cấp cho script đang chạy: chỉ nhận các tài khoản phụ chứa mảnh dữ liệu
+ * (xem utils/cloudChunks), mọi yêu cầu khác vẫn do doPost cũ xử lý.
+ */
+export const APPS_SCRIPT_CHUNK_SNIPPET = `// ===== NÂNG CẤP: lưu đề thi và dữ liệu lớn theo mảnh (mỗi mảnh dưới 40.000 ký tự) =====
+// Bước 1: dán toàn bộ đoạn này vào cuối file Apps Script đang dùng.
+// Bước 2: trong hàm doPost(e) có sẵn, thêm 2 dòng sau làm 2 dòng ĐẦU TIÊN:
+//     var b00Chunk = handleB00Chunk_(e);
+//     if (b00Chunk) return b00Chunk;
+// Bước 3: Deploy > Manage deployments > Edit > Version: New version > Deploy (URL /exec giữ nguyên).
+// Script không gắn với Google Sheet nào thì điền ID của Sheet vào dòng dưới.
+var B00_CHUNK_SPREADSHEET_ID = '';
+
+function handleB00Chunk_(e) {
+  var body;
+  try { body = JSON.parse(e.postData.contents); } catch (err) { return null; }
+  var account = String(body.account || '');
+  if (account.indexOf('--b00x-') < 0) return null;
+  if (body.action !== 'saveSyncData' && body.action !== 'getSyncData') return null;
+
+  var reply = function(data) {
+    return ContentService.createTextOutput(JSON.stringify(data))
+      .setMimeType(ContentService.MimeType.JSON);
+  };
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+    var book = B00_CHUNK_SPREADSHEET_ID
+      ? SpreadsheetApp.openById(B00_CHUNK_SPREADSHEET_ID)
+      : SpreadsheetApp.getActiveSpreadsheet();
+    if (!book) return reply({ status: 'error', message: 'Chưa điền B00_CHUNK_SPREADSHEET_ID.' });
+    var sheet = book.getSheetByName('B00_AppSync_Chunks');
+    if (!sheet) {
+      sheet = book.insertSheet('B00_AppSync_Chunks');
+      sheet.appendRow(['account', 'pinHash', 'payload', 'updatedAt']);
+    }
+    var pinHash = Utilities.base64Encode(Utilities.computeDigest(
+      Utilities.DigestAlgorithm.SHA_256, account + '|' + String(body.pin || '')));
+    var cell = sheet.getRange('A:A').createTextFinder(account).matchEntireCell(true).findNext();
+    var row = cell ? cell.getRow() : 0;
+    if (row && sheet.getRange(row, 2).getValue() !== pinHash) {
+      return reply({ status: 'error', message: 'Sai mã PIN đồng bộ.' });
+    }
+
+    if (body.action === 'getSyncData') {
+      if (!row) return reply({ status: 'empty' });
+      return reply({ status: 'ok', payload: JSON.parse(sheet.getRange(row, 3).getValue()) });
+    }
+
+    var payload = body.payload || {};
+    var text = JSON.stringify(payload);
+    if (text.length > 49000) return reply({ status: 'error', message: 'Mảnh dữ liệu vượt giới hạn một ô.' });
+    var values = [[account, pinHash, text, new Date()]];
+    if (row) sheet.getRange(row, 1, 1, 4).setValues(values);
+    else sheet.appendRow(values[0]);
+    return reply({ status: 'ok' });
+  } catch (err) {
+    return reply({ status: 'error', message: String((err && err.message) || err) });
+  } finally {
+    lock.releaseLock();
+  }
+}`;
 
 export const APPS_SCRIPT_SNIPPET = `// Hỗ trợ 6 action chuẩn: saveSyncData, getSyncData, logError, listDriveFiles, getCalendarEvents, getDriveFileBase64
 function listDriveFilesByFolders_(folderIds) {

@@ -291,6 +291,8 @@ export interface MemoryHack {
   /** Thẻ trích từ một câu trong đề: không hiện ở drawer tra nhanh vì có thể lộ đáp án. */
   sourceQuestionId?: string;
   custom?: boolean;
+  /** Mốc lưu lại gần nhất, để chọn bản mới hơn khi trộn hai máy. */
+  updatedAt?: number;
 }
 
 export interface DriveFileItem {
@@ -466,6 +468,10 @@ export interface ExamSession {
 
 /** Một bộ đề đã nạp. Câu hỏi nằm trong ngân hàng, nối qua `ArenaQuestion.examTitle`. */
 export interface ExamSetMeta {
+  /** Định danh khi đồng bộ; đề nạp từ bản cũ được cấp lúc mở app. */
+  id?: string;
+  /** Mốc sửa gần nhất, để chọn bản mới hơn khi trộn hai máy. */
+  updatedAt?: number;
   title: string;
   subject: B00Subject | null;
   minutes: number;

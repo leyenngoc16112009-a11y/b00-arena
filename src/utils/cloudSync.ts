@@ -1,4 +1,5 @@
 import { mergeApiKeys } from './appsScript';
+import { mergeHackStates, normalizeHackState } from './hackSync';
 import { mergeXpsStates, normalizeXpsPersistentState } from './xpsCourses';
 import { buildPdfSyncMetadata, mergePdfStates, normalizePdfPersistentState } from './pdfStorage';
 import {
@@ -36,6 +37,7 @@ function isBlank(value: unknown): boolean {
  * - `payload`: bản đầy đủ để đẩy lên.
  * - `patch`: chỉ những phần đã trộn, để áp dụng vào state của máy này.
  *
+ * Chỉ mục đề thi (`examSync`) luôn lấy bản trên cloud; useCloudSync trộn riêng từng đề.
  * Trường không có quy tắc trộn (Anki, Error Log...) giữ bản của máy này; nếu máy này
  * đang trống (thiết bị mới) thì nhận bản trên cloud.
  */
@@ -98,6 +100,15 @@ export function mergeCloudPayload(
         attempts.removed
       )
     );
+  }
+
+  if (Array.isArray(remote.customHacks) || isPlainObject(remote.customHacksRemoved)) {
+    const hacks = mergeHackStates(
+      normalizeHackState(local.customHacks, local.customHacksRemoved),
+      normalizeHackState(remote.customHacks, remote.customHacksRemoved)
+    );
+    patch.customHacks = hacks.items;
+    patch.customHacksRemoved = hacks.removed;
   }
 
   ADDITIVE_MAP_KEYS.forEach((key) => {

@@ -23,8 +23,6 @@ export const EXAM_ATTEMPTS_STORAGE_KEY = 'b00_exam_attempts_v1';
 export const EXAM_ATTEMPTS_REMOVED_KEY = 'b00_exam_attempts_removed_v1';
 /** Bằng nhật ký đúc kết để lượt nào còn trong lịch sử cũng còn phần đúc kết. */
 const MAX_ATTEMPTS = MAX_JOURNAL_ENTRIES;
-/** Payload đồng bộ chỉ mang các lượt gần nhất; máy nào đã có lượt cũ hơn vẫn giữ. */
-const MAX_SYNCED_ATTEMPTS = 20;
 const MAX_REMOVED = 300;
 
 /* ---------- Điểm của một lượt ---------- */
@@ -331,7 +329,7 @@ export function mergeAttemptStates(
 
 export function buildAttemptSyncPayload(state: ExamAttemptState): Record<string, unknown> {
   return {
-    items: state.items.slice(0, MAX_SYNCED_ATTEMPTS).map(packAttempt),
+    items: state.items.map(packAttempt),
     removed: state.removed,
   };
 }

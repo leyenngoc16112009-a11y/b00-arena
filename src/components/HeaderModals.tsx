@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { PersistentConfig } from '../types/b00';
 import type { AppModuleId } from './HubDashboardWorkspace';
-import { isValidAppsScriptUrl } from '../utils/appsScript';
+import { APPS_SCRIPT_CHUNK_SNIPPET, isValidAppsScriptUrl } from '../utils/appsScript';
 import { NAV_AREAS } from '../data/navigation';
 import {
   buildConfigShareUrl,
@@ -48,6 +48,7 @@ interface SettingsModalProps {
   onSaveApiKey: (field: ApiKeyField, value: string) => boolean;
   /** Gọi khi đã nhập xong key, để đồng bộ nền không đẩy key đang gõ dở. */
   onApiKeysEdited: () => void;
+  examSyncStatus: React.ReactNode;
   onImportConfigPackage: (raw: string) => void;
   onForcePwaUpdate: () => Promise<void>;
   onExportBackup: (includeApiKeys: boolean) => void;
@@ -78,6 +79,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdateConfig,
   onSaveApiKey,
   onApiKeysEdited,
+  examSyncStatus,
   onImportConfigPackage,
   onForcePwaUpdate,
   onExportBackup,
@@ -518,6 +520,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
             </div>
 
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold">Đồng bộ bộ đề đã nạp</h3>
+              {examSyncStatus}
+              <button
+                type="button"
+                onClick={() => {
+                  void copyTextSafe(APPS_SCRIPT_CHUNK_SNIPPET);
+                  onNotify('Đã copy mã nâng cấp. Dán vào Apps Script và làm theo 3 bước ở đầu đoạn mã.');
+                }}
+                className="nb-btn nb-btn-soft min-h-[44px] px-3"
+              >
+                <Copy className="w-4 h-4" aria-hidden="true" />
+                <span>Copy mã nâng cấp Apps Script</span>
+              </button>
+              <p className="text-2xs text-ink-muted leading-relaxed">
+                Chỉ cần nâng cấp khi dòng trạng thái báo Apps Script chưa lưu được đề thi.
+              </p>
+            </div>
+
             <div>
               <label className="block text-2xs text-ink mb-1 font-semibold">
                 Link Sheet tổng 2K9 XPS (<code className="font-mono font-normal">xpsMasterSheetUrl</code>):
@@ -696,6 +717,7 @@ interface CloudSyncModalProps {
   config: PersistentConfig;
   syncBusy: boolean;
   syncError: string;
+  examSyncStatus: React.ReactNode;
   onUpdateConfig: (next: PersistentConfig) => void;
   onSyncPush: () => Promise<void>;
   onSyncPull: () => Promise<void>;
@@ -710,6 +732,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   config,
   syncBusy,
   syncError,
+  examSyncStatus,
   onUpdateConfig,
   onSyncPush,
   onSyncPull,
@@ -784,9 +807,11 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               )}
             </div>
             <div className="text-2xs text-ink-muted">
-              Khóa đồng bộ: <span className="font-mono font-semibold">B00_AppSync</span> · Đồng bộ trang đang đọc, đánh dấu, highlight, thư mục Drive, công thức ghim, thẻ Anki và Error_Log. File PDF chỉ nằm trên từng máy.
+              Khóa đồng bộ: <span className="font-mono font-semibold">B00_AppSync</span> · Đồng bộ trang đang đọc, đánh dấu, highlight, thư mục Drive, công thức ghim, thẻ Anki, Error_Log, bộ đề đã nạp kèm ảnh, lịch sử làm bài và Knowledge Pack. File PDF chỉ nằm trên từng máy.
             </div>
           </div>
+
+          {examSyncStatus}
 
           {syncError && (
             <div role="alert" className="p-3.5 rounded-lg bg-danger-soft border border-danger text-danger-ink">

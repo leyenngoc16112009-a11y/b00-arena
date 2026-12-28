@@ -158,6 +158,8 @@ interface AddExamPanelProps {
   freeSlots: number;
   onSave: (items: ArenaQuestion[], meta: ExamSetMeta) => void;
   onDeleteExam: (title: string) => void;
+  /** Dòng trạng thái đồng bộ đề lên Cloud. */
+  syncStatus: React.ReactNode;
   /** Thẻ đang có trong Cheat Sheet Hub, để không nạp trùng. */
   hacks: MemoryHack[];
   onSaveKnowledge: (hacks: MemoryHack[]) => void;
@@ -171,6 +173,7 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
   freeSlots,
   onSave,
   onDeleteExam,
+  syncStatus,
   hacks,
   onSaveKnowledge,
   onOpenExam,
@@ -1061,6 +1064,7 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
 
       <section className="nb-card p-4 sm:p-6 space-y-3">
         <h2 className="text-base font-bold">Đề đã lưu</h2>
+        {syncStatus}
         {examSets.length === 0 ? (
           <p className="text-sm text-ink-muted">Chưa có đề nào. Nhập đề đầu tiên ở phía trên.</p>
         ) : (

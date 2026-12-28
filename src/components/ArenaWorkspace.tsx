@@ -51,6 +51,8 @@ interface ArenaWorkspaceProps extends DebriefActions {
   onAddQuestions: (items: ArenaQuestion[]) => void;
   onSaveExam: (items: ArenaQuestion[], meta: ExamSetMeta) => void;
   onDeleteExam: (title: string) => void;
+  /** Dòng trạng thái đồng bộ đề lên Cloud. */
+  syncStatus: React.ReactNode;
   /** Thẻ đang có trong Cheat Sheet Hub, để Knowledge Pack không nạp trùng. */
   hacks: MemoryHack[];
   onSaveKnowledge: (hacks: MemoryHack[]) => void;
@@ -79,6 +81,7 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
   onAddQuestions,
   onSaveExam,
   onDeleteExam,
+  syncStatus,
   hacks,
   onSaveKnowledge,
   onOpenFormulaForSubject,
@@ -252,6 +255,7 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
           freeSlots={freeSlots}
           onSave={onSaveExam}
           onDeleteExam={onDeleteExam}
+          syncStatus={syncStatus}
           hacks={hacks}
           onSaveKnowledge={onSaveKnowledge}
           onOpenExam={(examTitle, mode) => openExam({ exam: mode === 'exam', examTitle }, mode)}

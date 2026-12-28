@@ -29,9 +29,57 @@ async function withStore<T>(
   }
 }
 
+/** 300KB tính trên chuỗi base64, dạng ảnh được gửi lên Cloud. */
+const MAX_IMAGE_BYTES = (300 * 1024 * 3) / 4;
+const MAX_IMAGE_WIDTH = 1000;
+const JPEG_QUALITY = 0.75;
+
+/** Thu nhỏ ảnh quá nặng thành JPEG; ảnh nhẹ hoặc trình duyệt không vẽ được thì giữ nguyên. */
+export async function compressExamImage(blob: Blob): Promise<Blob> {
+  if (blob.size <= MAX_IMAGE_BYTES) return blob;
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, MAX_IMAGE_WIDTH / img.naturalWidth);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return blob;
+    // JPEG không có nền trong suốt: hình nét đen sẽ mất hút nếu không lót trắng
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const small = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY)
+    );
+    return small && small.size < blob.size ? small : blob;
+  } catch {
+    return blob;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+const storedListeners = new Set<(id: string) => void>();
+
+/** Báo khi một ảnh vừa được tải từ Cloud về, để câu đang mở hiện ảnh ngay. */
+export function onExamImageStored(listener: (id: string) => void): () => void {
+  storedListeners.add(listener);
+  return () => void storedListeners.delete(listener);
+}
+
+export async function putExamImage(id: string, blob: Blob): Promise<void> {
+  await withStore('readwrite', (store) => void store.put(blob, id));
+  storedListeners.forEach((listener) => listener(id));
+}
+
 export async function saveExamImage(blob: Blob): Promise<string> {
   const id = `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  await withStore('readwrite', (store) => void store.put(blob, id));
+  const compact = await compressExamImage(blob);
+  await withStore('readwrite', (store) => void store.put(compact, id));
   return id;
 }
 

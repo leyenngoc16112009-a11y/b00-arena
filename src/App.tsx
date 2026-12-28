@@ -56,7 +56,11 @@ import {
 } from './utils/appsScript';
 import { onGeminiRetry } from './utils/geminiClient';
 import { hasCloudSyncAccount, useCloudSync } from './utils/useCloudSync';
-import { SYNC_STATUS_VIEW, SyncStatusControl } from './components/SyncStatusControl';
+import {
+  ExamSyncStatus,
+  SYNC_STATUS_VIEW,
+  SyncStatusControl,
+} from './components/SyncStatusControl';
 import {
   applyConfigPatch,
   decodeConfigPackage,
@@ -90,6 +94,23 @@ import {
 } from './utils/examDebrief';
 import { askFormulaExplanation } from './utils/geminiStudyTasks';
 import { deleteExamImages } from './utils/examImages';
+import {
+  MAX_CUSTOM_QUESTIONS,
+  addQuestions,
+  mergeLibrary,
+  normalizeLibrary,
+  removeExam,
+  saveExam,
+  type ExamDoc,
+  type ExamLibrary,
+} from './utils/examLibrary';
+import {
+  addHacks,
+  mergeHackStates,
+  normalizeHackState,
+  removeHack,
+  type HackState,
+} from './utils/hackSync';
 import { collectImageIds } from './utils/examImportFiles';
 import { loadExamSession } from './utils/examSession';
 import { useTodayIso } from './utils/useTodayIso';
@@ -149,9 +170,6 @@ type ThemeMode = 'dark' | 'light';
 
 const FOCUS_DEFAULT_SEC = 45 * 60;
 
-/** Giới hạn ngân hàng câu tự thêm để không tràn localStorage. */
-const MAX_CUSTOM_QUESTIONS = 600;
-
 const STORAGE_KEYS = {
   customFormulas: 'b00_custom_formulas_v1',
   pinnedIds: 'b00_pinned_formulas_v1',
@@ -167,6 +185,7 @@ const STORAGE_KEYS = {
   microQuestions: 'b00_micro_questions_v1',
   completedLessons: 'b00_completed_lessons_v1',
   customHacks: 'b00_custom_hacks_v1',
+  customHacksRemoved: 'b00_custom_hacks_removed_v1',
   customArenaQuestions: 'b00_custom_arena_questions_v1',
   retestStreaks: 'b00_retest_streaks_v1',
   retestSchedule: 'b00_retest_schedule_v1',
@@ -178,6 +197,7 @@ const STORAGE_KEYS = {
   examSchedule: EXAM_SCHEDULE_STORAGE_KEY,
   plannerProgress: PLANNER_PROGRESS_STORAGE_KEY,
   examSets: 'b00_exam_sets_v1',
+  examSetsRemoved: 'b00_exam_sets_removed_v1',
   examJournal: EXAM_JOURNAL_STORAGE_KEY,
 } as const;
 
@@ -324,8 +344,11 @@ export default function App() {
   const [completedLessonIds, setCompletedLessonIds] = useState<string[]>(() =>
     readLocalJson<string[]>(STORAGE_KEYS.completedLessons, [])
   );
-  const [customHacks, setCustomHacks] = useState<MemoryHack[]>(() =>
-    readLocalJson<MemoryHack[]>(STORAGE_KEYS.customHacks, [])
+  const [{ items: customHacks, removed: removedHacks }, setHackState] = useState<HackState>(() =>
+    normalizeHackState(
+      readLocalJson<unknown>(STORAGE_KEYS.customHacks, []),
+      readLocalJson<unknown>(STORAGE_KEYS.customHacksRemoved, {})
+    )
   );
   const [xpsState, setXpsState] = useState<XpsPersistentState>(() =>
     loadXpsPersistentState()
@@ -353,9 +376,18 @@ export default function App() {
   const [examSchedule, setExamSchedule] = useState<ExamScheduleState>(loadExamSchedule);
   const [plannerProgress, setPlannerProgress] =
     useState<PlannerProgressState>(loadPlannerProgress);
-  const [examMetas, setExamMetas] = useState<Record<string, ExamSetMeta>>(() =>
-    readLocalJson<Record<string, ExamSetMeta>>(STORAGE_KEYS.examSets, {})
+  const [examLibrary, setExamLibrary] = useState<ExamLibrary>(() =>
+    normalizeLibrary({
+      questions: readLocalJson<ArenaQuestion[]>(STORAGE_KEYS.customArenaQuestions, []),
+      metas: readLocalJson<Record<string, ExamSetMeta>>(STORAGE_KEYS.examSets, {}),
+      removed: readLocalJson<Record<string, number>>(STORAGE_KEYS.examSetsRemoved, {}),
+    })
   );
+  const {
+    questions: customArenaQuestions,
+    metas: examMetas,
+    removed: removedExams,
+  } = examLibrary;
   const [examAttempts, setExamAttempts] = useState<ExamAttemptState>(loadAttemptState);
   const [savedJournal, setExamJournal] = useState<ExamJournal>(loadExamJournal);
   const examJournal = useMemo(
@@ -378,9 +410,6 @@ export default function App() {
   );
   const [ankiCards, setAnkiCards] = useState<AnkiCard[]>(() =>
     readLocalJson<AnkiCard[]>(STORAGE_KEYS.ankiCards, [])
-  );
-  const [customArenaQuestions, setCustomArenaQuestions] = useState<ArenaQuestion[]>(() =>
-    readLocalJson<ArenaQuestion[]>(STORAGE_KEYS.customArenaQuestions, [])
   );
   const [aiExplanations, setAiExplanations] = useState<
     Record<string, FormulaAiExplanation>
@@ -499,9 +528,10 @@ export default function App() {
 
   useEffect(() => {
     try {
+      window.localStorage.setItem(STORAGE_KEYS.customHacksRemoved, JSON.stringify(removedHacks));
       window.localStorage.setItem(STORAGE_KEYS.customHacks, JSON.stringify(customHacks));
     } catch { /* ignore */ }
-  }, [customHacks]);
+  }, [customHacks, removedHacks]);
 
   useEffect(() => {
     saveXpsPersistentState(xpsState);
@@ -569,9 +599,10 @@ export default function App() {
 
   useEffect(() => {
     try {
+      window.localStorage.setItem(STORAGE_KEYS.examSetsRemoved, JSON.stringify(removedExams));
       window.localStorage.setItem(STORAGE_KEYS.examSets, JSON.stringify(examMetas));
     } catch { /* ignore */ }
-  }, [examMetas]);
+  }, [examMetas, removedExams]);
 
   useEffect(() => {
     try {
@@ -652,36 +683,8 @@ export default function App() {
   );
 
   const addArenaQuestions = useCallback((items: ArenaQuestion[]) => {
-    setCustomArenaQuestions((prev) => [...items, ...prev].slice(0, MAX_CUSTOM_QUESTIONS));
+    setExamLibrary((prev) => addQuestions(prev, items));
   }, []);
-
-  const handleSaveExam = useCallback(
-    (items: ArenaQuestion[], meta: ExamSetMeta) => {
-      addArenaQuestions(items);
-      setExamMetas((prev) => ({ ...prev, [meta.title]: meta }));
-    },
-    [addArenaQuestions]
-  );
-
-  const handleDeleteExam = useCallback(
-    (title: string) => {
-      const removed = customArenaQuestions.filter((q) => q.examTitle === title);
-      const ids = new Set(removed.map((q) => q.id));
-      const stillUsed = collectImageIds(customArenaQuestions.filter((q) => !ids.has(q.id)));
-      void deleteExamImages(
-        [...collectImageIds(removed)].filter((id) => !stillUsed.has(id))
-      ).catch(() => undefined);
-      setExamMetas((prev) =>
-        Object.fromEntries(Object.entries(prev).filter(([key]) => key !== title))
-      );
-      setCustomArenaQuestions((prev) => prev.filter((q) => !ids.has(q.id)));
-      setRetestSchedule((prev) =>
-        Object.fromEntries(Object.entries(prev).filter(([id]) => !ids.has(id)))
-      );
-      showToast(`Đã xóa đề "${title}".`);
-    },
-    [customArenaQuestions, showToast]
-  );
 
   const loggedQuestionIds = useMemo(
     () => new Set(errorLogs.flatMap((e) => (e.questionId && !e.resolved ? [e.questionId] : []))),
@@ -960,6 +963,7 @@ export default function App() {
       pinnedIds,
       customFormulas,
       customHacks,
+      customHacksRemoved: removedHacks,
       ankiCards,
       errorLogs: errorLogs.slice(0, 120),
       retestSchedule,
@@ -982,6 +986,7 @@ export default function App() {
       pinnedIds,
       customFormulas,
       customHacks,
+      removedHacks,
       ankiCards,
       errorLogs,
       retestSchedule,
@@ -1021,8 +1026,8 @@ export default function App() {
       setPinnedIds(normalizePinnedFormulaIds(parsed.pinnedIds as string[]));
     if (Array.isArray(parsed.customFormulas))
       setCustomFormulas(parsed.customFormulas as FormulaItem[]);
-    if (Array.isArray(parsed.customHacks))
-      setCustomHacks(parsed.customHacks as MemoryHack[]);
+    const incomingHacks = normalizeHackState(parsed.customHacks, parsed.customHacksRemoved);
+    setHackState((prev) => mergeHackStates(prev, incomingHacks));
     if (Array.isArray(parsed.ankiCards)) setAnkiCards(parsed.ankiCards as AnkiCard[]);
     if (Array.isArray(parsed.errorLogs))
       setErrorLogs(parsed.errorLogs as ErrorLogEntry[]);
@@ -1117,9 +1122,21 @@ export default function App() {
     setPersistentConfig((prev) => ({ ...prev, lastSyncAt: nowStr }));
   }, []);
 
+  const latestExamLibraryRef = useRef(examLibrary);
+  useEffect(() => {
+    latestExamLibraryRef.current = examLibrary;
+  }, [examLibrary]);
+  const mergeExams = useCallback(
+    (docs: ExamDoc[], removed: Record<string, number>) =>
+      setExamLibrary((prev) => mergeLibrary(prev, docs, removed)),
+    []
+  );
+
   const {
     status: syncStatus,
     error: syncError,
+    examSummary,
+    examProgress,
     requestSync: triggerBackgroundCloudSync,
     syncNow,
     pullAll,
@@ -1127,9 +1144,54 @@ export default function App() {
     config: persistentConfig,
     getPayload: () => latestSyncPayloadRef.current,
     applyPayload: applySyncPayload,
+    getExamLibrary: () => latestExamLibraryRef.current,
+    mergeExams,
     onSynced: markSynced,
   });
   const syncBusy = syncStatus === 'syncing';
+  const examSyncStatus = (
+    <ExamSyncStatus
+      status={syncStatus}
+      summary={examSummary}
+      progress={examProgress}
+      error={syncError}
+    />
+  );
+
+  /** Câu biến thể và câu tạo từ video không thuộc đề nào nhưng vẫn đi theo Cloud Sync. */
+  const handlePushArenaQuestions = useCallback(
+    (items: ArenaQuestion[]) => {
+      addArenaQuestions(items);
+      triggerBackgroundCloudSync();
+    },
+    [addArenaQuestions, triggerBackgroundCloudSync]
+  );
+
+  const handleSaveExam = useCallback(
+    (items: ArenaQuestion[], meta: ExamSetMeta) => {
+      setExamLibrary((prev) => saveExam(prev, items, meta));
+      triggerBackgroundCloudSync();
+    },
+    [triggerBackgroundCloudSync]
+  );
+
+  const handleDeleteExam = useCallback(
+    (title: string) => {
+      const removed = customArenaQuestions.filter((q) => q.examTitle === title);
+      const ids = new Set(removed.map((q) => q.id));
+      const stillUsed = collectImageIds(customArenaQuestions.filter((q) => !ids.has(q.id)));
+      void deleteExamImages(
+        [...collectImageIds(removed)].filter((id) => !stillUsed.has(id))
+      ).catch(() => undefined);
+      setExamLibrary((prev) => removeExam(prev, title));
+      setRetestSchedule((prev) =>
+        Object.fromEntries(Object.entries(prev).filter(([id]) => !ids.has(id)))
+      );
+      triggerBackgroundCloudSync();
+      showToast(`Đã xóa đề "${title}".`);
+    },
+    [customArenaQuestions, showToast, triggerBackgroundCloudSync]
+  );
 
   const handleSaveSettings = useCallback(
     (next: PersistentConfig) => {
@@ -1242,7 +1304,7 @@ export default function App() {
   /** Thẻ Knowledge Pack nằm chung kho với mẹo tự thêm nên đi theo Cloud Sync sẵn có. */
   const handleSaveKnowledge = useCallback(
     (hacks: MemoryHack[]) => {
-      setCustomHacks((prev) => [...hacks, ...prev]);
+      setHackState((prev) => addHacks(prev, hacks));
       triggerBackgroundCloudSync();
     },
     [triggerBackgroundCloudSync]
@@ -1271,7 +1333,7 @@ export default function App() {
         topic: top?.topic,
         rule,
       };
-      setCustomHacks((prev) => [lesson, ...prev.filter((h) => h.id !== lesson.id)]);
+      setHackState((prev) => addHacks(prev, [lesson]));
       triggerBackgroundCloudSync();
       showToast('Đã lưu vào Nhật Ký Đúc Kết và Cheat Sheet #RútKinhNghiệm.');
     },
@@ -1534,14 +1596,15 @@ export default function App() {
     questions: allArenaQuestions,
     onSaveHackToAnki: handleSaveHackToAnki,
     onAddCustomHack: (hack: Omit<MemoryHack, 'id' | 'custom'>) => {
-      setCustomHacks((prev) => [
-        { ...hack, id: `hack_custom_${Date.now()}`, custom: true },
-        ...prev,
-      ]);
+      setHackState((prev) =>
+        addHacks(prev, [{ ...hack, id: `hack_custom_${Date.now()}`, custom: true }])
+      );
+      triggerBackgroundCloudSync();
       showToast(`Đã lưu mẹo nhớ "${hack.title}".`);
     },
     onDeleteCustomHack: (id: string) => {
-      setCustomHacks((prev) => prev.filter((h) => h.id !== id));
+      setHackState((prev) => removeHack(prev, id));
+      triggerBackgroundCloudSync();
       setPinnedIds((prev) => prev.filter((pid) => pid !== id));
       showToast('Đã xóa mẹo nhớ tự thêm.');
     },
@@ -1925,7 +1988,7 @@ export default function App() {
                 [lessonId]: [...(prev[lessonId] ?? []), ...items].slice(-40),
               }))
             }
-            onPushQuestionsToArena={addArenaQuestions}
+            onPushQuestionsToArena={handlePushArenaQuestions}
             onToggleLessonCompleted={(lessonId) => {
               setCompletedLessonIds((prev) => {
                 const exists = prev.includes(lessonId);
@@ -1968,7 +2031,7 @@ export default function App() {
             }
             onAddAnkiCardsBatch={handleAddAnkiCardsBatch}
             onSaveConceptToAnki={handleSaveConceptToAnki}
-            onPushQuestionsToArena={addArenaQuestions}
+            onPushQuestionsToArena={handlePushArenaQuestions}
             onOpenFormulaForSubject={handleOpenFormulaForSubject}
             onOpenSettings={() => setSettingsOpen(true)}
             onTriggerBackgroundSync={triggerBackgroundCloudSync}
@@ -1989,11 +2052,12 @@ export default function App() {
             journal={examJournal}
             loggedIds={loggedQuestionIds}
             freeSlots={MAX_CUSTOM_QUESTIONS - customArenaQuestions.length}
-            onAddQuestions={addArenaQuestions}
+            onAddQuestions={handlePushArenaQuestions}
             onSaveExam={handleSaveExam}
             hacks={allHacks}
             onSaveKnowledge={handleSaveKnowledge}
             onDeleteExam={handleDeleteExam}
+            syncStatus={examSyncStatus}
             onOpenFormulaForSubject={handleOpenFormulaForSubject}
             onExamLockChange={setArenaExamLocked}
             onStartSolving={handleArenaStartSolving}
@@ -2089,7 +2153,7 @@ export default function App() {
             onUpdatePdfRecord={handleUpdatePdfRecord}
             onSaveConceptToAnki={handleSaveConceptToAnki}
             onAddAnkiCardsBatch={handleAddAnkiCardsBatch}
-            onPushQuestionsToArena={addArenaQuestions}
+            onPushQuestionsToArena={handlePushArenaQuestions}
             onSyncPush={handleSyncPush}
             onSyncPull={handleSyncPull}
             syncBusy={syncBusy}
@@ -2200,6 +2264,7 @@ export default function App() {
         onUpdateConfig={handleSaveSettings}
         onSaveApiKey={handleSaveApiKey}
         onApiKeysEdited={triggerBackgroundCloudSync}
+        examSyncStatus={examSyncStatus}
         onImportConfigPackage={handleImportConfigPackage}
         onForcePwaUpdate={handleForcePwaUpdate}
         onExportBackup={handleExportJsonBackup}
@@ -2213,6 +2278,7 @@ export default function App() {
         config={persistentConfig}
         syncBusy={syncBusy}
         syncError={syncError}
+        examSyncStatus={examSyncStatus}
         onUpdateConfig={setPersistentConfig}
         onSyncPush={handleSyncPush}
         onSyncPull={handleSyncPull}

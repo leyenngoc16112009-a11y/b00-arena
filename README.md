@@ -18,3 +18,18 @@ View your app in AI Studio: https://ai.studio/apps/5cecd0be-cd49-4aa5-b0bc-7b8f8
 2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
 3. Run the app:
    `npm run dev`
+
+## Đồng bộ bộ đề qua Google Apps Script
+
+Bộ đề đã nạp (kèm ảnh), lịch sử làm bài và Knowledge Pack đi theo Cloud Sync `B00_AppSync`.
+
+- Mỗi đề và mỗi ảnh được nén rồi cắt thành mảnh dưới 40.000 ký tự, mỗi mảnh là một dòng riêng trên Sheet với tên tài khoản dạng `<tài khoản>--b00x-...`. Đừng sửa hay xóa các dòng này.
+- App dùng lại hai action `saveSyncData` và `getSyncData`, và tự thử script trước khi ghi đề. Script đang chạy tốt thì không cần làm gì.
+- Nếu app báo "Apps Script chưa lưu được đề thi":
+  1. Vào **Cài đặt**, bấm **Copy mã nâng cấp Apps Script** (nguồn: `APPS_SCRIPT_CHUNK_SNIPPET` trong `src/utils/appsScript.ts`) và dán vào cuối file script.
+  2. Thêm 2 dòng sau vào đầu hàm `doPost(e)` có sẵn:
+     ```js
+     var b00Chunk = handleB00Chunk_(e);
+     if (b00Chunk) return b00Chunk;
+     ```
+  3. **Deploy > Manage deployments > Edit > New version > Deploy**. URL `/exec` giữ nguyên.

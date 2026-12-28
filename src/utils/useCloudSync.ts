@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PersistentConfig } from '../types/b00';
-import { UnreadableCloudPayloadError, pullCloudPayload, pushCloudPayload } from './appsScript';
+import { UnreadableCloudPayloadError } from './appsScript';
+import { pullFullPayload, pushFullPayload } from './cloudChunks';
 import { mergeCloudPayload } from './cloudSync';
+import type { ExamDoc, ExamLibrary } from './examLibrary';
+import { readExamIndex, syncExams, type ExamSyncSummary } from './examSync';
 
 export type CloudSyncStatus = 'idle' | 'pending' | 'syncing' | 'synced' | 'error';
 
@@ -41,6 +44,9 @@ interface UseCloudSyncOptions {
   getPayload: () => SyncPayload;
   /** Áp dữ liệu từ cloud vào state của app. */
   applyPayload: (payload: SyncPayload) => void;
+  getExamLibrary: () => ExamLibrary;
+  /** Trộn đề tải từ cloud vào kho đề của app. */
+  mergeExams: (docs: ExamDoc[], removed: Record<string, number>) => void;
   onSynced: () => void;
 }
 
@@ -57,6 +63,8 @@ export function useCloudSync(options: UseCloudSyncOptions) {
   const enabled = hasCloudSyncAccount(options.config);
   const [status, setStatus] = useState<CloudSyncStatus>(() => (readPending() ? 'pending' : 'idle'));
   const [error, setError] = useState('');
+  const [examSummary, setExamSummary] = useState<ExamSyncSummary | null>(null);
+  const [examProgress, setExamProgress] = useState('');
 
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
   const editSeqRef = useRef(0);
@@ -78,6 +86,7 @@ export function useCloudSync(options: UseCloudSyncOptions) {
         setStatus('error');
         throw err;
       } finally {
+        setExamProgress('');
         lastRunAtRef.current = Date.now();
       }
     });
@@ -90,6 +99,34 @@ export function useCloudSync(options: UseCloudSyncOptions) {
     timerRef.current = null;
   }, []);
 
+  /** Đồng bộ từng đề sau khi payload chính đã xong. Trả về true nếu còn đề cần gửi lên. */
+  const runExams = useCallback(async (remote: SyncPayload | null, write: boolean) => {
+    const { config, getExamLibrary, mergeExams } = optionsRef.current;
+    const result = await syncExams({
+      config,
+      index: readExamIndex(remote?.examSync),
+      library: getExamLibrary(),
+      write,
+      onMerge: mergeExams,
+      onProgress: setExamProgress,
+    });
+    if (result.patchIndex) {
+      // Gửi đề có thể mất cả phút: đọc lại để không đè lên thay đổi máy khác vừa ghi
+      const latest = await pullFullPayload(config);
+      const local = optionsRef.current.getPayload();
+      const payload = latest ? mergeCloudPayload(local, latest).payload : local;
+      await pushFullPayload(config, {
+        ...payload,
+        examSync: result.patchIndex(readExamIndex(latest?.examSync)),
+      });
+      // Dọn rác không xong cũng không ảnh hưởng dữ liệu
+      await result.cleanUp().catch(() => undefined);
+    }
+    setExamSummary(result.summary);
+    if (result.error) throw result.error;
+    return result.needsUpload;
+  }, []);
+
   /** Đọc cloud -> trộn -> ghi. `overwriteUnreadable` chỉ dùng khi người học chủ động bấm. */
   const syncNow = useCallback(
     (overwriteUnreadable = false): Promise<void> => {
@@ -97,7 +134,7 @@ export function useCloudSync(options: UseCloudSyncOptions) {
       return runExclusive(async () => {
         const { config } = optionsRef.current;
         const seqAtStart = editSeqRef.current;
-        const remote = await pullCloudPayload(config).catch((err: unknown) => {
+        const remote = await pullFullPayload(config).catch((err: unknown) => {
           if (overwriteUnreadable && err instanceof UnreadableCloudPayloadError) return null;
           throw err;
         });
@@ -107,11 +144,12 @@ export function useCloudSync(options: UseCloudSyncOptions) {
           optionsRef.current.applyPayload(merged.patch);
           payload = merged.payload;
         }
-        await pushCloudPayload(config, payload);
+        await pushFullPayload(config, payload);
+        await runExams(remote, true);
         if (editSeqRef.current === seqAtStart) writePending(false);
       });
     },
-    [clearTimer, runExclusive]
+    [clearTimer, runExams, runExclusive]
   );
 
   const schedule = useCallback(
@@ -150,28 +188,36 @@ export function useCloudSync(options: UseCloudSyncOptions) {
     );
   }, [schedule]);
 
-  /** Chỉ đọc cloud và trộn vào máy này, không ghi. */
+  /** Chỉ đọc cloud và trộn vào máy này; có đề chưa lên cloud thì hẹn một lượt ghi. */
   const refresh = useCallback(
     () =>
       runExclusive(async () => {
         const { config, getPayload, applyPayload } = optionsRef.current;
-        const remote = await pullCloudPayload(config);
+        const remote = await pullFullPayload(config);
         if (remote) applyPayload(mergeCloudPayload(getPayload(), remote).patch);
+        if (await runExams(remote, false)) {
+          writePending(true);
+          if (timerRef.current === null) schedule(EDIT_DELAY_MS);
+        }
       }),
-    [runExclusive]
+    [runExams, runExclusive, schedule]
   );
 
   /** Nạp nguyên bản trên cloud (nút Pull). Trả về false khi cloud còn trống. */
   const pullAll = useCallback(async (): Promise<boolean> => {
     let found = false;
     await runExclusive(async () => {
-      const remote = await pullCloudPayload(optionsRef.current.config);
+      const remote = await pullFullPayload(optionsRef.current.config);
       if (!remote) return;
       found = true;
       optionsRef.current.applyPayload(remote);
+      if (await runExams(remote, false)) {
+        writePending(true);
+        if (timerRef.current === null) schedule(EDIT_DELAY_MS);
+      }
     });
     return found;
-  }, [runExclusive]);
+  }, [runExams, runExclusive, schedule]);
 
   // Mở app hoặc đổi tài khoản: lấy tiến độ mới nhất; còn thay đổi treo thì đẩy bù luôn
   const accountKey = enabled
@@ -217,6 +263,8 @@ export function useCloudSync(options: UseCloudSyncOptions) {
   return {
     status: enabled ? status : ('idle' as const),
     error,
+    examSummary,
+    examProgress,
     requestSync,
     syncNow,
     pullAll,
