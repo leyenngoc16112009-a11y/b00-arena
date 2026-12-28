@@ -237,6 +237,7 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
           examSets={examSets}
           journal={journal}
           history={history}
+          onDeleteExam={onDeleteExam}
           onSaveAttempt={onSaveAttempt}
           onOpenHistory={() => onSectionChange('history')}
           onExamLockChange={handleLockChange}

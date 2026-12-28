@@ -36,6 +36,10 @@ export interface KnowledgeItem {
 }
 
 export interface ParsedPack extends ParsedExam {
+  /** Tên file, để đặt tên khi JSON không ghi tên đề. */
+  sourceName: string;
+  /** Id ghi trong file; rỗng khi file không có. */
+  fileId: string;
   knowledge: KnowledgeItem[];
   minutes: number | null;
 }
@@ -115,6 +119,7 @@ function isKnowledgeRaw(it: Raw): boolean {
 }
 
 interface PackPart {
+  id: string;
   title: string;
   minutes: number;
   subject: unknown;
@@ -128,6 +133,7 @@ function readPart(root: unknown): PackPart {
   if (Array.isArray(root)) {
     const items = list(root);
     return {
+      id: '',
       title: '',
       minutes: 0,
       subject: undefined,
@@ -148,6 +154,8 @@ function readPart(root: unknown): PackPart {
   const text = (...keys: string[]) => pickText(exam, ...keys) || pickText(outer, ...keys);
   const single = pick(outer, ...QUESTION_KEYS) !== undefined;
   return {
+    // Một câu đứng riêng thì `id` là số câu, không phải id đề
+    id: single ? '' : text('examId', 'exam_id', 'id'),
     title: text('title', 'exam_title', 'examTitle', 'ten_de'),
     minutes: Number(text('minutes', 'durationMinutes', 'duration_minutes', 'duration', 'thoi_gian').match(/\d+/)?.[0]) || 0,
     subject: pick(exam, 'subject', 'mon', 'mon_hoc') ?? pick(outer, 'subject', 'mon', 'mon_hoc'),
@@ -203,10 +211,65 @@ function dropRepeats(items: Raw[]): Raw[] {
   });
 }
 
-/** Đọc cả format cũ lẫn 'b00-pack-v2', nối mọi phần theo đúng thứ tự dán. */
-export function parseExamPack(raw: string, fallbackSubject: B00Subject): ParsedPack {
-  const parts = parseJsonBlocks(raw).map(readPart);
-  const subject = resolveSubject(parts.find((p) => p.subject)?.subject, fallbackSubject);
+/** "Đề 05 - phần 2" và "de-05_phan-1" về cùng một tên gốc với phần còn lại của đề. */
+function getPartBase(name: string): string {
+  return toKey(
+    normalizeSearchText(name).replace(/(?:^|[\s_(\[-]+)(?:phan|part)[\s_-]*\d+(?:\s*\/\s*\d+)?[\s)\]]*$/, '')
+  );
+}
+
+interface PackGroup {
+  sourceName: string;
+  base: string;
+  title: string;
+  id: string;
+  parts: PackPart[];
+}
+
+/**
+ * Đọc cả format cũ lẫn 'b00-pack-v2'. Mỗi đề ra một gói riêng; chỉ các phần của cùng một đề
+ * (cùng file hoặc file "phần 1", "phần 2", và không khác tên hay id) mới được nối lại.
+ */
+export function parseExamPacks(
+  sources: { name: string; text: string }[],
+  guessSubject: (name: string, content: string) => B00Subject
+): ParsedPack[] {
+  const groups: PackGroup[] = [];
+  sources.forEach(({ name, text }) => {
+    const base = getPartBase(name);
+    parseJsonBlocks(text)
+      .map(readPart)
+      .forEach((part) => {
+        const title = getPartBase(part.title);
+        const group = groups
+          .filter(
+            (g) =>
+              g.base === base &&
+              (!title || !g.title || g.title === title) &&
+              (!part.id || !g.id || g.id === part.id)
+          )
+          .at(-1);
+        if (!group) {
+          groups.push({ sourceName: name, base, title, id: part.id, parts: [part] });
+          return;
+        }
+        group.parts.push(part);
+        group.title ||= title;
+        group.id ||= part.id;
+      });
+  });
+  return groups.map((g) => buildPack(g, guessSubject));
+}
+
+function buildPack(
+  { parts, sourceName, id }: PackGroup,
+  guessSubject: (name: string, content: string) => B00Subject
+): ParsedPack {
+  const title = parts.find((p) => p.title)?.title ?? '';
+  const subject = resolveSubject(
+    parts.find((p) => p.subject)?.subject,
+    guessSubject(`${sourceName} ${title}`, JSON.stringify(parts))
+  );
   const questions = dropRepeats(
     parts.flatMap((p) =>
       p.questions.map((q) => ({
@@ -224,7 +287,9 @@ export function parseExamPack(raw: string, fallbackSubject: B00Subject): ParsedP
   ).flatMap((it, i) => toKnowledge(it, `${batch}_${i}`, subject));
   const exam = normalizeExamItems(questions, subject);
   return {
-    title: (parts.find((p) => p.title)?.title ?? '').slice(0, 80),
+    sourceName,
+    fileId: id,
+    title: title.slice(0, 80),
     minutes: parts.find((p) => p.minutes)?.minutes ?? null,
     drafts: exam.drafts.map((d) => ({
       ...d,

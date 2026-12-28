@@ -455,7 +455,7 @@ export function normalizeExamItems(parsed: unknown, fallbackSubject: B00Subject)
       ? wrapped
       : [parsed];
 
-  const batch = `imp_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  const batch = `imp_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   return {
     title: pickText(root, 'title', 'exam_title', 'examTitle', 'ten_de').slice(0, 80),
     drafts: linkPassages(

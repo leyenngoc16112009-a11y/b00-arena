@@ -1167,30 +1167,48 @@ export default function App() {
     [addArenaQuestions, triggerBackgroundCloudSync]
   );
 
+  /** Dọn ảnh và lịch ôn của các câu sắp bị gỡ khỏi kho đề. */
+  const cleanUpQuestions = useCallback(
+    (dropped: ArenaQuestion[], kept: ArenaQuestion[]) => {
+      if (dropped.length === 0) return;
+      const ids = new Set(dropped.map((q) => q.id));
+      const stillUsed = collectImageIds(kept);
+      void deleteExamImages(
+        [...collectImageIds(dropped)].filter((id) => !stillUsed.has(id))
+      ).catch(() => undefined);
+      setRetestSchedule((prev) =>
+        Object.fromEntries(Object.entries(prev).filter(([id]) => !ids.has(id)))
+      );
+    },
+    []
+  );
+
+  /** Lưu trọn bộ câu của một đề; đề khác trùng tên bị thay thế. */
   const handleSaveExam = useCallback(
     (items: ArenaQuestion[], meta: ExamSetMeta) => {
+      const savedIds = new Set(items.map((q) => q.id));
+      const isDropped = (q: ArenaQuestion) => q.examTitle === meta.title && !savedIds.has(q.id);
+      cleanUpQuestions(customArenaQuestions.filter(isDropped), [
+        ...customArenaQuestions.filter((q) => !isDropped(q)),
+        ...items,
+      ]);
       setExamLibrary((prev) => saveExam(prev, items, meta));
       triggerBackgroundCloudSync();
     },
-    [triggerBackgroundCloudSync]
+    [cleanUpQuestions, customArenaQuestions, triggerBackgroundCloudSync]
   );
 
   const handleDeleteExam = useCallback(
     (title: string) => {
-      const removed = customArenaQuestions.filter((q) => q.examTitle === title);
-      const ids = new Set(removed.map((q) => q.id));
-      const stillUsed = collectImageIds(customArenaQuestions.filter((q) => !ids.has(q.id)));
-      void deleteExamImages(
-        [...collectImageIds(removed)].filter((id) => !stillUsed.has(id))
-      ).catch(() => undefined);
-      setExamLibrary((prev) => removeExam(prev, title));
-      setRetestSchedule((prev) =>
-        Object.fromEntries(Object.entries(prev).filter(([id]) => !ids.has(id)))
+      cleanUpQuestions(
+        customArenaQuestions.filter((q) => q.examTitle === title),
+        customArenaQuestions.filter((q) => q.examTitle !== title)
       );
+      setExamLibrary((prev) => removeExam(prev, title));
       triggerBackgroundCloudSync();
       showToast(`Đã xóa đề "${title}".`);
     },
-    [customArenaQuestions, showToast, triggerBackgroundCloudSync]
+    [cleanUpQuestions, customArenaQuestions, showToast, triggerBackgroundCloudSync]
   );
 
   const handleSaveSettings = useCallback(

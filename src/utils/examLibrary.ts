@@ -45,8 +45,34 @@ export function capRemoved(removed: Record<string, number>): Record<string, numb
     : Object.fromEntries(entries.sort((a, b) => b[1] - a[1]).slice(0, MAX_REMOVED));
 }
 
-export function createExamId(): string {
-  return `ex_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+function slugify(text: string, max: number): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, max)
+    .replace(/^-+|-+$/g, '');
+}
+
+/** Mỗi lần nạp là một id mới: tên đề để dễ đọc, mốc thời gian và số ngẫu nhiên để không trùng. */
+export function createExamId(title: string): string {
+  const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  return `ex_${slugify(title, 40) || 'de'}_${stamp}`;
+}
+
+/** Id ghi sẵn trong file JSON; rỗng khi file không có. */
+export function toExamId(fileId: string): string {
+  const slug = slugify(fileId, 80);
+  return slug && `ex_${slug}`;
+}
+
+/** Tên chưa ai dùng: "Đề A", "Đề A (2)", "Đề A (3)"... */
+export function getFreeTitle(base: string, isTaken: (title: string) => boolean): string {
+  let title = base;
+  for (let n = 2; isTaken(title); n++) title = `${base} (${n})`;
+  return title;
 }
 
 /** Đề nạp từ bản cũ chưa có id, thậm chí chưa có meta: cấp cho đủ để đồng bộ được. */
@@ -85,18 +111,26 @@ export function addQuestions(lib: ExamLibrary, items: ArenaQuestion[]): ExamLibr
   });
 }
 
+/**
+ * `items` là toàn bộ câu của đề. Trùng tên với đề khác đang có thì thay hẳn đề đó, không cộng dồn
+ * câu; id cũ được ghi là đã xóa để Cloud Sync không tải ngược lại.
+ */
 export function saveExam(lib: ExamLibrary, items: ArenaQuestion[], meta: ExamSetMeta): ExamLibrary {
+  const { [meta.title]: previous, ...metas } = lib.metas;
+  const isTaken = (id: string) =>
+    id in lib.removed || Object.values(metas).some((m) => m.id === id);
+  // Id trong file có thể là id chung chung ("vsat-sinh") mà đề khác đã dùng
+  const id =
+    meta.id && (meta.id === previous?.id || !isTaken(meta.id)) ? meta.id : createExamId(meta.title);
+  const now = Date.now();
   return addQuestions(
     {
-      ...lib,
-      metas: {
-        ...lib.metas,
-        [meta.title]: {
-          ...meta,
-          id: lib.metas[meta.title]?.id ?? createExamId(),
-          updatedAt: Date.now(),
-        },
-      },
+      questions: lib.questions.filter((q) => q.examTitle !== meta.title),
+      metas: { ...metas, [meta.title]: { ...meta, id, updatedAt: now } },
+      removed:
+        previous?.id && previous.id !== id
+          ? capRemoved({ ...lib.removed, [previous.id]: now })
+          : lib.removed,
     },
     items
   );
@@ -122,12 +156,6 @@ function metaKey(meta: ExamSetMeta | null): unknown[] | null {
   return meta && [meta.title, meta.subject, meta.minutes, meta.createdAt, meta.updatedAt ?? 0];
 }
 
-/** Bản sửa sau thắng; cùng mốc thì chọn theo nội dung để hai máy ra cùng kết quả. */
-function isNewer(a: ExamSetMeta | null, b: ExamSetMeta | null): boolean {
-  const diff = metaTime(a) - metaTime(b);
-  return diff !== 0 ? diff > 0 : JSON.stringify(metaKey(a)) > JSON.stringify(metaKey(b));
-}
-
 export function toDocs(lib: ExamLibrary): ExamDoc[] {
   const docs = new Map<string, ExamDoc>();
   lib.questions.forEach(({ examTitle, ...question }) => {
@@ -140,45 +168,55 @@ export function toDocs(lib: ExamLibrary): ExamDoc[] {
   return [...docs.values()];
 }
 
-/** Không phụ thuộc thứ tự câu, để hai máy có cùng đề luôn ra cùng một mã. */
-export function hashDoc(doc: ExamDoc): string {
+/** Không phụ thuộc thứ tự câu, để hai máy có cùng đề luôn ra cùng một nội dung. */
+function getDocContent(doc: ExamDoc): string {
   const items = doc.questions.map((q) => JSON.stringify(q)).sort();
-  return hashText(`${JSON.stringify(metaKey(doc.meta))}\n${items.join('\n')}`);
+  return `${JSON.stringify(metaKey(doc.meta))}\n${items.join('\n')}`;
 }
 
-export function unionDocs(a: ExamDoc, b: ExamDoc): ExamDoc {
+export function hashDoc(doc: ExamDoc): string {
+  return hashText(getDocContent(doc));
+}
+
+/** Bản lưu sau thắng; cùng mốc thì chọn theo nội dung rồi id để hai máy ra cùng kết quả. */
+function isNewer(a: ExamDoc, b: ExamDoc): boolean {
+  const diff = metaTime(a.meta) - metaTime(b.meta) || a.questions.length - b.questions.length;
+  if (diff !== 0) return diff > 0;
+  const [mine, theirs] = [getDocContent(a), getDocContent(b)];
+  return mine !== theirs ? mine > theirs : a.id > b.id;
+}
+
+/**
+ * Chọn giữa hai bản của cùng một gói. Đề thi lấy nguyên bản mới hơn, không gộp câu của hai bản;
+ * chỉ gói câu lẻ mới được cộng dồn vì các câu trong đó không thuộc đề nào.
+ */
+export function combineDocs(a: ExamDoc, b: ExamDoc): ExamDoc {
+  if (a.meta || b.meta) return isNewer(b, a) ? b : a;
   const theirs = new Map(b.questions.map((q) => [q.id, q]));
   const mine = new Set(a.questions.map((q) => q.id));
-  const timeDiff = metaTime(a.meta) - metaTime(b.meta);
   return {
-    id: a.id,
-    meta: isNewer(b.meta, a.meta) ? b.meta : a.meta,
+    ...a,
     questions: [
       ...a.questions.map((q) => {
         const other = theirs.get(q.id);
-        if (!other || timeDiff > 0) return q;
-        return timeDiff < 0 || JSON.stringify(other) > JSON.stringify(q) ? other : q;
+        return other && JSON.stringify(other) > JSON.stringify(q) ? other : q;
       }),
       ...b.questions.filter((q) => !mine.has(q.id)),
     ],
   };
 }
 
-/** Hai đề khác nhau trùng tên: đề nạp trước giữ tên, máy nào tính cũng ra như nhau. */
-function keepsTitle(a: ExamSetMeta, b: ExamSetMeta): boolean {
-  return a.createdAt !== b.createdAt ? a.createdAt < b.createdAt : (a.id ?? '') < (b.id ?? '');
-}
-
 /**
- * Trộn các đề tải từ Cloud vào kho theo id: thêm đề chưa có, bổ sung câu còn thiếu,
- * bỏ đề đã xóa ở máy khác. Đề không còn chỗ thì bỏ qua, không đẩy đề đang có ra ngoài.
+ * Trộn các đề tải từ Cloud vào kho. Khớp cả id lẫn tên là cùng một đề: bản mới hơn thay cả bộ câu.
+ * Chỉ trùng tên: bản mới hơn thay hẳn bản kia. Chỉ trùng id: hai đề khác nhau, đề trên máy nhận
+ * id mới. Bỏ đề đã xóa ở máy khác. Đề không còn chỗ thì bỏ qua, không đẩy đề đang có ra ngoài.
  */
 export function mergeLibrary(
   lib: ExamLibrary,
   incoming: ExamDoc[],
   removedElsewhere: Record<string, number>
 ): ExamLibrary {
-  const removed = Object.keys(removedElsewhere).some((id) => !(id in lib.removed))
+  let removed = Object.keys(removedElsewhere).some((id) => !(id in lib.removed))
     ? capRemoved({ ...removedElsewhere, ...lib.removed })
     : lib.removed;
   const metas = { ...lib.metas };
@@ -192,47 +230,60 @@ export function mergeLibrary(
     questions = questions.filter((q) => !q.examTitle || !gone.has(q.examTitle));
   }
 
-  const rename = (from: string, meta: ExamSetMeta) => {
-    delete metas[from];
-    metas[meta.title] = meta;
-    questions = questions.map((q) => (q.examTitle === from ? { ...q, examTitle: meta.title } : q));
+  const getLocalDoc = (title: string): ExamDoc => ({
+    id: metas[title].id ?? '',
+    meta: metas[title],
+    questions: questions
+      .filter((q) => q.examTitle === title)
+      .map(({ examTitle: _title, ...q }) => q),
+  });
+  const dropLocal = (title: string) => {
+    delete metas[title];
+    questions = questions.filter((q) => q.examTitle !== title);
   };
-  const withFreeTitle = (meta: ExamSetMeta): ExamSetMeta => {
-    let title = meta.title;
-    for (let n = 2; metas[title]; n++) title = `${meta.title} (${n})`;
-    return { ...meta, title, updatedAt: metaTime(meta) + 1 };
+  const markRemoved = (id: string, winner: ExamDoc) => {
+    if (id) removed = capRemoved({ ...removed, [id]: Math.max(1, metaTime(winner.meta)) });
   };
 
   incoming.forEach((doc) => {
     if (doc.id in removed) return;
-    const known = new Set(questions.map((q) => q.id));
-    const fresh = doc.questions.filter((q) => !known.has(q.id));
-    if (questions.length + fresh.length > MAX_CUSTOM_QUESTIONS) return;
     if (!doc.meta) {
-      if (fresh.length > 0) questions = [...questions, ...fresh];
+      const known = new Set(questions.map((q) => q.id));
+      const fresh = doc.questions.filter((q) => !known.has(q.id));
+      if (fresh.length > 0 && questions.length + fresh.length <= MAX_CUSTOM_QUESTIONS) {
+        questions = [...questions, ...fresh];
+      }
       return;
     }
 
-    const current = Object.values(metas).find((m) => m.id === doc.id) ?? null;
-    let meta: ExamSetMeta =
-      current && !isNewer(doc.meta, current) ? current : { ...doc.meta, id: doc.id };
-    const holder = metas[meta.title];
-    if (holder && holder.id !== doc.id) {
-      if (holder.id && keepsTitle(holder, meta)) meta = withFreeTitle(meta);
-      else rename(meta.title, withFreeTitle(holder));
+    const { title } = doc.meta;
+    const holder = metas[title] ? getLocalDoc(title) : null;
+    if (holder && !isNewer(doc, holder)) {
+      if (holder.id !== doc.id) markRemoved(doc.id, holder);
+      return;
     }
-    if (current && current.title !== meta.title) rename(current.title, meta);
-    else metas[meta.title] = meta;
+    const sameId = Object.values(metas).find((m) => m.id === doc.id && m.title !== title);
+    const other = sameId ? getLocalDoc(sameId.title) : null;
+    const incomingIds = new Set(doc.questions.map((q) => q.id));
+    // Bản app cũ từng tự đánh số lại tên đề: câu trùng id nghĩa là vẫn đề đó, chỉ khác tên
+    const renamed = other?.questions.some((q) => incomingIds.has(q.id)) ? other : null;
+    if (renamed && !isNewer(doc, renamed)) return;
 
-    if (current && metaTime(doc.meta) > metaTime(current)) {
-      const theirs = new Map(doc.questions.map((q) => [q.id, q]));
-      questions = questions.map((q) =>
-        theirs.has(q.id) ? { ...(theirs.get(q.id) as ArenaQuestion), examTitle: meta.title } : q
-      );
+    const freed = (holder?.questions.length ?? 0) + (renamed?.questions.length ?? 0);
+    if (questions.length - freed + doc.questions.length > MAX_CUSTOM_QUESTIONS) return;
+    if (holder) {
+      dropLocal(title);
+      if (holder.id !== doc.id) markRemoved(holder.id, doc);
     }
-    if (fresh.length > 0) {
-      questions = [...questions, ...fresh.map((q) => ({ ...q, examTitle: meta.title }))];
+    if (renamed?.meta) dropLocal(renamed.meta.title);
+    else if (sameId) {
+      metas[sameId.title] = {
+        ...sameId,
+        id: `ex_${hashText(`${doc.id}|${sameId.title}|${sameId.createdAt}`)}`,
+      };
     }
+    metas[title] = { ...doc.meta, id: doc.id };
+    questions = [...questions, ...doc.questions.map((q) => ({ ...q, examTitle: title }))];
   });
 
   return { questions, metas, removed };

@@ -69,7 +69,9 @@ export const StudyMode: React.FC<StudyModeProps> = ({
 }) => {
   const [subject, setSubject] = useState<SubjectFilter>(preset?.subject ?? 'Tất cả');
   const [format, setFormat] = useState<FormatFilter>(preset?.format ?? 'Tất cả');
-  const [examTitle, setExamTitle] = useState(preset?.examTitle ?? '');
+  const [pickedTitle, setExamTitle] = useState(preset?.examTitle ?? '');
+  // Đề đang lọc có thể vừa bị xóa ở phòng thi hoặc trên máy khác
+  const examTitle = examTitles.includes(pickedTitle) ? pickedTitle : '';
   const [currentId, setCurrentId] = useState(preset?.questionId ?? '');
   const [records, setRecords] = useState<Record<string, StudyRecord>>({});
   const [confidence, setConfidence] = useState<Confidence>('Med');

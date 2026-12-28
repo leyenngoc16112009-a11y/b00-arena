@@ -33,6 +33,7 @@ interface ExamModeProps extends QuestionActions, DebriefActions {
   journal: ExamJournal;
   /** Lịch sử làm bài, lượt mới nhất đứng đầu. */
   history: HistoryRow[];
+  onDeleteExam: (title: string) => void;
   onSaveAttempt: (attempt: ExamAttempt) => void;
   onOpenHistory: () => void;
   onExamLockChange: (locked: boolean) => void;
@@ -55,6 +56,7 @@ export const ExamMode: React.FC<ExamModeProps> = ({
   examSets,
   journal,
   history,
+  onDeleteExam,
   onSaveAttempt,
   onOpenHistory,
   onExamLockChange,
@@ -180,6 +182,7 @@ export const ExamMode: React.FC<ExamModeProps> = ({
       questions={questions}
       examSets={examSets}
       history={history}
+      onDeleteExam={onDeleteExam}
       onReview={setReviewId}
       onOpenHistory={onOpenHistory}
       onStart={(picked, title, minutes) => {

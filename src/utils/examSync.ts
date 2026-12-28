@@ -27,11 +27,11 @@ import {
   LOOSE_DOC_ID,
   MAX_CUSTOM_QUESTIONS,
   capRemoved,
+  combineDocs,
   hashDoc,
   hashText,
   mergeLibrary,
   toDocs,
-  unionDocs,
   type ExamDoc,
   type ExamLibrary,
 } from './examLibrary';
@@ -204,12 +204,11 @@ export async function syncExams(options: ExamSyncOptions): Promise<ExamSyncResul
   /* ---------- Tải về ---------- */
 
   if (Object.keys(index.removed).some((id) => !(id in library.removed))) merge([]);
-  const removed = capRemoved({ ...index.removed, ...library.removed });
 
   const localDocs = () => new Map(toDocs(library).map((d) => [d.id, d]));
   const before = localDocs();
   const downloads = Object.entries(sets).filter(([id, entry]) => {
-    if (id in removed) return false;
+    if (id in index.removed || id in library.removed) return false;
     const local = before.get(id);
     if (!local) return !entry.bad;
     const h = hashDoc(local);
@@ -223,7 +222,13 @@ export async function syncExams(options: ExamSyncOptions): Promise<ExamSyncResul
 
   let noRoom = 0;
   for (const [i, [id, entry]] of downloads.entries()) {
-    if (!before.has(id) && library.questions.length + entry.q > MAX_CUSTOM_QUESTIONS) {
+    // Đề trùng tên vừa trộn trước đó đã thắng đề này
+    if (id in library.removed) continue;
+    const replaced = library.questions.filter((q) => q.examTitle && q.examTitle === entry.t).length;
+    if (
+      !before.has(id) &&
+      library.questions.length - replaced + entry.q > MAX_CUSTOM_QUESTIONS
+    ) {
       if (id !== LOOSE_DOC_ID) noRoom += 1;
       continue;
     }
@@ -236,8 +241,8 @@ export async function syncExams(options: ExamSyncOptions): Promise<ExamSyncResul
       });
       merge([got.doc]);
       const mine = localDocs().get(id);
-      // Máy này còn câu mà Cloud chưa có thì chưa ghi nhớ, để lượt có quyền ghi gửi lên
-      if (mine && hashDoc(unionDocs(mine, got.doc)) === entry.h) {
+      // Bản của máy này mới hơn Cloud thì chưa ghi nhớ, để lượt có quyền ghi gửi lên
+      if (mine && hashDoc(combineDocs(mine, got.doc)) === entry.h) {
         state.docs[id] = { local: hashDoc(mine), cloud: entry.h };
       }
       saveState(state);
@@ -276,6 +281,9 @@ export async function syncExams(options: ExamSyncOptions): Promise<ExamSyncResul
 
   /* ---------- Gửi lên ---------- */
 
+  // Tính sau khi tải: đề bị bản trùng tên mới hơn thay thế cũng phải gỡ khỏi Cloud
+  const removed = capRemoved({ ...index.removed, ...library.removed });
+
   const uploads = [...localDocs().values()].flatMap((local) => {
     const entry = sets[local.id];
     const localHash = hashDoc(local);
@@ -284,12 +292,12 @@ export async function syncExams(options: ExamSyncOptions): Promise<ExamSyncResul
     if (entry && !entry.bad) {
       if (localHash === entry.h) return [];
       if (!cloud && base?.local === localHash && base.cloud === entry.h) return [];
-      // Chưa đọc được bản trên Cloud thì không ghi đè, kẻo mất câu máy khác vừa thêm
+      // Chưa đọc được bản trên Cloud thì không ghi đè, kẻo mất bản mới hơn của máy khác
       if (!cloud) return [];
     }
     // Máy thiếu ảnh không vá được gói hỏng, để dành cho máy còn đủ ảnh
     if (entry?.bad && Object.values(state.want).some((w) => w.exam === local.id)) return [];
-    const doc = cloud ? unionDocs(local, cloud.doc) : local;
+    const doc = cloud ? combineDocs(local, cloud.doc) : local;
     const h = hashDoc(doc);
     if (entry && !entry.bad && h === entry.h) return [];
     return [{ doc, h, localHash, entry, cloudImages: cloud?.images ?? {} }];

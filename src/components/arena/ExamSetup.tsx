@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { History, Hourglass, Play, Timer } from 'lucide-react';
 import type { ArenaQuestion } from '../../types/b00';
 import {
@@ -26,6 +26,7 @@ interface ExamSetupProps {
   questions: ArenaQuestion[];
   examSets: ExamSet[];
   history: HistoryRow[];
+  onDeleteExam: (title: string) => void;
   onReview: (id: string) => void;
   onOpenHistory: () => void;
   /** minutes = null: tự luyện, không bấm giờ. */
@@ -46,18 +47,27 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
   questions,
   examSets,
   history,
+  onDeleteExam,
   onReview,
   onOpenHistory,
   onStart,
 }) => {
   // Vào từ checklist có sẵn môn/dạng thì rút từ ngân hàng, còn lại mở đề mới nạp nhất
-  const [examTitle, setExamTitle] = useState(
+  const [pickedTitle, setExamTitle] = useState(
     preset?.retake
       ? RETAKE_SOURCE
       : preset
         ? (preset.examTitle ?? '')
         : (examSets[0]?.title ?? '')
   );
+  // Đề đang chọn có thể vừa bị xóa, ở đây hoặc trên máy khác
+  const examTitle =
+    !pickedTitle ||
+    pickedTitle === RETAKE_SOURCE ||
+    examSets.some((s) => s.title === pickedTitle)
+      ? pickedTitle
+      : (examSets[0]?.title ?? '');
+  const deleteDialogRef = useRef<HTMLDialogElement>(null);
   const [subject, setSubject] = useState<SubjectFilter>(preset?.subject ?? 'Tất cả');
   const [format, setFormat] = useState<FormatFilter>(preset?.format ?? 'Tất cả');
   const [countInput, setCountInput] = useState('');
@@ -80,6 +90,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
       (!retake ||
         (s.count === source.length && source.every((q) => q.examTitle === sourceTitle)))
   );
+  const deletable = retake ? undefined : examSet;
   const fixedOrder = Boolean(retake || examSet);
   const pool = source.filter(
     (q) =>
@@ -117,28 +128,79 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
     setMinutesInput('');
   };
 
+  const deleteSelected = () => {
+    deleteDialogRef.current?.close();
+    if (!deletable) return;
+    onDeleteExam(deletable.title);
+    pickSource(examSets.find((s) => s.title !== deletable.title)?.title ?? '');
+  };
+
   const field = 'w-full px-3 rounded-md border border-line bg-surface text-sm';
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       <section className="lg:col-span-7 nb-card p-4 sm:p-6 space-y-5">
         <h2 className="text-lg font-bold">Phòng thi V-SAT</h2>
 
-        <label className="block space-y-1.5">
-          <span className="text-sm font-semibold">Đề thi</span>
-          <select value={examTitle} onChange={(e) => pickSource(e.target.value)} className={field}>
-            {preset?.retake && (
-              <option value={RETAKE_SOURCE}>
-                Làm lại: {preset.retake.title} ({retakeQuestions.length} câu)
-              </option>
-            )}
-            {examSets.map((s) => (
-              <option key={s.title} value={s.title}>
-                {s.title} ({s.count} câu)
-              </option>
-            ))}
-            <option value="">Rút ngẫu nhiên từ ngân hàng ({questions.length} câu)</option>
-          </select>
-        </label>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="block flex-1 min-w-[min(100%,16rem)] space-y-1.5">
+            <span className="text-sm font-semibold">Đề thi</span>
+            <select value={examTitle} onChange={(e) => pickSource(e.target.value)} className={field}>
+              {preset?.retake && (
+                <option value={RETAKE_SOURCE}>
+                  Làm lại: {preset.retake.title} ({retakeQuestions.length} câu)
+                </option>
+              )}
+              {examSets.map((s) => (
+                <option key={s.title} value={s.title}>
+                  {s.title} ({s.count} câu)
+                </option>
+              ))}
+              <option value="">Rút ngẫu nhiên từ ngân hàng ({questions.length} câu)</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            disabled={!deletable}
+            onClick={() => deleteDialogRef.current?.showModal()}
+            className="nb-btn nb-btn-soft min-h-[44px] px-4 text-sm !text-danger-ink disabled:opacity-50"
+          >
+            <span aria-hidden="true">🗑️</span>
+            Xóa đề đang chọn
+          </button>
+        </div>
+        <dialog
+          ref={deleteDialogRef}
+          aria-labelledby="delete-exam-title"
+          className="m-auto w-[min(92vw,480px)] rounded-lg border border-line bg-surface text-ink p-5 backdrop:bg-scrim"
+        >
+          <h2 id="delete-exam-title" className="text-lg font-bold">
+            Xóa đề này?
+          </h2>
+          <p className="mt-2 text-sm font-semibold [overflow-wrap:anywhere]">
+            {deletable?.title} ({deletable?.count} câu)
+          </p>
+          <p className="mt-2 text-sm text-ink-muted">
+            Toàn bộ câu hỏi và lịch ôn của đề sẽ bị xóa, không hoàn tác được. Nếu đang dùng Cloud Sync,
+            đề cũng bị xóa trên Cloud và các máy khác. Điểm trong Lịch sử làm bài vẫn được giữ.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              autoFocus
+              onClick={() => deleteDialogRef.current?.close()}
+              className="nb-btn nb-btn-soft px-4 text-sm"
+            >
+              Giữ lại
+            </button>
+            <button
+              type="button"
+              onClick={deleteSelected}
+              className="nb-btn !bg-danger !border-danger !text-white px-4 text-sm"
+            >
+              Xóa đề
+            </button>
+          </div>
+        </dialog>
 
         <div className="rounded-lg border border-line">
           <div className="px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line">
