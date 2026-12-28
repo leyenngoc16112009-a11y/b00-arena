@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SubjectBadge } from './SubjectBadge';
 import {
   PlayCircle,
@@ -16,8 +16,15 @@ import {
   Upload,
   Download,
   Target,
-  Play,
   Settings,
+  ChevronLeft,
+  ChevronRight,
+  Columns2,
+  Link2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RectangleHorizontal,
+  X,
 } from 'lucide-react';
 import { MathText } from './MathText';
 import type {
@@ -30,9 +37,10 @@ import type {
   MicroLesson,
   MicroLessonNote5,
   PersistentConfig,
+  VideoLang,
   YouTubeSearchVideo,
 } from '../types/b00';
-import { QUESTION_FORMAT_OPTIONS, SUBJECTS } from '../data/microVideosData';
+import { LESSON_VIDEO_GUIDES, QUESTION_FORMAT_OPTIONS, SUBJECTS } from '../data/microVideosData';
 import {
   getCachedConceptLookup,
   normalizeShortAnswerValue,
@@ -41,18 +49,52 @@ import {
 import { buildDefaultNote5FromLesson, mergeTwoNotes5 } from '../utils/lessonNotes';
 import { stripStrongAndTags } from '../utils/textHelpers';
 import {
+  VIDEO_LANG_OPTIONS,
   VISUAL_STYLE_OPTIONS,
+  type VideoLangFilter,
   type VisualStyleFilter,
   buildLessonTag,
-  buildVisualSearchQuery,
+  buildLessonVideoQuery,
   buildYoutubeFallbackSearchUrl,
   exportLessonAnkiTsv,
-  extractSafeYoutubeEmbedUrl,
-  extractYoutubeVideoId,
+  getLangsForFilter,
+  interleaveVideos,
   parseBulkAnkiTsvText,
+  parseVideoLink,
   readYoutubeSearchCache,
+  suggestedToSearchVideo,
   writeYoutubeSearchCache,
 } from '../utils/youtubeHelper';
+
+type VideoLayout = 'theater' | 'split';
+
+const LAYOUT_STORAGE_KEY = 'b00_micro_layout_v1';
+
+function readSavedLayout(): VideoLayout {
+  try {
+    return window.localStorage.getItem(LAYOUT_STORAGE_KEY) === 'split' ? 'split' : 'theater';
+  } catch {
+    return 'theater';
+  }
+}
+
+interface LangSearchOutcome {
+  items: YouTubeSearchVideo[];
+  fromCache: boolean;
+  noKey: boolean;
+  error: string | null;
+}
+
+/**
+ * Hai bố cục dùng chung một cây DOM (chỉ đổi grid-area) để chuyển chế độ
+ * không nạp lại iframe và không làm video phát lại từ đầu.
+ */
+const LAYOUT_GRID_CLASS: Record<VideoLayout, string> = {
+  theater:
+    "@min-[820px]:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] @min-[820px]:grid-rows-[auto_auto_1fr] @min-[820px]:[grid-template-areas:'player_player'_'notes_tools'_'extras_tools']",
+  split:
+    "@min-[820px]:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] @min-[820px]:grid-rows-[auto_auto_1fr] @min-[820px]:[grid-template-areas:'player_notes'_'player_tools'_'player_extras']",
+};
 
 interface MicroVideoWorkspaceProps {
   initialLessonId?: string;
@@ -77,6 +119,8 @@ interface MicroVideoWorkspaceProps {
   onOpenSettings: () => void;
   onTriggerBackgroundSync: () => void;
   onNotify: (msg: string) => void;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
 }
 
 export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
@@ -102,6 +146,8 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
   onOpenSettings,
   onTriggerBackgroundSync,
   onNotify,
+  sidebarCollapsed,
+  onToggleSidebar,
 }) => {
   const [initialLesson] = useState(
     () =>
@@ -114,7 +160,12 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
   );
   const [selectedLessonId, setSelectedLessonId] = useState<string>(initialLesson?.id ?? '');
   const [aspectMode, setAspectMode] = useState<'16:9' | '9:16'>('16:9');
+  const [layout, setLayout] = useState<VideoLayout>(readSavedLayout);
   const [videoInput, setVideoInput] = useState('');
+  const [showLinkForm, setShowLinkForm] = useState(false);
+  const [autoplayVideoId, setAutoplayVideoId] = useState('');
+  const playerRef = useRef<HTMLDivElement>(null);
+  const conceptRef = useRef<HTMLElement>(null);
   const [selectedVideoMeta, setSelectedVideoMeta] = useState<{
     videoId: string;
     title: string;
@@ -123,13 +174,17 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
   } | null>(null);
 
   // Part 2: Auto Visual Learning Video Search
-  const [ytSearchInput, setYtSearchInput] = useState('');
+  const [customKeyword, setCustomKeyword] = useState('');
+  const [videoLang, setVideoLang] = useState<VideoLangFilter>('all');
   const [visualStyle, setVisualStyle] = useState<VisualStyleFilter>('all');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [ytLoading, setYtLoading] = useState(false);
   const [ytResults, setYtResults] = useState<YouTubeSearchVideo[]>([]);
-  const [ytFromCache, setYtFromCache] = useState(false);
+  const [resultSource, setResultSource] = useState<'api' | 'cache' | 'suggested'>('api');
   const [ytNoKeyError, setYtNoKeyError] = useState(false);
   const [ytErrorMsg, setYtErrorMsg] = useState<string | null>(null);
+  // Kết quả về trễ của chuyên đề hoặc bộ lọc cũ bị bỏ qua
+  const searchRunRef = useRef(0);
 
   // Part 3: AI Summarize Video -> Note 5 layers + 5-8 Anki Cards
   const [showTranscriptBox, setShowTranscriptBox] = useState(false);
@@ -187,11 +242,15 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
   useEffect(() => {
     if (!activeLesson) return;
     setVideoInput(savedVideos[activeLesson.id] ?? '');
-    setYtSearchInput(`${activeLesson.topic} ${activeLesson.subject} 12`);
+    searchRunRef.current += 1;
+    setCustomKeyword('');
+    setSearchOpen(false);
+    setShowLinkForm(false);
+    setAutoplayVideoId('');
+    setYtLoading(false);
     setYtResults([]);
     setYtErrorMsg(null);
     setYtNoKeyError(false);
-    setYtFromCache(false);
     setSelectedVideoMeta(null);
     setPendingSummary(null);
     setExtraTranscript('');
@@ -200,9 +259,36 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
     setConceptResult(null);
   }, [activeLesson?.id]);
 
-  const activeVideoUrl = activeLesson ? savedVideos[activeLesson.id] ?? '' : '';
-  const activeVideoId = extractYoutubeVideoId(activeVideoUrl);
-  const safeEmbedUrl = extractSafeYoutubeEmbedUrl(activeVideoUrl);
+  const videoGuide = activeLesson ? LESSON_VIDEO_GUIDES[activeLesson.id] : undefined;
+  const savedVideoUrl = activeLesson ? savedVideos[activeLesson.id] : undefined;
+  // Chuỗi rỗng nghĩa là người dùng đã chủ động gỡ video, nên không phát lại video mẫu
+  const activeVideoUrl = savedVideoUrl ?? videoGuide?.videos[0]?.videoId ?? '';
+  const isSampleVideo = savedVideoUrl === undefined && Boolean(activeVideoUrl);
+  const activeVideo = useMemo(() => parseVideoLink(activeVideoUrl), [activeVideoUrl]);
+  const activeVideoId = activeVideo?.provider === 'youtube' ? activeVideo.videoId : '';
+  const embedUrl = activeVideo
+    ? activeVideoId && activeVideoId === autoplayVideoId
+      ? `${activeVideo.embedUrl}&autoplay=1`
+      : activeVideo.embedUrl
+    : '';
+  const activeVideoInfo = activeVideoId
+    ? selectedVideoMeta?.videoId === activeVideoId
+      ? selectedVideoMeta
+      : videoGuide?.videos.find((v) => v.videoId === activeVideoId)
+    : undefined;
+
+  // Shorts/Reels mở khung dọc, video thường mở khung ngang; vẫn đổi tay được sau đó
+  useEffect(() => {
+    setAspectMode(activeVideo?.isVertical ? '9:16' : '16:9');
+  }, [activeLesson?.id, activeVideo]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LAYOUT_STORAGE_KEY, layout);
+    } catch {
+      // Chế độ riêng tư: bố cục chỉ giữ trong phiên này
+    }
+  }, [layout]);
 
   const activeNote5: MicroLessonNote5 = useMemo(() => {
     if (!activeLesson) {
@@ -233,19 +319,17 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
     return lessonQuestions[activeLesson.id] ?? [];
   }, [lessonQuestions, activeLesson]);
 
-  const optimizedVisualQuery = useMemo(() => {
-    if (!activeLesson) return '';
-    return buildVisualSearchQuery(
-      activeLesson.subject,
-      ytSearchInput || activeLesson.topic,
-      visualStyle
-    );
-  }, [activeLesson, ytSearchInput, visualStyle]);
-
-  const fallbackYoutubeSearchUrl = useMemo(
-    () => buildYoutubeFallbackSearchUrl(optimizedVisualQuery),
-    [optimizedVisualQuery]
-  );
+  const buildQueryFor = (lang: VideoLang) =>
+    activeLesson
+      ? buildLessonVideoQuery({
+          subject: activeLesson.subject,
+          topic: activeLesson.topic,
+          guide: videoGuide,
+          customKeyword,
+          style: visualStyle,
+          lang,
+        })
+      : '';
 
   const handleSelectSubject = (subj: B00Subject) => {
     setSelectedSubject(subj);
@@ -267,46 +351,40 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
       onSaveVideoUrl(activeLesson.id, '');
       setSelectedVideoMeta(null);
       onNotify('Đã gỡ liên kết video của bài học này.');
+      onTriggerBackgroundSync();
       return;
     }
-    const embed = extractSafeYoutubeEmbedUrl(raw);
-    if (!embed) {
+    if (!parseVideoLink(raw)) {
       onNotify(
-        'Link YouTube/Shorts không hợp lệ. Dán link dạng youtube.com/watch?v=... hoặc youtu.be/...'
+        'Link không hợp lệ. Dán link YouTube, YouTube Shorts hoặc Instagram Reels (instagram.com/reel/...).'
       );
       return;
     }
     onSaveVideoUrl(activeLesson.id, raw);
+    setShowLinkForm(false);
+    playerRef.current?.scrollIntoView({ block: 'start' });
     onNotify(`Đã lưu video bài giảng cho "${activeLesson.title}".`);
     onTriggerBackgroundSync();
   };
 
-  // Part 2: Search YouTube Visual Learning Videos
-  const handleSearchVisualVideos = async (forceRefresh = false) => {
-    if (!activeLesson) return;
-    const baseKw = (ytSearchInput || activeLesson.topic).trim();
-    const finalQuery = buildVisualSearchQuery(activeLesson.subject, baseKw, visualStyle);
-    setYtErrorMsg(null);
-    setYtNoKeyError(false);
-
-    if (!forceRefresh) {
-      const cached = readYoutubeSearchCache(activeLesson.subject, baseKw, visualStyle);
-      if (cached && cached.length > 0) {
-        setYtResults(cached);
-        setYtFromCache(true);
-        onNotify(`⚡ Đã tải ${cached.length} video trực quan từ bộ nhớ đệm 7 ngày (b00_yt_cache_v1).`);
-        return;
-      }
+  // Part 2: tìm video theo từng ngôn ngữ, mỗi ngôn ngữ có cache 7 ngày riêng
+  const searchOneLang = async (
+    subject: B00Subject,
+    lang: VideoLang,
+    forceRefresh: boolean
+  ): Promise<LangSearchOutcome> => {
+    const query = buildQueryFor(lang);
+    const cached = forceRefresh ? null : readYoutubeSearchCache(subject, query, lang);
+    if (cached && cached.length > 0) {
+      return { items: cached, fromCache: true, noKey: false, error: null };
     }
-
-    setYtLoading(true);
-    setYtFromCache(false);
     try {
       const res = await fetch('/api/youtube/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          query: finalQuery,
+          query,
+          lang,
           youtubeApiKey: (config.youtubeApiKey || '').trim(),
         }),
       });
@@ -316,33 +394,84 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
         error?: string;
       };
       if (!res.ok) {
-        if (data.noKey) {
-          setYtNoKeyError(true);
-          setYtErrorMsg(null);
-          return;
-        }
-        throw new Error(data.error || 'Không tìm được video YouTube.');
+        return {
+          items: [],
+          fromCache: false,
+          noKey: Boolean(data.noKey),
+          error: data.error || 'Không tìm được video YouTube.',
+        };
       }
-      const items = Array.isArray(data.items) ? data.items : [];
-      setYtResults(items);
-      if (items.length > 0) {
-        writeYoutubeSearchCache(activeLesson.subject, baseKw, visualStyle, items);
-        onNotify(`Tìm thấy ${items.length} video trực quan (đã xếp hạng Visual Learning).`);
-      } else {
-        setYtErrorMsg('Không có video phù hợp với từ khóa này. Thử rút gọn từ khóa tìm kiếm.');
-      }
-    } catch (err: unknown) {
-      setYtErrorMsg(err instanceof Error ? err.message : 'Lỗi kết nối YouTube Data API v3.');
-    } finally {
-      setYtLoading(false);
+      const items = (Array.isArray(data.items) ? data.items : []).map((v) => ({ ...v, lang }));
+      if (items.length > 0) writeYoutubeSearchCache(subject, query, lang, items);
+      return { items, fromCache: false, noKey: false, error: null };
+    } catch {
+      return {
+        items: [],
+        fromCache: false,
+        noKey: false,
+        error: 'Không kết nối được máy chủ tìm video.',
+      };
     }
   };
 
-  const handleChooseVisualVideo = (vid: YouTubeSearchVideo) => {
+  const handleSearchVideos = async (
+    langFilter: VideoLangFilter = videoLang,
+    forceRefresh = false
+  ) => {
+    if (!activeLesson) return;
+    const runId = searchRunRef.current + 1;
+    searchRunRef.current = runId;
+    const langs = getLangsForFilter(langFilter);
+    setSearchOpen(true);
+    setYtErrorMsg(null);
+    setYtNoKeyError(false);
+    setYtResults([]);
+    setYtLoading(true);
+
+    const outcomes = await Promise.all(
+      langs.map((lang) => searchOneLang(activeLesson.subject, lang, forceRefresh))
+    );
+    if (searchRunRef.current !== runId) return;
+    setYtLoading(false);
+
+    const failed = outcomes.find((o) => o.error);
+    const found = interleaveVideos(outcomes.map((o) => o.items));
+    if (found.length > 0) {
+      setYtResults(found);
+      setResultSource(outcomes.every((o) => o.fromCache) ? 'cache' : 'api');
+      if (failed?.error) setYtErrorMsg(failed.error);
+      return;
+    }
+
+    // Chưa có key, hết quota hoặc không có kết quả: dùng video mẫu của chuyên đề
+    const suggested = (videoGuide?.videos ?? []).map(suggestedToSearchVideo);
+    setYtResults(
+      interleaveVideos(langs.map((lang) => suggested.filter((v) => v.lang === lang)))
+    );
+    setResultSource('suggested');
+    if (failed?.noKey) {
+      setYtNoKeyError(true);
+    } else {
+      setYtErrorMsg(failed?.error ?? 'YouTube không có video khớp từ khóa này. Thử rút gọn từ khóa.');
+    }
+  };
+
+  const handleChangeVideoLang = (next: VideoLangFilter) => {
+    setVideoLang(next);
+    if (searchOpen) void handleSearchVideos(next);
+  };
+
+  const handleCloseSearch = () => {
+    searchRunRef.current += 1;
+    setYtLoading(false);
+    setSearchOpen(false);
+  };
+
+  const handleChooseVideo = (vid: YouTubeSearchVideo) => {
     if (!activeLesson) return;
     const watchUrl = `https://www.youtube.com/watch?v=${vid.videoId}`;
     setVideoInput(watchUrl);
-    setAspectMode('16:9');
+    setAutoplayVideoId(vid.videoId);
     onSaveVideoUrl(activeLesson.id, watchUrl);
     setSelectedVideoMeta({
       videoId: vid.videoId,
@@ -350,7 +479,9 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
       channelTitle: vid.channelTitle,
       description: vid.description,
     });
-    onNotify(`▶️ Đã nạp video "${vid.title}" vào trình phát 16:9!`);
+    handleCloseSearch();
+    playerRef.current?.scrollIntoView({ block: 'start' });
+    onNotify(`Đang phát và đã lưu "${vid.title}" vào chuyên đề.`);
     onTriggerBackgroundSync();
   };
 
@@ -360,11 +491,12 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
     setSummaryLoading(true);
     setPendingSummary(null);
     try {
-      let videoTitle = selectedVideoMeta?.videoId === activeVideoId ? selectedVideoMeta.title : '';
-      let channelTitle =
-        selectedVideoMeta?.videoId === activeVideoId ? selectedVideoMeta.channelTitle : '';
+      let videoTitle = activeVideoInfo?.title ?? '';
+      let channelTitle = activeVideoInfo?.channelTitle ?? '';
       let videoDescription =
-        selectedVideoMeta?.videoId === activeVideoId ? selectedVideoMeta.description : '';
+        selectedVideoMeta && selectedVideoMeta.videoId === activeVideoId
+          ? selectedVideoMeta.description
+          : '';
 
       // Pull full YouTube snippet if video is attached & metadata not yet loaded
       if (activeVideoId && !videoDescription) {
@@ -736,6 +868,16 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
   const subjectDoneCount = subjectLessons.filter((l) => completedSet.has(l.id)).length;
 
   const isDone = completedSet.has(activeLesson.id);
+  const lessonIndex = subjectLessons.findIndex((l) => l.id === activeLesson.id);
+  const SidebarIcon = sidebarCollapsed ? PanelLeftOpen : PanelLeftClose;
+  // Khi mở bảng phụ, khối video cao hơn màn hình nên không ghim nữa
+  const pinPlayer =
+    layout === 'split' &&
+    aspectMode === '16:9' &&
+    !searchOpen &&
+    !showLinkForm &&
+    !showTranscriptBox &&
+    !pendingSummary;
   const isConceptSaved = conceptResult
     ? savedFronts.has((conceptResult.ankiFront || conceptResult.term).trim().toLowerCase())
     : false;
@@ -748,235 +890,440 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
         : 'nb-card-bio';
 
   return (
-    <div className="space-y-4">
-      {/* Compact Horizontal Lesson Selector Bar (saves full width for iPad Split-Pane below) */}
-      <section className={`nb-card-sm ${subjectShadowClass} p-3.5 sm:p-4 space-y-3`}>
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display font-bold text-base">
-              Học Vi Mô qua <mark className="mark-yellow">Video</mark>
-            </h1>
-            <span className="text-xs text-ink-muted font-mono tabular-nums">
-              {activeLesson.subject}: {subjectDoneCount}/{subjectLessons.length} bài · Tổng{' '}
-              {completedLessonIds.length}/{lessons.length}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {SUBJECTS.map((subj) => {
-              const active = selectedSubject === subj;
-              return (
-                <button
-                  key={subj}
-                  type="button"
-                  data-subject={subj}
-                  onClick={() => handleSelectSubject(subj)}
-                  className={`nb-btn min-h-[44px] px-3.5 py-1.5 text-xs ${
-                    active ? 'nb-btn-yellow' : 'nb-btn-soft'
-                  }`}
-                >
-                  {subj}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Thin Progress Bar for Micro-Video Completion */}
-        <div className="w-full h-1.5 rounded-full bg-line overflow-hidden">
-          <div
-            className="h-full bg-subject transition-all duration-200"
-            style={{
-              width: `${
-                subjectLessons.length > 0
-                  ? Math.round((subjectDoneCount / subjectLessons.length) * 100)
-                  : 0
-              }%`,
-            }}
-          />
-        </div>
-
-        <div className="flex gap-2.5 overflow-x-auto pb-1.5">
-          {subjectLessons.map((lesson) => {
-            const active = activeLesson.id === lesson.id;
-            const done = completedSet.has(lesson.id);
-            const hasVid = Boolean(savedVideos[lesson.id]);
-            const hasAiNote = Boolean(savedNotes[lesson.id]);
+    <div className="@container space-y-3">
+      {/* Thanh chọn chuyên đề một dòng + chế độ xem */}
+      <section
+        aria-label="Chọn chuyên đề và chế độ xem"
+        className="flex flex-wrap items-center gap-2"
+      >
+        <h1 className="sr-only">Học Vi Mô qua Video</h1>
+        <div role="group" aria-label="Môn học" className="flex gap-2">
+          {SUBJECTS.map((subj) => {
+            const active = selectedSubject === subj;
             return (
-              <div
-                key={lesson.id}
-                className={`min-h-[54px] shrink-0 w-[250px] sm:w-[276px] rounded-xl border transition-all flex items-stretch overflow-hidden ${
-                  active
-                    ? 'bg-selected border-primary'
-                    : done
-                      ? 'bg-success-soft border-success'
-                      : 'surface-soft border-line hover:border-line-strong'
-                }`}
+              <button
+                key={subj}
+                type="button"
+                data-subject={subj}
+                onClick={() => handleSelectSubject(subj)}
+                aria-pressed={active}
+                className={`nb-btn px-3 text-xs ${active ? 'nb-btn-yellow' : 'nb-btn-soft'}`}
               >
-                {/* Direct 42x42px Touch Checkbox for iPad/Apple Pencil */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleLessonCompleted(lesson.id);
-                  }}
-                  aria-label={
-                    done
-                      ? `Bỏ đánh dấu hoàn thành ${lesson.title}`
-                      : `Đánh dấu hoàn thành ${lesson.title}`
-                  }
-                  aria-pressed={done}
-                  title={done ? 'Đã xong (chạm để bỏ tick)' : 'Chạm để tick hoàn thành'}
-                  className="min-w-[44px] min-h-[44px] w-[42px] shrink-0 flex items-center justify-center cursor-pointer hover:bg-success-soft transition-colors"
-                >
-                  <span
-                    className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${
-                      done
-                        ? 'bg-success border-success text-white'
-                        : 'bg-surface border-line'
-                    }`}
-                  >
-                    {done && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSelectLesson(lesson)}
-                  className="flex-1 min-w-0 text-left py-2.5 pr-3 pl-0.5 cursor-pointer space-y-1"
-                >
-                  <div
-                    className={`text-xs leading-snug line-clamp-2 ${
-                      done
-                        ? 'font-semibold text-success-ink'
-                        : 'font-bold text-ink'
-                    }`}
-                  >
-                    {lesson.title}
-                  </div>
-                  <div className="text-2xs font-mono text-ink-muted flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span>{lesson.duration}</span>
-                    {hasVid && (
-                      <span className="text-primary-ink font-semibold">
-                        · Đã gắn video
-                      </span>
-                    )}
-                    {hasAiNote && (
-                      <span className="text-warn-ink font-semibold">
-                        · Note 5 tầng AI
-                      </span>
-                    )}
-                  </div>
-                </button>
-              </div>
+                {subj}
+              </button>
             );
           })}
         </div>
+
+        <div className="flex flex-1 basis-[320px] min-w-0 items-center gap-2">
+          <button
+            type="button"
+            disabled={lessonIndex <= 0}
+            onClick={() => handleSelectLesson(subjectLessons[lessonIndex - 1])}
+            aria-label="Chuyên đề trước"
+            className="nb-btn nb-btn-soft shrink-0 disabled:opacity-40"
+          >
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <select
+            aria-label={`Chuyên đề ${activeLesson.subject}`}
+            value={activeLesson.id}
+            onChange={(e) => {
+              const next = subjectLessons.find((l) => l.id === e.target.value);
+              if (next) handleSelectLesson(next);
+            }}
+            className="flex-1 min-w-0 h-11 px-3 rounded-lg bg-surface border border-line text-sm font-semibold text-ink text-ellipsis cursor-pointer"
+          >
+            {subjectLessons.map((lesson, idx) => (
+              <option key={lesson.id} value={lesson.id}>
+                {`${idx + 1}. ${lesson.title} (${lesson.duration})${
+                  completedSet.has(lesson.id) ? ' · Đã xong' : ''
+                }${savedNotes[lesson.id] ? ' · Note AI' : ''}`}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={lessonIndex >= subjectLessons.length - 1}
+            onClick={() => handleSelectLesson(subjectLessons[lessonIndex + 1])}
+            aria-label="Chuyên đề tiếp theo"
+            className="nb-btn nb-btn-soft shrink-0 disabled:opacity-40"
+          >
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <span className="shrink-0 text-2xs text-ink-muted font-mono tabular-nums">
+            {subjectDoneCount}/{subjectLessons.length} xong
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div
+            role="group"
+            aria-label="Bố cục video"
+            className="hidden @min-[820px]:flex gap-2"
+          >
+            <button
+              type="button"
+              onClick={() => setLayout('theater')}
+              aria-pressed={layout === 'theater'}
+              title="Video rộng hết khung, Note 5 Tầng ở dưới"
+              className={`nb-btn px-3 text-xs ${
+                layout === 'theater' ? 'nb-btn-yellow' : 'nb-btn-soft'
+              }`}
+            >
+              <RectangleHorizontal className="w-4 h-4" aria-hidden="true" />
+              <span>Rạp hát</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLayout('split')}
+              aria-pressed={layout === 'split'}
+              title="Video 65%, Note 5 Tầng 35%"
+              className={`nb-btn px-3 text-xs ${
+                layout === 'split' ? 'nb-btn-yellow' : 'nb-btn-soft'
+              }`}
+            >
+              <Columns2 className="w-4 h-4" aria-hidden="true" />
+              <span>Chia đôi</span>
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            aria-expanded={!sidebarCollapsed}
+            className="nb-btn nb-btn-soft max-lg:hidden px-3 text-xs"
+          >
+            <SidebarIcon className="w-4 h-4" aria-hidden="true" />
+            <span>{sidebarCollapsed ? 'Mở menu' : 'Thu gọn menu'}</span>
+          </button>
+        </div>
       </section>
 
-      {/* iPadOS Split-Pane 2-Column Workspace: Left Pinned Video + Concept Lookup | Right Scrollable Note 5 tầng + Anki + Practice */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-        {/* LEFT COLUMN (Pinned on iPad Portrait & Landscape): Video Player + Visual Search + Concept Lookup */}
-        <div className="md:col-span-5 md:sticky md:top-[76px] md:max-h-[calc(100vh-88px)] md:overflow-y-auto md:pr-1 space-y-4">
-          {/* SECTION 1: Video Player + Visual Learning Auto Search + AI Summarize */}
-          <section className={`nb-card-sm ${subjectShadowClass} p-4 sm:p-5 space-y-4`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs text-ink-muted">
-                <SubjectBadge subject={activeLesson.subject} />
-                <span aria-hidden="true"> · </span>
-                <span>{activeLesson.topic}</span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onOpenFormulaForSubject(activeLesson.subject, '')}
-                  className="nb-btn nb-btn-yellow min-h-[44px] px-2.5 py-1 text-xs"
-                >
-                  Công thức
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onJumpToFeynman(activeLesson.subject, activeLesson.topic)
+      <div className={`grid grid-cols-[minmax(0,1fr)] gap-4 items-start ${LAYOUT_GRID_CLASS[layout]}`}>
+        {/* VIDEO */}
+        <div
+          ref={playerRef}
+          className={`min-w-0 scroll-mt-[76px] @min-[820px]:[grid-area:player] ${
+            pinPlayer
+              ? '@min-[820px]:[@media(min-height:760px)]:sticky @min-[820px]:[@media(min-height:760px)]:top-[76px]'
+              : ''
+          }`}
+        >
+          <section className={`nb-card-sm ${subjectShadowClass} overflow-hidden`}>
+            {activeVideo ? (
+              <div className="bg-black">
+                <div
+                  className={
+                    aspectMode === '16:9'
+                      ? 'w-full aspect-video max-h-[calc(100dvh-150px)]'
+                      : `mx-auto max-w-full h-[min(calc(100dvh-150px),760px)] ${
+                          activeVideo.provider === 'instagram' ? 'aspect-[10/19]' : 'aspect-[9/16]'
+                        }`
                   }
-                  className="nb-btn nb-btn-soft min-h-[44px] px-2.5 py-1 text-xs"
                 >
-                  Feynman
-                </button>
-                <button
-                  type="button"
-                  onClick={onJumpToArena}
-                  className="nb-btn nb-btn-primary min-h-[44px] px-3 py-1 text-xs"
-                >
-                  Luyện đề →
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display font-bold text-base leading-snug">
-                {activeLesson.title}
-              </h2>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setAspectMode('16:9')}
-                  className={`nb-btn min-h-[44px] px-2.5 py-1 text-xs ${
-                    aspectMode === '16:9' ? 'nb-btn-primary' : 'nb-btn-soft'
-                  }`}
-                >
-                  16:9
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAspectMode('9:16')}
-                  className={`nb-btn min-h-[44px] px-2.5 py-1 text-xs ${
-                    aspectMode === '9:16' ? 'nb-btn-primary' : 'nb-btn-soft'
-                  }`}
-                >
-                  9:16
-                </button>
-              </div>
-            </div>
-
-            {/* Preserved 16:9 / Reels 9:16 Video Player right near top of Left Pane */}
-            {safeEmbedUrl ? (
-              <div
-                className={`${
-                  aspectMode === '9:16'
-                    ? 'max-w-[260px] mx-auto aspect-[9/16]'
-                    : 'w-full aspect-video'
-                } rounded-2xl overflow-hidden border border-line bg-black`}
-              >
-                <iframe
-                  src={safeEmbedUrl}
-                  title={activeLesson.title}
-                  className="w-full h-full border-0"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
+                  <iframe
+                    src={embedUrl}
+                    title={activeVideoInfo?.title ?? activeLesson.title}
+                    className="block w-full h-full border-0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allowFullScreen
+                  />
+                </div>
               </div>
             ) : (
-              <div className="p-5 rounded-2xl surface-soft border border-dashed border-line text-center space-y-1.5">
-                <PlayCircle className="w-7 h-7 mx-auto text-primary-ink" />
-                <p className="text-xs font-bold">
-                  Chưa gắn video bài giảng ({aspectMode}) cho chuyên đề này
-                </p>
-                <p className="text-2xs text-ink-muted">
-                  Bấm <strong>Tự tìm video</strong> trực quan bên dưới hoặc dán link YouTube / Shorts rồi bấm <strong>Lưu video</strong>.
+              <div className="w-full aspect-video max-h-[420px] surface-soft flex flex-col items-center justify-center gap-2 p-5 text-center">
+                <PlayCircle className="w-8 h-8 text-primary-ink" aria-hidden="true" />
+                <p className="text-sm font-semibold">Chuyên đề này chưa có video</p>
+                <p className="text-xs text-ink-muted">
+                  Bấm Tự tìm video để chọn video Anh hoặc Việt, hoặc dán link của bạn.
                 </p>
               </div>
             )}
 
-            {/* PART 3: ✨ AI tóm tắt Video thành Note 5 tầng & Anki (directly under Video) */}
-            <div className="p-3.5 rounded-2xl bg-primary-soft border border-line space-y-2.5">
-              <div className="flex flex-col gap-2">
+            <div className="p-4 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 basis-[280px]">
+                  <h2 className="font-display font-bold text-base leading-snug">
+                    {activeLesson.title}
+                  </h2>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-ink-muted">
+                    <SubjectBadge subject={activeLesson.subject} />
+                    {activeVideoInfo ? (
+                      <span className="min-w-0 break-words">
+                        {isSampleVideo ? 'Video mẫu: ' : ''}
+                        {activeVideoInfo.title} · {activeVideoInfo.channelTitle}
+                      </span>
+                    ) : (
+                      <span>{activeLesson.topic}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div role="group" aria-label="Tỷ lệ khung video" className="flex gap-2">
+                    {(['16:9', '9:16'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setAspectMode(mode)}
+                        aria-pressed={aspectMode === mode}
+                        title={mode === '16:9' ? 'YouTube ngang' : 'YouTube Shorts / Instagram Reels'}
+                        className={`nb-btn px-2.5 text-xs font-mono ${
+                          aspectMode === mode ? 'nb-btn-yellow' : 'nb-btn-soft'
+                        }`}
+                      >
+                        {mode}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenFormulaForSubject(activeLesson.subject, '')}
+                    className="nb-btn nb-btn-soft px-2.5 text-xs"
+                  >
+                    Công thức
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onJumpToFeynman(activeLesson.subject, activeLesson.topic)}
+                    className="nb-btn nb-btn-soft px-2.5 text-xs"
+                  >
+                    Feynman
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onJumpToArena}
+                    className="nb-btn nb-btn-soft px-2.5 text-xs"
+                  >
+                    Luyện đề
+                  </button>
+                </div>
+              </div>
+
+              {/* PART 2: tìm video song ngữ */}
+              <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                <button
+                  type="button"
+                  disabled={ytLoading}
+                  onClick={() => void handleSearchVideos()}
+                  className="nb-btn nb-btn-primary px-3.5 text-xs disabled:opacity-60"
+                >
+                  {ytLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Search className="w-4 h-4" aria-hidden="true" />
+                  )}
+                  <span>Tự tìm video</span>
+                </button>
+                <select
+                  aria-label="Ngôn ngữ video"
+                  value={videoLang}
+                  onChange={(e) => handleChangeVideoLang(e.target.value as VideoLangFilter)}
+                  className="h-11 max-w-full px-3 rounded-lg bg-surface border border-line text-xs font-semibold text-ink cursor-pointer"
+                >
+                  {VIDEO_LANG_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setShowLinkForm((prev) => !prev)}
+                  aria-expanded={showLinkForm}
+                  className="nb-btn nb-btn-soft px-3 text-xs"
+                >
+                  <Link2 className="w-4 h-4" aria-hidden="true" />
+                  <span>Dán link</span>
+                </button>
+              </div>
+
+              {showLinkForm && (
+                <form onSubmit={handleSaveVideo} className="space-y-1.5">
+                  <label htmlFor="micro-video-link" className="block text-xs font-semibold">
+                    Link YouTube, YouTube Shorts hoặc Instagram Reels
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="micro-video-link"
+                      type="text"
+                      inputMode="url"
+                      value={videoInput}
+                      onChange={(e) => setVideoInput(e.target.value)}
+                      placeholder="https://..."
+                      className="flex-1 min-w-0 px-3 rounded-lg surface-soft border border-line font-mono text-xs"
+                    />
+                    <button
+                      type="submit"
+                      className="nb-btn nb-btn-primary px-3.5 text-xs shrink-0"
+                    >
+                      Lưu video
+                    </button>
+                  </div>
+                  <p className="text-2xs text-ink-muted">Để trống rồi bấm Lưu video để gỡ video.</p>
+                </form>
+              )}
+
+              {searchOpen && (
+                <div className="rounded-lg surface-soft border border-line p-3 space-y-3">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleSearchVideos();
+                    }}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      aria-label="Từ khóa tìm video"
+                      value={customKeyword}
+                      onChange={(e) => setCustomKeyword(e.target.value)}
+                      placeholder={`Từ khóa riêng (để trống: ${activeLesson.topic})`}
+                      className="flex-1 basis-[200px] min-w-0 px-3 rounded-lg surface-card border border-line text-xs"
+                    />
+                    <select
+                      aria-label="Kiểu video trực quan"
+                      value={visualStyle}
+                      onChange={(e) => setVisualStyle(e.target.value as VisualStyleFilter)}
+                      className="h-11 max-w-full px-3 rounded-lg bg-surface border border-line text-xs text-ink cursor-pointer"
+                    >
+                      {VISUAL_STYLE_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="submit"
+                      disabled={ytLoading}
+                      className="nb-btn nb-btn-soft px-3 text-xs disabled:opacity-60"
+                    >
+                      Tìm
+                    </button>
+                    <button
+                      type="button"
+                      disabled={ytLoading}
+                      onClick={() => void handleSearchVideos(videoLang, true)}
+                      title="Bỏ qua cache 7 ngày và gọi lại YouTube API"
+                      className="nb-btn nb-btn-soft px-3 text-xs disabled:opacity-60"
+                    >
+                      <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                      <span>Tìm mới</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCloseSearch}
+                      aria-label="Đóng kết quả tìm video"
+                      className="nb-btn nb-btn-soft"
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </form>
+
+                  <div role="status" className="text-xs text-ink-muted empty:hidden">
+                    {ytLoading
+                      ? 'Đang tìm video...'
+                      : ytResults.length > 0
+                        ? resultSource === 'suggested'
+                          ? `${ytResults.length} video gợi ý sẵn cho chuyên đề này. Bấm để phát và lưu.`
+                          : `${ytResults.length} video${
+                              resultSource === 'cache' ? ' (đã lưu từ lần tìm trước)' : ''
+                            }. Bấm để phát và lưu.`
+                        : ''}
+                  </div>
+
+                  {ytNoKeyError && (
+                    <div className="p-3 rounded-lg bg-warn-soft border border-warn text-xs text-warn-ink flex flex-wrap items-center justify-between gap-2">
+                      <span>Chưa có YouTube API Key nên chưa tìm trực tiếp được.</span>
+                      <button
+                        type="button"
+                        onClick={onOpenSettings}
+                        className="nb-btn nb-btn-soft px-3 text-xs"
+                      >
+                        <Settings className="w-4 h-4" aria-hidden="true" />
+                        <span>Gắn YouTube Key</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {ytErrorMsg && (
+                    <div role="alert" className="p-3 rounded-lg bg-warn-soft border border-warn text-xs text-warn-ink">
+                      {ytErrorMsg}
+                    </div>
+                  )}
+
+                  {ytResults.length > 0 && (
+                    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,210px),1fr))] gap-3">
+                      {ytResults.map((vid) => {
+                        const isCurrent = activeVideoId === vid.videoId;
+                        return (
+                          <li key={vid.videoId}>
+                            <button
+                              type="button"
+                              onClick={() => handleChooseVideo(vid)}
+                              aria-current={isCurrent ? 'true' : undefined}
+                              className={`w-full h-full flex flex-col text-left rounded-lg border overflow-hidden cursor-pointer transition-colors ${
+                                isCurrent
+                                  ? 'border-primary-ink bg-selected'
+                                  : 'border-line bg-surface hover:border-line-strong'
+                              }`}
+                            >
+                              <span className="relative block w-full aspect-video bg-black">
+                                <img
+                                  src={vid.thumbnail}
+                                  alt=""
+                                  loading="lazy"
+                                  className="w-full h-full object-cover"
+                                />
+                                {vid.durationLabel && (
+                                  <span className="absolute bottom-1.5 right-1.5 px-1.5 rounded bg-black/85 text-white font-mono text-2xs">
+                                    {vid.durationLabel}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="block p-2.5 space-y-1">
+                                <span className="text-xs font-semibold leading-snug line-clamp-2">
+                                  {vid.title}
+                                </span>
+                                <span className="block text-2xs text-ink-muted">
+                                  {vid.channelTitle}
+                                  {vid.lang && (vid.lang === 'vi' ? ' · Tiếng Việt' : ' · English')}
+                                  {isCurrent && ' · Đang phát'}
+                                </span>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+
+                  <div className="flex flex-wrap gap-x-4 text-xs">
+                    {getLangsForFilter(videoLang).map((lang) => (
+                      <a
+                        key={lang}
+                        href={buildYoutubeFallbackSearchUrl(buildQueryFor(lang))}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 min-h-[44px] text-primary-ink font-semibold hover:underline"
+                      >
+                        <span>{lang === 'vi' ? 'Mở YouTube tiếng Việt' : 'Mở YouTube tiếng Anh'}</span>
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+            {/* PART 3: AI tóm tắt Video thành Note 5 tầng & Anki */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <button
                   type="button"
                   disabled={summaryLoading}
                   onClick={() => void handleSummarizeVideoWithAi()}
-                  className="nb-btn nb-btn-primary w-full min-h-[44px] px-4 py-2.5 text-xs disabled:opacity-60"
+                  className="nb-btn nb-btn-soft min-h-[44px] px-4 py-2 text-xs disabled:opacity-60"
                 >
                   {summaryLoading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -1049,219 +1396,147 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
               )}
             </div>
 
-            {/* Preserved Manual YouTube / Shorts URL Input */}
-            <form onSubmit={handleSaveVideo} className="flex gap-2">
-              <input
-                type="text"
-                value={videoInput}
-                onChange={(e) => setVideoInput(e.target.value)}
-                placeholder="Dán link YouTube (16:9) / Shorts (9:16)..."
-                className="flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
-              />
-              <button
-                type="submit"
-                className="nb-btn nb-btn-primary min-h-[44px] px-3.5 py-2 text-xs shrink-0"
-              >
-                Lưu video
-              </button>
-            </form>
-
-            {/* PART 2: Visual Learning Video Search Toolbar */}
-            <div className="p-3.5 rounded-2xl surface-soft border border-line space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-bold text-primary-ink">
-                  Tìm video trực quan (Visual Learning)
-                </div>
-                {ytFromCache && (
-                  <span className="text-2xs font-mono text-ink-muted">
-                    Cache 7 ngày
-                  </span>
-                )}
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleSearchVisualVideos(false);
-                }}
-                className="flex flex-col gap-2"
-              >
-                <input
-                  type="text"
-                  value={ytSearchInput}
-                  onChange={(e) => setYtSearchInput(e.target.value)}
-                  placeholder="Từ khóa bài học..."
-                  className="w-full min-h-[44px] px-3 py-2 rounded-xl surface-card border border-line text-xs"
-                />
-                <div className="flex items-center gap-2">
-                  <button
-                    type="submit"
-                    disabled={ytLoading}
-                    className="nb-btn nb-btn-primary flex-1 min-h-[44px] px-3.5 py-2 text-xs disabled:opacity-60"
-                  >
-                    {ytLoading ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-3.5 h-3.5" />
-                    )}
-                    <span>Tự tìm video</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={ytLoading}
-                    onClick={() => void handleSearchVisualVideos(true)}
-                    title="Bỏ qua cache 7 ngày và gọi lại YouTube API"
-                    className="nb-btn nb-btn-soft min-h-[44px] px-3 py-2 text-xs disabled:opacity-60 shrink-0"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Tìm mới</span>
-                  </button>
-                </div>
-              </form>
-
-              {/* Visual style filters */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {VISUAL_STYLE_OPTIONS.map((opt) => {
-                  const active = visualStyle === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setVisualStyle(opt.id)}
-                      className={`px-2.5 py-1.5 rounded-xl text-2xs font-semibold transition-all cursor-pointer border ${
-                        active
-                          ? 'bg-selected text-ink border-primary'
-                          : 'surface-card border-line hover:border-line-strong text-ink'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 text-2xs text-ink-muted">
-                <span className="truncate max-w-full">
-                  Truy vấn: <code className="font-mono">{optimizedVisualQuery}</code>
-                </span>
-                <a
-                  href={fallbackYoutubeSearchUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center min-h-[44px] text-primary-ink font-semibold hover:underline shrink-0"
-                >
-                  <span>Mở YouTube</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-
-              {/* Fallback banner when YouTube API Key is not configured */}
-              {ytNoKeyError && (
-                <div className="p-3 rounded-xl bg-warn-soft border border-dashed border-warn text-xs space-y-2">
-                  <div className="font-semibold text-warn-ink">
-                    Chưa gắn YouTube Data API v3 Key trong ⚙️ Cài đặt &amp; Key. Bạn có thể gắn Key để tự tìm &amp; chấm điểm video ngay tại đây, hoặc mở trực tiếp trên YouTube:
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <a
-                      href={fallbackYoutubeSearchUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="nb-btn nb-btn-primary min-h-[44px] px-3 py-1.5 text-xs"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Mở tìm kiếm YouTube</span>
-                    </a>
-                    <button
-                      type="button"
-                      onClick={onOpenSettings}
-                      className="nb-btn nb-btn-soft min-h-[44px] px-3 py-1.5 text-xs"
-                    >
-                      <Settings className="w-3.5 h-3.5" />
-                      <span>Gắn YouTube Key</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {ytErrorMsg && (
-                <div className="nb-trap-box p-2.5 text-xs text-danger-ink font-semibold">
-                  ⚠️ {ytErrorMsg}
-                </div>
-              )}
-
-              {/* Ranked Visual Learning Video Results */}
-              {ytResults.length > 0 && (
-                <div className="space-y-2 pt-1 max-h-72 overflow-y-auto pr-0.5">
-                  {ytResults.map((vid) => {
-                    const isCurrent = activeVideoId === vid.videoId;
-                    return (
-                      <div
-                        key={vid.videoId}
-                        className={`p-2.5 rounded-xl surface-card border flex flex-col justify-between gap-2 ${
-                          isCurrent
-                            ? 'border-primary bg-selected'
-                            : 'border-line'
-                        }`}
-                      >
-                        <div className="flex gap-2.5">
-                          <div className="relative w-24 h-14 rounded-lg overflow-hidden bg-slate-900 shrink-0 border border-line">
-                            <img
-                              src={vid.thumbnail}
-                              alt={vid.title}
-                              loading="lazy"
-                              className="w-full h-full object-cover"
-                            />
-                            <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/80 text-white font-mono text-2xs font-semibold">
-                              {vid.durationLabel}
-                            </span>
-                          </div>
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="text-xs font-bold leading-snug line-clamp-2">
-                              {vid.title}
-                            </div>
-                            <div className="text-2xs text-ink-muted truncate">
-                              {vid.channelTitle}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-dashed border-line">
-                          <div className="flex flex-wrap gap-1">
-                            {vid.visualBadges.map((b) => (
-                              <span
-                                key={b}
-                                className="px-1.5 py-0.5 rounded-md bg-primary-soft text-ink border border-line text-2xs font-semibold"
-                              >
-                                {b}
-                              </span>
-                            ))}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleChooseVisualVideo(vid)}
-                            className="nb-btn nb-btn-primary min-h-[44px] px-2.5 py-1 text-2xs shrink-0"
-                          >
-                            <Play className="w-3 h-3" />
-                            <span>{isCurrent ? 'Đang phát' : '▶️ Chọn học'}</span>
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
             </div>
           </section>
+        </div>
 
-          {/* PART 4 — BLOCK 1 (PINNED WITH VIDEO IN LEFT PANE): 🔍 Tra khái niệm / Công thức từ Video */}
-          <section className="nb-card-sm p-4 sm:p-5 space-y-3.5">
+        {/* NOTE 5 TẦNG */}
+        <div className="min-w-0 @min-[820px]:[grid-area:notes]">
+          {/* SECTION 2: 5-Layer Micro Note with Cloze Blur (4.5px) — Clean Reading Zone */}
+          <section
+            onMouseUp={handleNoteTextMouseUp}
+            className="nb-card-sm p-4 sm:p-6 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div>
+                <h3 className="font-display font-bold text-sm sm:text-base">
+                  Note 5 Tầng Chuẩn THPTQG / VSAT &amp; Cloze Blur
+                </h3>
+                <p className="text-xs text-ink-muted">
+                  {activeNote5.updatedAt
+                    ? `Cập nhật từ AI lúc ${activeNote5.updatedAt}${activeNote5.videoTitle ? ` · ${activeNote5.videoTitle}` : ''}`
+                    : 'Bật chế độ che từ khóa (4.5px) hoặc bôi đen bất kỳ cụm từ nào để tra khái niệm ngay'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBlurMode((prev) => !prev);
+                    setRevealedKeys({});
+                  }}
+                  className={`nb-btn min-h-[44px] px-3.5 py-2 text-xs ${
+                    blurMode ? 'nb-btn-yellow' : 'nb-btn-soft'
+                  }`}
+                >
+                  {blurMode ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                  <span>{blurMode ? 'Đang che từ khóa (Chạm mở)' : 'Che từ khóa ôn bài'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onToggleLessonCompleted(activeLesson.id)}
+                  className={`nb-btn min-h-[44px] px-3.5 py-2 text-xs ${
+                    isDone
+                      ? 'bg-success-soft text-success-ink border-success'
+                      : 'nb-btn-soft'
+                  }`}
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{isDone ? 'Đã học xong' : 'Đánh dấu hoàn thành'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* 1-click bar when user highlights text inside the Note */}
+            {selectedPhrase && (
+              <div className="p-3 rounded-xl bg-selected border border-primary flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="truncate">
+                  Từ vừa bôi đen: <strong className="text-ink">&ldquo;{selectedPhrase}&rdquo;</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const q = selectedPhrase;
+                    setSelectedPhrase('');
+                    conceptRef.current?.scrollIntoView({ block: 'nearest' });
+                    void handleLookupConcept(q);
+                  }}
+                  className="nb-btn nb-btn-primary min-h-[44px] px-3.5 py-1.5 text-xs shrink-0"
+                >
+                  Tra khái niệm này ngay
+                </button>
+              </div>
+            )}
+
+            {/* Clean-paper reading column (max-width 740px) */}
+            <div className="nb-reading-zone space-y-3 text-xs sm:text-sm leading-[1.7]">
+              <div className="p-4 rounded-xl bg-sunken border border-line">
+                <div className="text-2xs font-bold text-primary-ink mb-1 tracking-wide">
+                  1. BỨC TRANH TỔNG QUAN &amp; BẢN CHẤT CỐT LÕI
+                </div>
+                <p className="whitespace-pre-line">
+                  {renderNoteLayerText('l1', activeNote5.overview)}
+                </p>
+              </div>
+
+              <div className="formula-math-box rounded-xl p-4">
+                <div className="font-sans text-2xs font-bold text-ink-muted mb-1.5 tracking-wide">
+                  2. CƠ CHẾ / QUY LUẬT &amp; CÔNG THỨC TRỌNG TÂM
+                </div>
+                <div className="whitespace-pre-line text-sm sm:text-base leading-[1.85] formula-math-scroll">
+                  {renderNoteLayerText('l2', activeNote5.mechanism)}
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-sunken border border-line">
+                <div className="text-2xs font-bold text-primary-ink mb-1 tracking-wide">
+                  3. PHÂN DẠNG BÀI TẬP &amp; PHƯƠNG PHÁP GIẢI NHANH
+                </div>
+                <p className="whitespace-pre-line">
+                  {renderNoteLayerText('l3', activeNote5.problemTypes)}
+                </p>
+              </div>
+
+              <div className="nb-trap-box p-4 text-danger-ink">
+                <div className="whitespace-pre-line">
+                  <span className="font-bold text-danger-ink">
+                    4. ⚠️ CÁC BẪY LÝ THUYẾT / TÍNH TOÁN HAY GẶP (THPTQG &amp; VSAT):{' '}
+                  </span>
+                  <span>{renderNoteLayerText('l4', activeNote5.examTraps)}</span>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-selected border border-primary">
+                <div className="text-2xs font-bold text-warn-ink mb-1 tracking-wide">
+                  5. TÓM TẮT 3 DÒNG CHỐT HẠ
+                </div>
+                <p className="whitespace-pre-line">
+                  {renderNoteLayerText('l5', activeNote5.threeLineTakeaway)}
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* TRA KHÁI NIỆM */}
+        <div
+          className={`min-w-0 @min-[820px]:[grid-area:tools] ${
+            layout === 'theater' ? '@min-[820px]:sticky @min-[820px]:top-[76px]' : ''
+          }`}
+        >
+          <section
+            ref={conceptRef}
+            className="nb-card-sm p-4 sm:p-5 space-y-3.5 scroll-mt-[76px]"
+          >
             <div className="space-y-2">
               <div>
                 <h3 className="font-display font-bold text-sm sm:text-base">
                   Tra khái niệm / Công thức từ Video
                 </h3>
                 <p className="text-2xs text-ink-muted">
-                  Gõ từ khóa (hoặc bôi đen trong Note 5 tầng bên phải) · Cache 0ms (<code className="font-mono">b00_ai_cache_v1</code>)
+                  Gõ từ khóa (hoặc bôi đen cụm từ trong Note 5 tầng)
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -1364,124 +1639,8 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
           </section>
         </div>
 
-        {/* RIGHT COLUMN (Independently Scrollable on iPad): Note 5 tầng + Bộ thẻ Anki + 5 câu thực chiến */}
-        <div className="md:col-span-7 space-y-4">
-          {/* SECTION 2: 5-Layer Micro Note with Cloze Blur (4.5px) — Clean Reading Zone */}
-          <section
-            onMouseUp={handleNoteTextMouseUp}
-            className="nb-card-sm p-4 sm:p-6 space-y-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div>
-                <h3 className="font-display font-bold text-sm sm:text-base">
-                  Note 5 Tầng Chuẩn THPTQG / VSAT &amp; Cloze Blur
-                </h3>
-                <p className="text-xs text-ink-muted">
-                  {activeNote5.updatedAt
-                    ? `Cập nhật từ AI lúc ${activeNote5.updatedAt}${activeNote5.videoTitle ? ` · ${activeNote5.videoTitle}` : ''}`
-                    : 'Bật chế độ che từ khóa (4.5px) hoặc bôi đen bất kỳ cụm từ nào để tra khái niệm ngay'}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBlurMode((prev) => !prev);
-                    setRevealedKeys({});
-                  }}
-                  className={`nb-btn min-h-[44px] px-3.5 py-2 text-xs ${
-                    blurMode ? 'nb-btn-yellow' : 'nb-btn-soft'
-                  }`}
-                >
-                  {blurMode ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                  <span>{blurMode ? 'Đang che từ khóa (Chạm mở)' : 'Che từ khóa ôn bài'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onToggleLessonCompleted(activeLesson.id)}
-                  className={`nb-btn min-h-[44px] px-3.5 py-2 text-xs ${
-                    isDone
-                      ? 'bg-success-soft text-success-ink border-success'
-                      : 'nb-btn-soft'
-                  }`}
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>{isDone ? 'Đã học xong' : 'Đánh dấu hoàn thành'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* 1-click bar when user highlights text inside the Note */}
-            {selectedPhrase && (
-              <div className="p-3 rounded-xl bg-selected border border-primary flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="truncate">
-                  Từ vừa bôi đen: <strong className="text-ink">&ldquo;{selectedPhrase}&rdquo;</strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const q = selectedPhrase;
-                    setSelectedPhrase('');
-                    void handleLookupConcept(q);
-                  }}
-                  className="nb-btn nb-btn-primary min-h-[44px] px-3.5 py-1.5 text-xs shrink-0"
-                >
-                  Tra khái niệm này ngay
-                </button>
-              </div>
-            )}
-
-            {/* Clean-paper reading column (max-width 740px) */}
-            <div className="nb-reading-zone space-y-3 text-xs sm:text-sm leading-[1.7]">
-              <div className="p-4 rounded-xl bg-sunken border border-line">
-                <div className="text-2xs font-bold text-primary-ink mb-1 tracking-wide">
-                  1. BỨC TRANH TỔNG QUAN &amp; BẢN CHẤT CỐT LÕI
-                </div>
-                <p className="whitespace-pre-line">
-                  {renderNoteLayerText('l1', activeNote5.overview)}
-                </p>
-              </div>
-
-              <div className="formula-math-box rounded-xl p-4">
-                <div className="font-sans text-2xs font-bold text-ink-muted mb-1.5 tracking-wide">
-                  2. CƠ CHẾ / QUY LUẬT &amp; CÔNG THỨC TRỌNG TÂM
-                </div>
-                <div className="whitespace-pre-line text-sm sm:text-base leading-[1.85] formula-math-scroll">
-                  {renderNoteLayerText('l2', activeNote5.mechanism)}
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-sunken border border-line">
-                <div className="text-2xs font-bold text-primary-ink mb-1 tracking-wide">
-                  3. PHÂN DẠNG BÀI TẬP &amp; PHƯƠNG PHÁP GIẢI NHANH
-                </div>
-                <p className="whitespace-pre-line">
-                  {renderNoteLayerText('l3', activeNote5.problemTypes)}
-                </p>
-              </div>
-
-              <div className="nb-trap-box p-4 text-danger-ink">
-                <div className="whitespace-pre-line">
-                  <span className="font-bold text-danger-ink">
-                    4. ⚠️ CÁC BẪY LÝ THUYẾT / TÍNH TOÁN HAY GẶP (THPTQG &amp; VSAT):{' '}
-                  </span>
-                  <span>{renderNoteLayerText('l4', activeNote5.examTraps)}</span>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-selected border border-primary">
-                <div className="text-2xs font-bold text-warn-ink mb-1 tracking-wide">
-                  5. TÓM TẮT 3 DÒNG CHỐT HẠ
-                </div>
-                <p className="whitespace-pre-line">
-                  {renderNoteLayerText('l5', activeNote5.threeLineTakeaway)}
-                </p>
-              </div>
-            </div>
-          </section>
-
+        {/* THẺ ANKI + 5 CÂU THỰC CHIẾN */}
+        <div className="min-w-0 space-y-4 @min-[820px]:[grid-area:extras]">
           {/* PART 4 — BLOCK 2 (COMPLETELY SEPARATE): 🗂️ Bộ thẻ Anki của bài học này */}
           <section className="nb-card-sm p-4 sm:p-5 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1491,7 +1650,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                 </h3>
                 <p className="text-2xs text-ink-muted">
                   Tag chuyên đề:{' '}
-                  <code className="font-mono font-semibold text-primary-ink">
+                  <code className="font-mono font-semibold text-primary-ink break-all">
                     {buildLessonTag(activeLesson.subject, activeLesson.topic)}
                   </code>
                 </p>
@@ -1504,7 +1663,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
             {lessonAnkiCards.length === 0 ? (
               <div className="p-5 rounded-xl surface-soft border border-dashed border-line text-center text-xs text-ink-muted">
                 Chưa có thẻ Anki nào cho bài học này. Bấm{' '}
-                <strong>AI tóm tắt Video thành Note 5 tầng &amp; Anki</strong>, tra khái niệm ở cột trái, hoặc dùng{' '}
+                <strong>AI tóm tắt Video thành Note 5 tầng &amp; Anki</strong>, tra khái niệm ở khung bên cạnh, hoặc dùng{' '}
                 <strong>Nạp hàng loạt</strong> bên dưới.
               </div>
             ) : (

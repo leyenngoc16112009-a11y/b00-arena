@@ -1,4 +1,11 @@
-import type { AnkiCard, B00Subject, YouTubeSearchVideo } from '../types/b00';
+import type {
+  AnkiCard,
+  B00Subject,
+  LessonVideoGuide,
+  SuggestedLessonVideo,
+  VideoLang,
+  YouTubeSearchVideo,
+} from '../types/b00';
 
 export const YT_CACHE_KEY = 'b00_yt_cache_v1';
 const YT_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days quota-saving cache
@@ -12,11 +19,21 @@ export const VISUAL_STYLE_OPTIONS: { id: VisualStyleFilter; label: string }[] = 
   { id: 'geometry', label: '📐 Đồ thị & Tư duy hình học' },
 ];
 
+export type VideoLangFilter = 'all' | VideoLang;
+
+export const VIDEO_LANG_OPTIONS: { id: VideoLangFilter; label: string }[] = [
+  { id: 'all', label: 'Tất cả (Anh + Việt)' },
+  { id: 'vi', label: 'Tiếng Việt (B00/VSAT)' },
+  { id: 'en', label: 'English (Visual/Sim)' },
+];
+
+export const MAX_VIDEO_RESULTS = 6;
+
 export function extractYoutubeVideoId(rawUrl: string): string {
   const input = rawUrl.trim();
   if (!input) return '';
   const patterns = [
-    /(?:youtube\.com\/watch\?v=)([A-Za-z0-9_-]{11})/,
+    /youtube\.com\/watch\?(?:[^#\s]*&)?v=([A-Za-z0-9_-]{11})/,
     /(?:youtu\.be\/)([A-Za-z0-9_-]{11})/,
     /(?:youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/,
     /(?:youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/,
@@ -31,34 +48,115 @@ export function extractYoutubeVideoId(rawUrl: string): string {
   return '';
 }
 
-export function extractSafeYoutubeEmbedUrl(rawUrl: string): string {
-  const id = extractYoutubeVideoId(rawUrl);
-  return id ? `https://www.youtube.com/embed/${id}?rel=0` : '';
+export interface ParsedVideoLink {
+  provider: 'youtube' | 'instagram';
+  videoId: string;
+  embedUrl: string;
+  /** Shorts và Reels mở sẵn ở khung dọc 9:16. */
+  isVertical: boolean;
 }
 
-export function buildVisualSearchQuery(
-  subject: B00Subject,
-  keyword: string,
-  style: VisualStyleFilter
-): string {
-  const base = keyword.trim();
-  const subjectSuffix =
-    subject === 'Toán học'
-      ? 'mô phỏng trực quan đồ thị hình học'
-      : subject === 'Hóa học'
-        ? 'thí nghiệm mô phỏng trực quan'
-        : 'mô phỏng cơ chế 3D animation';
+/** Nhận link YouTube, YouTube Shorts hoặc Instagram Reels; link khác trả về null. */
+export function parseVideoLink(rawUrl: string): ParsedVideoLink | null {
+  const input = rawUrl.trim();
+  const youtubeId = extractYoutubeVideoId(input);
+  if (youtubeId) {
+    return {
+      provider: 'youtube',
+      videoId: youtubeId,
+      embedUrl: `https://www.youtube.com/embed/${youtubeId}?rel=0`,
+      isVertical: /youtube\.com\/shorts\//i.test(input),
+    };
+  }
+  const reel = input.match(
+    /^(?:https?:\/\/)?(?:www\.)?instagram\.com\/(?:[A-Za-z0-9_.]+\/)?(reels?|p)\/([A-Za-z0-9_-]{5,40})(?:[/?#]|$)/i
+  );
+  if (reel) {
+    const kind = reel[1].toLowerCase() === 'p' ? 'p' : 'reel';
+    return {
+      provider: 'instagram',
+      videoId: reel[2],
+      embedUrl: `https://www.instagram.com/${kind}/${reel[2]}/embed/`,
+      isVertical: true,
+    };
+  }
+  return null;
+}
 
-  const styleSuffix =
-    style === '3d'
-      ? '3D animation mô phỏng'
-      : style === 'experiment'
-        ? 'thí nghiệm thực tế phòng lab'
-        : style === 'geometry'
-          ? 'đồ thị hình học trực quan'
-          : '';
+const VI_SUBJECT_SUFFIX: Record<B00Subject, string> = {
+  'Toán học': 'Toán 12 luyện thi THPTQG VSAT',
+  'Hóa học': 'Hóa 12 luyện thi THPTQG VSAT',
+  'Sinh học': 'Sinh 12 luyện thi THPTQG VSAT',
+};
 
-  return [base, subjectSuffix, styleSuffix].filter(Boolean).join(' ').trim();
+const EN_SUBJECT_SUFFIX: Record<B00Subject, string> = {
+  'Toán học': 'math visual explanation',
+  'Hóa học': 'chemistry visual explanation',
+  'Sinh học': 'biology visual explanation',
+};
+
+const STYLE_SUFFIX: Record<VisualStyleFilter, Record<VideoLang, string>> = {
+  all: { vi: '', en: '' },
+  '3d': { vi: 'mô phỏng 3D animation', en: '3D animation' },
+  experiment: { vi: 'thí nghiệm thực tế', en: 'lab experiment demonstration' },
+  geometry: { vi: 'đồ thị hình học trực quan', en: 'graph geometry visual' },
+};
+
+/** Từ khóa tự gõ được ưu tiên; để trống thì dùng truy vấn soạn sẵn của chuyên đề. */
+export function buildLessonVideoQuery(params: {
+  subject: B00Subject;
+  topic: string;
+  guide: LessonVideoGuide | undefined;
+  customKeyword: string;
+  style: VisualStyleFilter;
+  lang: VideoLang;
+}): string {
+  const { subject, topic, guide, customKeyword, style, lang } = params;
+  const suffix = (lang === 'vi' ? VI_SUBJECT_SUFFIX : EN_SUBJECT_SUFFIX)[subject];
+  const preset = lang === 'vi' ? guide?.viQuery : guide?.enQuery;
+  const keyword = customKeyword.trim();
+  const base = keyword ? `${keyword} ${suffix}` : preset ?? `${topic} ${suffix}`;
+  return [base, STYLE_SUFFIX[style][lang]].filter(Boolean).join(' ');
+}
+
+export function getLangsForFilter(filter: VideoLangFilter): VideoLang[] {
+  return filter === 'all' ? ['vi', 'en'] : [filter];
+}
+
+/** Xen kẽ kết quả các ngôn ngữ, bỏ video trùng, giữ tối đa 6 video. */
+export function interleaveVideos(lists: YouTubeSearchVideo[][]): YouTubeSearchVideo[] {
+  const seen = new Set<string>();
+  const out: YouTubeSearchVideo[] = [];
+  const longest = Math.max(0, ...lists.map((l) => l.length));
+  for (let i = 0; i < longest; i += 1) {
+    for (const list of lists) {
+      const video = list[i];
+      if (video && !seen.has(video.videoId)) {
+        seen.add(video.videoId);
+        out.push(video);
+      }
+    }
+  }
+  return out.slice(0, MAX_VIDEO_RESULTS);
+}
+
+function formatVideoDuration(totalSeconds: number): string {
+  if (totalSeconds <= 0) return '';
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = String(totalSeconds % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
+export function suggestedToSearchVideo(video: SuggestedLessonVideo): YouTubeSearchVideo {
+  return {
+    ...video,
+    description: '',
+    thumbnail: `https://i.ytimg.com/vi/${video.videoId}/mqdefault.jpg`,
+    durationLabel: formatVideoDuration(video.durationSeconds),
+    visualScore: 0,
+    visualBadges: [],
+  };
 }
 
 export function buildYoutubeFallbackSearchUrl(query: string): string {
@@ -83,18 +181,16 @@ function readYoutubeCacheStore(): YoutubeCacheStore {
   }
 }
 
-function makeYtCacheKey(subject: B00Subject, query: string, style: VisualStyleFilter): string {
-  return `${subject}::${style}::${query.trim().toLowerCase().replace(/\s+/g, ' ')}`;
+function makeYtCacheKey(subject: B00Subject, query: string, lang: VideoLang): string {
+  return `${subject}::${lang}::${query.trim().toLowerCase().replace(/\s+/g, ' ')}`;
 }
 
 export function readYoutubeSearchCache(
   subject: B00Subject,
   query: string,
-  style: VisualStyleFilter
+  lang: VideoLang
 ): YouTubeSearchVideo[] | null {
-  const store = readYoutubeCacheStore();
-  const key = makeYtCacheKey(subject, query, style);
-  const hit = store[key];
+  const hit = readYoutubeCacheStore()[makeYtCacheKey(subject, query, lang)];
   if (!hit || !Array.isArray(hit.items)) return null;
   if (Date.now() - Number(hit.cachedAt || 0) > YT_CACHE_TTL_MS) {
     return null;
@@ -105,7 +201,7 @@ export function readYoutubeSearchCache(
 export function writeYoutubeSearchCache(
   subject: B00Subject,
   query: string,
-  style: VisualStyleFilter,
+  lang: VideoLang,
   items: YouTubeSearchVideo[]
 ): void {
   try {
@@ -116,7 +212,7 @@ export function writeYoutubeSearchCache(
       .filter(([, v]) => now - Number(v?.cachedAt || 0) <= YT_CACHE_TTL_MS)
       .slice(-39);
     const next: YoutubeCacheStore = Object.fromEntries(entries);
-    next[makeYtCacheKey(subject, query, style)] = {
+    next[makeYtCacheKey(subject, query, lang)] = {
       items,
       cachedAt: now,
     };

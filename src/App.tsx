@@ -1745,6 +1745,8 @@ export default function App() {
             onOpenSettings={() => setSettingsOpen(true)}
             onTriggerBackgroundSync={triggerBackgroundCloudSync}
             onNotify={showToast}
+            sidebarCollapsed={sidebarCollapsed}
+            onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
           />
         )}
 

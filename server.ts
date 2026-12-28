@@ -903,6 +903,9 @@ function decodeHtmlEntitiesBasic(str: string): string {
     .replace(/&gt;/g, '>');
 }
 
+const PREFERRED_EDU_CHANNEL_RE =
+  /(cognito|organic chemistry tutor|professor dave explains|amoeba sisters|3blue1brown|khan academy)/i;
+
 function scoreVisualLearningVideo(
   title: string,
   description: string,
@@ -912,6 +915,11 @@ function scoreVisualLearningVideo(
   const hay = `${title} ${description} ${channelTitle}`.toLowerCase();
   const badges: string[] = [];
   let score = 10;
+
+  if (PREFERRED_EDU_CHANNEL_RE.test(channelTitle)) {
+    score += 30;
+    badges.push('Kênh chọn lọc');
+  }
 
   const is3dAnim = /(mô phỏng|3d|animation|hoạt hình|simulation|animated|cơ chế phân tử|mô hình)/i.test(
     hay
@@ -1020,6 +1028,7 @@ app.post('/api/youtube/search', async (req, res) => {
     if (!query) {
       return res.status(400).json({ error: 'Thiếu từ khóa tìm kiếm video.' });
     }
+    const relevanceLanguage = req.body?.lang === 'en' ? 'en' : 'vi';
     const { key, source } = resolveYoutubeApiKey(req);
     if (!key) {
       return res.status(400).json({
@@ -1033,7 +1042,7 @@ app.post('/api/youtube/search', async (req, res) => {
       type: 'video',
       videoEmbeddable: 'true',
       maxResults: '8',
-      relevanceLanguage: 'vi',
+      relevanceLanguage,
       q: query,
       key,
     });

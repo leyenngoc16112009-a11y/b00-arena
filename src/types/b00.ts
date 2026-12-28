@@ -218,6 +218,8 @@ export interface MicroLessonNote5 {
   updatedAt?: string;
 }
 
+export type VideoLang = 'vi' | 'en';
+
 export interface YouTubeSearchVideo {
   videoId: string;
   title: string;
@@ -228,6 +230,25 @@ export interface YouTubeSearchVideo {
   durationLabel: string;
   visualScore: number;
   visualBadges: string[];
+  /** Ngôn ngữ của truy vấn đã tìm ra video này. */
+  lang?: VideoLang;
+}
+
+/** Video mẫu gắn sẵn cho một chuyên đề (ID đã đối chiếu với YouTube). */
+export interface SuggestedLessonVideo {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  /** 0 = chưa rõ thời lượng. */
+  durationSeconds: number;
+  lang: VideoLang;
+}
+
+export interface LessonVideoGuide {
+  enQuery: string;
+  viQuery: string;
+  /** Video đầu tiên là video phát mặc định khi chuyên đề chưa gắn video. */
+  videos: SuggestedLessonVideo[];
 }
 
 export interface MicroLesson {
