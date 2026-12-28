@@ -3,6 +3,7 @@ import {
   PERSISTENT_CONFIG_KEY,
   extractDriveFolderId,
   isValidAppsScriptUrl,
+  readSyncedApiKeys,
 } from './appsScript';
 
 export { PERSISTENT_CONFIG_KEY };
@@ -160,6 +161,8 @@ export function loadPersistentConfigWithMigration(): PersistentConfig {
   const config: PersistentConfig = {
     youtubeApiKey: safeYoutubeKey,
     geminiApiKey: String(saved.geminiApiKey || '').trim(),
+    syncApiKeys: saved.syncApiKeys !== false,
+    apiKeyStamps: readSyncedApiKeys(saved).apiKeyStamps,
     appsScriptUrl: safeAppsScriptUrl,
     xpsMasterSheetUrl: safeXpsMasterSheetUrl,
     syncUser: String(saved.syncUser || legacySyncUser || '').trim().toLowerCase(),
@@ -186,7 +189,7 @@ export function loadPersistentConfigWithMigration(): PersistentConfig {
 export function encodeConfigPackage(config: PersistentConfig): string {
   const payload = {
     v: 1,
-    youtubeApiKey: (config.youtubeApiKey || '').trim(),
+    ...(config.syncApiKeys !== false ? readSyncedApiKeys(config) : {}),
     appsScriptUrl: config.appsScriptUrl || '',
     xpsMasterSheetUrl: (config.xpsMasterSheetUrl || '').trim(),
     syncUser: config.syncUser || '',
@@ -257,8 +260,18 @@ export function decodeConfigPackage(rawInput: string): Partial<PersistentConfig>
     }
   }
 
-  if (typeof parsed.youtubeApiKey === 'string') {
-    patch.youtubeApiKey = parsed.youtubeApiKey.trim().slice(0, 120);
+  // Gói không kèm key thì giữ nguyên key đang có trên máy
+  const keys = readSyncedApiKeys(parsed);
+  if (keys.youtubeApiKey) {
+    patch.youtubeApiKey = keys.youtubeApiKey;
+    patch.apiKeyStamps = { youtubeApiKey: keys.apiKeyStamps.youtubeApiKey };
+  }
+  if (keys.geminiApiKey) {
+    patch.geminiApiKey = keys.geminiApiKey;
+    patch.apiKeyStamps = {
+      ...patch.apiKeyStamps,
+      geminiApiKey: keys.apiKeyStamps.geminiApiKey,
+    };
   }
   if (typeof parsed.xpsMasterSheetUrl === 'string') {
     patch.xpsMasterSheetUrl = parsed.xpsMasterSheetUrl.trim().slice(0, 400);
@@ -286,6 +299,18 @@ export function decodeConfigPackage(rawInput: string): Partial<PersistentConfig>
   }
 
   return patch;
+}
+
+export function applyConfigPatch(
+  prev: PersistentConfig,
+  patch: Partial<PersistentConfig>
+): PersistentConfig {
+  return {
+    ...prev,
+    ...patch,
+    driveFolders: patch.driveFolders ?? prev.driveFolders,
+    apiKeyStamps: { ...prev.apiKeyStamps, ...patch.apiKeyStamps },
+  };
 }
 
 export async function performPwaSafeUpdate(

@@ -65,10 +65,19 @@ export interface DriveFolderConfig {
   subjectHint?: B00Subject | 'Tất cả';
 }
 
+/** Thời điểm (ms) người dùng sửa từng key, để key mới hơn thắng khi đồng bộ. */
+export interface ApiKeyStamps {
+  youtubeApiKey?: number;
+  geminiApiKey?: number;
+}
+
 export interface PersistentConfig {
   youtubeApiKey?: string;
-  /** Một hoặc nhiều key, cách nhau bằng dấu phẩy. Chỉ lưu trên máy này, không đồng bộ. */
+  /** Một hoặc nhiều key, cách nhau bằng dấu phẩy. */
   geminiApiKey?: string;
+  /** Cho hai API key đi theo Cloud Sync, Gói Cấu Hình và file sao lưu. Thiếu = bật. */
+  syncApiKeys?: boolean;
+  apiKeyStamps?: ApiKeyStamps;
   appsScriptUrl: string;
   xpsMasterSheetUrl?: string;
   syncUser: string;

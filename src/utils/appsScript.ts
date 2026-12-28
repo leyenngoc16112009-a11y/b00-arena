@@ -1,4 +1,5 @@
 import type {
+  ApiKeyStamps,
   B00Subject,
   CalendarEventItem,
   DriveFileItem,
@@ -164,6 +165,45 @@ export async function callB00AppsScript<T = Record<string, unknown>>(
   }
 
   return data as T;
+}
+
+export interface SyncedApiKeys {
+  youtubeApiKey: string;
+  geminiApiKey: string;
+  apiKeyStamps: ApiKeyStamps;
+}
+
+export function readSyncedApiKeys(source: object): SyncedApiKeys {
+  const raw = source as Record<string, unknown>;
+  const stamps = (raw.apiKeyStamps ?? {}) as Record<string, unknown>;
+  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+  const stamp = (value: unknown) =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+  return {
+    youtubeApiKey: text(raw.youtubeApiKey).slice(0, 120),
+    geminiApiKey: text(raw.geminiApiKey),
+    apiKeyStamps: {
+      youtubeApiKey: stamp(stamps.youtubeApiKey),
+      geminiApiKey: stamp(stamps.geminiApiKey),
+    },
+  };
+}
+
+/**
+ * Trộn từng key: bản sửa sau thắng, kể cả khi bản đó là "đã xóa key".
+ * Cùng mốc thời gian (hoặc dữ liệu cũ chưa có mốc) thì giữ `preferred` nếu có key.
+ */
+export function mergeApiKeys(preferred: object, other: object): SyncedApiKeys {
+  const a = readSyncedApiKeys(preferred);
+  const b = readSyncedApiKeys(other);
+  const merged: SyncedApiKeys = { ...a, apiKeyStamps: { ...a.apiKeyStamps } };
+  (['youtubeApiKey', 'geminiApiKey'] as const).forEach((key) => {
+    const stampA = a.apiKeyStamps[key] ?? 0;
+    const stampB = b.apiKeyStamps[key] ?? 0;
+    if (stampB > stampA || (stampB === stampA && !a[key])) merged[key] = b[key];
+    merged.apiKeyStamps[key] = Math.max(stampA, stampB);
+  });
+  return merged;
 }
 
 /** Có dữ liệu trên cloud nhưng không đọc được (JSON bị cắt hoặc hỏng). */

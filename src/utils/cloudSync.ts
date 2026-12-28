@@ -1,3 +1,4 @@
+import { mergeApiKeys } from './appsScript';
 import { mergeXpsStates, normalizeXpsPersistentState } from './xpsCourses';
 import { buildPdfSyncMetadata, mergePdfStates, normalizePdfPersistentState } from './pdfStorage';
 import {
@@ -42,7 +43,7 @@ export function mergeCloudPayload(
   local: SyncPayload,
   remote: SyncPayload
 ): { payload: SyncPayload; patch: SyncPayload } {
-  const patch: SyncPayload = {};
+  const patch: SyncPayload = { ...mergeApiKeys(local, remote) };
 
   if (isPlainObject(remote.pdfState)) {
     patch.pdfState = buildPdfSyncMetadata(

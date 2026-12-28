@@ -50,11 +50,14 @@ import {
 } from './components/HeaderModals';
 import {
   PERSISTENT_CONFIG_KEY,
+  mergeApiKeys,
   pushErrorLogsToAppsScript,
+  readSyncedApiKeys,
 } from './utils/appsScript';
 import { hasCloudSyncAccount, useCloudSync } from './utils/useCloudSync';
 import { SYNC_STATUS_VIEW, SyncStatusControl } from './components/SyncStatusControl';
 import {
+  applyConfigPatch,
   decodeConfigPackage,
   getAppBaseUrl,
   loadPersistentConfigWithMigration,
@@ -943,8 +946,8 @@ export default function App() {
   );
 
   const buildSyncPayload = useCallback(
-    () => ({
-      youtubeApiKey: persistentConfig.youtubeApiKey || '',
+    (includeApiKeys = persistentConfig.syncApiKeys !== false) => ({
+      ...(includeApiKeys ? readSyncedApiKeys(persistentConfig) : { youtubeApiKey: '' }),
       xpsMasterSheetUrl: persistentConfig.xpsMasterSheetUrl || '',
       driveFolders: persistentConfig.driveFolders,
       vsatDate: persistentConfig.vsatDate,
@@ -995,10 +998,7 @@ export default function App() {
   const applySyncPayload = useCallback((parsed: Record<string, unknown>) => {
     setPersistentConfig((prev) => ({
       ...prev,
-      youtubeApiKey:
-        typeof parsed.youtubeApiKey === 'string' && parsed.youtubeApiKey.trim()
-          ? parsed.youtubeApiKey.trim().slice(0, 120)
-          : prev.youtubeApiKey,
+      ...(prev.syncApiKeys !== false ? mergeApiKeys(parsed, prev) : {}),
       xpsMasterSheetUrl:
         typeof parsed.xpsMasterSheetUrl === 'string' && parsed.xpsMasterSheetUrl.trim()
           ? parsed.xpsMasterSheetUrl.trim().slice(0, 400)
@@ -1126,6 +1126,14 @@ export default function App() {
     onSynced: markSynced,
   });
   const syncBusy = syncStatus === 'syncing';
+
+  const handleSaveSettings = useCallback(
+    (next: PersistentConfig) => {
+      setPersistentConfig(next);
+      triggerBackgroundCloudSync();
+    },
+    [triggerBackgroundCloudSync]
+  );
 
   const xpsCompletedCount = useMemo(
     () => countCompletedXpsLessons(xpsState),
@@ -1369,11 +1377,7 @@ export default function App() {
     (rawInput: string) => {
       try {
         const patch = decodeConfigPackage(rawInput);
-        setPersistentConfig((prev) => ({
-          ...prev,
-          ...patch,
-          driveFolders: patch.driveFolders ?? prev.driveFolders,
-        }));
+        setPersistentConfig((prev) => applyConfigPatch(prev, patch));
         showToast('Đã nạp toàn bộ Gói Cấu Hình 1 Chạm vào b00_persistent_config_v1.');
       } catch (err: unknown) {
         showToast(
@@ -1392,11 +1396,7 @@ export default function App() {
       if (!cfgParam) return;
       try {
         const patch = decodeConfigPackage(cfgParam);
-        setPersistentConfig((prev) => ({
-          ...prev,
-          ...patch,
-          driveFolders: patch.driveFolders ?? prev.driveFolders,
-        }));
+        setPersistentConfig((prev) => applyConfigPatch(prev, patch));
         showToast('Đã tự động nạp Gói Cấu Hình (?cfg=...) vào b00_persistent_config_v1.');
       } catch (err: unknown) {
         showToast(
@@ -1418,8 +1418,8 @@ export default function App() {
     await performPwaSafeUpdate(hasCloudSyncAccount(persistentConfig) ? syncNow : undefined);
   }, [pwaUpdating, persistentConfig, syncNow, showToast]);
 
-  const handleExportJsonBackup = useCallback(() => {
-    const blob = new Blob([JSON.stringify(buildSyncPayload(), null, 2)], {
+  const handleExportJsonBackup = useCallback((includeApiKeys: boolean) => {
+    const blob = new Blob([JSON.stringify(buildSyncPayload(includeApiKeys), null, 2)], {
       type: 'application/json;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
@@ -1430,7 +1430,11 @@ export default function App() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast('Đã tải xuống file sao lưu .JSON.');
+    showToast(
+      includeApiKeys
+        ? 'Đã tải file sao lưu .JSON (có kèm API Key, đừng chia sẻ file này).'
+        : 'Đã tải file sao lưu .JSON (không kèm API Key).'
+    );
   }, [buildSyncPayload, showToast]);
 
   const handleImportJsonBackup = useCallback(
@@ -2171,7 +2175,7 @@ export default function App() {
         onToggleTheme={() =>
           setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
         }
-        onUpdateConfig={setPersistentConfig}
+        onUpdateConfig={handleSaveSettings}
         onImportConfigPackage={handleImportConfigPackage}
         onForcePwaUpdate={handleForcePwaUpdate}
         onExportBackup={handleExportJsonBackup}

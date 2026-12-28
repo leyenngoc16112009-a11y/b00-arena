@@ -36,7 +36,7 @@ interface SettingsModalProps {
   onUpdateConfig: (next: PersistentConfig) => void;
   onImportConfigPackage: (raw: string) => void;
   onForcePwaUpdate: () => Promise<void>;
-  onExportBackup: () => void;
+  onExportBackup: (includeApiKeys: boolean) => void;
   onImportBackup: (file: File) => void;
   onNotify: (msg: string) => void;
 }
@@ -81,6 +81,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     ok: boolean;
     message: string;
   } | null>(null);
+  const [syncApiKeys, setSyncApiKeys] = useState(config.syncApiKeys !== false);
   const [appsScriptUrl, setAppsScriptUrl] = useState(config.appsScriptUrl || '');
   const [xpsMasterSheetUrl, setXpsMasterSheetUrl] = useState(
     config.xpsMasterSheetUrl || ''
@@ -97,6 +98,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setYtTestStatus(null);
     setGeminiApiKey(config.geminiApiKey || '');
     setGeminiTestStatus(null);
+    setSyncApiKeys(config.syncApiKeys !== false);
     setAppsScriptUrl(config.appsScriptUrl || '');
     setXpsMasterSheetUrl(config.xpsMasterSheetUrl || '');
     setDriveFoldersText(driveFoldersToMultilineText(config.driveFolders || []));
@@ -112,10 +114,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
     const parsedGoal = Math.min(200, Math.max(1, parseInt(dailyGoal, 10) || 20));
     const parsedFolders = normalizeDriveFoldersInput(driveFoldersText);
+    const nextYoutubeKey = youtubeApiKey.trim().slice(0, 120);
+    const nextGeminiKey = parseGeminiKeys(geminiApiKey).join(',');
+    const apiKeyStamps = { ...config.apiKeyStamps };
+    if (nextYoutubeKey !== (config.youtubeApiKey || '')) apiKeyStamps.youtubeApiKey = Date.now();
+    if (nextGeminiKey !== (config.geminiApiKey || '')) apiKeyStamps.geminiApiKey = Date.now();
     return {
       ...config,
-      youtubeApiKey: youtubeApiKey.trim().slice(0, 120),
-      geminiApiKey: parseGeminiKeys(geminiApiKey).join(','),
+      youtubeApiKey: nextYoutubeKey,
+      geminiApiKey: nextGeminiKey,
+      syncApiKeys,
+      apiKeyStamps,
       dailyGoal: parsedGoal,
       appsScriptUrl: cleanedUrl,
       xpsMasterSheetUrl: xpsMasterSheetUrl.trim().slice(0, 400),
@@ -292,8 +301,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </div>
               <p className="text-2xs text-ink-muted">
-                Trình duyệt gọi thẳng Google bằng key này. Key chỉ lưu trên máy này, không nằm trong
-                đồng bộ, file sao lưu hay Gói Cấu Hình. Lấy key miễn phí tại{' '}
+                Trình duyệt gọi thẳng Google bằng key này. Lấy key miễn phí tại{' '}
                 <a
                   href="https://aistudio.google.com/apikey"
                   target="_blank"
@@ -361,6 +369,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
             </div>
 
+            <div className="space-y-1">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={syncApiKeys}
+                aria-describedby="settings-sync-keys-hint"
+                onClick={() => setSyncApiKeys((prev) => !prev)}
+                className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left text-xs font-semibold cursor-pointer"
+              >
+                <span>Đồng bộ API Key qua Apps Script cá nhân</span>
+                <span
+                  aria-hidden="true"
+                  className={`shrink-0 w-11 h-6 rounded-full border p-0.5 transition-colors ${
+                    syncApiKeys ? 'bg-primary border-primary' : 'bg-sunken border-line-strong'
+                  }`}
+                >
+                  <span
+                    className={`block w-[18px] h-[18px] rounded-full transition-transform ${
+                      syncApiKeys ? 'translate-x-5 bg-white' : 'bg-ink-muted'
+                    }`}
+                  />
+                </span>
+              </button>
+              <p id="settings-sync-keys-hint" className="text-2xs text-ink-muted leading-relaxed">
+                {syncApiKeys
+                  ? 'Hai key đi kèm Cloud Sync, Mã Đồng Bộ Nhanh, Gói Cấu Hình, link ?cfg= và file sao lưu. Chỉ dùng các mã, link và file này cho máy của bạn; tắt trước khi chia sẻ.'
+                  : 'Máy này không gửi key đi và không nhận key từ Cloud Sync hay file sao lưu. Key đã lưu trên Cloud trước đó vẫn còn trong Google Sheet của bạn.'}
+              </p>
+            </div>
+
             <div>
               <label className="block text-2xs text-ink mb-1 font-semibold">
                 Google Apps Script Web App URL (/exec) cho B00_AppSync, Error_Log, Drive &amp; 2K9 XPS:
@@ -407,7 +445,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               3. 📦 Gói Cấu Hình 1 Chạm (Chuyển nhanh giữa PC / iPad / iPhone)
             </div>
             <p className="text-2xs text-ink-muted leading-relaxed">
-              Đóng gói toàn bộ <code className="font-mono">b00_persistent_config_v1</code> (YouTube Data API v3 Key, Apps Script URL, Link Sheet tổng 2K9 XPS, danh sách thư mục Drive, tài khoản đồng bộ &amp; mốc thi) thành mã <code className="font-mono">B00_CFG::...</code> hoặc link tự nhận diện <code className="font-mono">?cfg=...</code> trên chính domain hiện tại.
+              Đóng gói toàn bộ <code className="font-mono">b00_persistent_config_v1</code> ({syncApiKeys ? 'Gemini & YouTube API Key, ' : ''}Apps Script URL, Link Sheet tổng 2K9 XPS, danh sách thư mục Drive, tài khoản đồng bộ &amp; mốc thi) thành mã <code className="font-mono">B00_CFG::...</code> hoặc link tự nhận diện <code className="font-mono">?cfg=...</code> trên chính domain hiện tại.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -472,7 +510,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <button
                 type="button"
-                onClick={onExportBackup}
+                onClick={() => onExportBackup(syncApiKeys)}
                 className="nb-btn nb-btn-soft px-3 py-2"
               >
                 <Download className="w-3.5 h-3.5" />
