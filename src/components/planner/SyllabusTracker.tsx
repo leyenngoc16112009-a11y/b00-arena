@@ -2,13 +2,23 @@ import React, { useState } from 'react';
 import type { B00Subject, ErrorLogEntry, PlannerProgressState } from '../../types/b00';
 import { WARMUP_SUBJECTS } from '../../data/hubData';
 import { SYLLABUS_TOPICS, SYLLABUS_WEIGHT_NOTE } from '../../data/syllabus';
+import { MASTERY_LABELS, type MasteryLevel, type TopicMastery } from '../../utils/examDebrief';
 import {
   countErrorsByTopic,
   getTopicTheoryLink,
+  sortTopicsByMastery,
   type PlannerLink,
 } from '../../utils/studyPlanner';
 
+const MASTERY_TONES: Record<MasteryLevel, string> = {
+  solid: 'text-success-ink',
+  review: 'text-warn-ink',
+  alert: 'text-danger-ink',
+};
+
 interface SyllabusTrackerProps {
+  /** Độ vững theo điểm các đề đã thi; chuyên đề chưa gặp thì không có. */
+  mastery: Record<string, TopicMastery>;
   progress: PlannerProgressState;
   errorLogs: ErrorLogEntry[];
   onToggle: (topicId: string) => void;
@@ -16,6 +26,7 @@ interface SyllabusTrackerProps {
 }
 
 export const SyllabusTracker: React.FC<SyllabusTrackerProps> = ({
+  mastery,
   progress,
   errorLogs,
   onToggle,
@@ -23,7 +34,10 @@ export const SyllabusTracker: React.FC<SyllabusTrackerProps> = ({
 }) => {
   const [subject, setSubject] = useState<B00Subject>('Toán học');
   const errors = countErrorsByTopic(errorLogs.filter((log) => !log.resolved));
-  const topics = SYLLABUS_TOPICS.filter((topic) => topic.subject === subject);
+  const topics = sortTopicsByMastery(
+    SYLLABUS_TOPICS.filter((topic) => topic.subject === subject),
+    mastery
+  );
   const coveredPct = topics.reduce(
     (sum, topic) => sum + (progress.syllabus[topic.id]?.done ? topic.weight : 0),
     0
@@ -75,6 +89,15 @@ export const SyllabusTracker: React.FC<SyllabusTrackerProps> = ({
               />
               <span className="min-w-0 text-sm text-ink">
                 {topic.name}
+                {mastery[topic.id] && (
+                  <span
+                    className={`block text-xs font-semibold ${MASTERY_TONES[mastery[topic.id].level]}`}
+                  >
+                    {MASTERY_LABELS[mastery[topic.id].level]}, đạt{' '}
+                    <span className="font-mono tabular-nums">{mastery[topic.id].pct}%</span> qua{' '}
+                    {mastery[topic.id].exams} đề
+                  </span>
+                )}
                 {errors[topic.id] > 0 && (
                   <span className="block text-xs font-medium text-danger-ink">
                     {errors[topic.id]} lỗi đang mở
@@ -96,7 +119,9 @@ export const SyllabusTracker: React.FC<SyllabusTrackerProps> = ({
           </li>
         ))}
       </ul>
-      <p className="text-xs text-ink-muted">{SYLLABUS_WEIGHT_NOTE}</p>
+      <p className="text-xs text-ink-muted">
+        {SYLLABUS_WEIGHT_NOTE} Chương yếu theo 3 đề gần nhất được xếp lên đầu.
+      </p>
     </section>
   );
 };

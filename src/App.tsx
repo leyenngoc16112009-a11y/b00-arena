@@ -17,6 +17,7 @@ import { DEFAULT_B00_FORMULAS } from './data/formulas';
 import { ARENA_QUESTIONS_WITH_LAYERS } from './data/arenaLayers';
 import { DEFAULT_DETECTIVE_CASES } from './data/b00Content';
 import { DEFAULT_MEMORY_HACKS, DEFAULT_MICRO_LESSONS } from './data/b00Modules';
+import { SYLLABUS_TOPICS } from './data/syllabus';
 import { HubDashboardWorkspace, type AppModuleId } from './components/HubDashboardWorkspace';
 import { MicroVideoWorkspace } from './components/MicroVideoWorkspace';
 import { ArenaWorkspace } from './components/ArenaWorkspace';
@@ -32,6 +33,7 @@ import { AnkiDeckView } from './components/AnkiDeckView';
 import {
   EXAM_SCHEDULE_STORAGE_KEY,
   PLANNER_PROGRESS_STORAGE_KEY,
+  addRemediationPlans,
   loadExamSchedule,
   loadPlannerProgress,
   mergeExamSchedules,
@@ -48,7 +50,7 @@ import {
 } from './components/HeaderModals';
 import {
   PERSISTENT_CONFIG_KEY,
-  pushErrorLogToAppsScript,
+  pushErrorLogsToAppsScript,
 } from './utils/appsScript';
 import { hasCloudSyncAccount, useCloudSync } from './utils/useCloudSync';
 import { SYNC_STATUS_VIEW, SyncStatusControl } from './components/SyncStatusControl';
@@ -58,7 +60,20 @@ import {
   loadPersistentConfigWithMigration,
   performPwaSafeUpdate,
 } from './utils/persistentConfig';
+import {
+  EXAM_JOURNAL_STORAGE_KEY,
+  buildJournalSyncPayload,
+  buildRemediationPlans,
+  groupLossesByTopic,
+  loadExamJournal,
+  mergeExamJournals,
+  normalizeExamJournal,
+  upsertJournalEntry,
+} from './utils/examDebrief';
+import { deleteExamImages } from './utils/examImages';
+import { collectImageIds } from './utils/examImportFiles';
 import { loadExamSession } from './utils/examSession';
+import { useTodayIso } from './utils/useTodayIso';
 import {
   SPACED_REVIEW_DAYS,
   addDaysIsoDate,
@@ -91,7 +106,10 @@ import type {
   DetectiveCase,
   DriveFileItem,
   ErrorLogEntry,
+  ExamJournal,
+  ExamJournalEntry,
   ExamScheduleState,
+  ExamSetMeta,
   FormulaAiExplanation,
   FormulaFilter,
   FormulaItem,
@@ -138,6 +156,8 @@ const STORAGE_KEYS = {
   pdfState: PDF_STATE_STORAGE_KEY,
   examSchedule: EXAM_SCHEDULE_STORAGE_KEY,
   plannerProgress: PLANNER_PROGRESS_STORAGE_KEY,
+  examSets: 'b00_exam_sets_v1',
+  examJournal: EXAM_JOURNAL_STORAGE_KEY,
 } as const;
 
 function readLocalJson<T>(key: string, fallback: T): T {
@@ -177,9 +197,9 @@ function normalizePinnedFormulaIds(ids: string[]): string[] {
   return out;
 }
 
-/** Hack nhớ nằm trong Cheat Sheet Hub, lọc sẵn tag #HackNhớ. */
+/** Hack nhớ và chương cần Blurting đều nằm trong Cheat Sheet Hub. */
 function getPlannerTab(link: PlannerLink): AppModuleId {
-  return link.to === 'hacks' ? 'formulas' : link.to;
+  return link.to === 'hacks' || link.to === 'cheat' ? 'formulas' : link.to;
 }
 
 /** iPad dọc và cửa sổ hẹp: sidebar luôn thu gọn để nhường chỗ cho nội dung. */
@@ -297,7 +317,7 @@ export default function App() {
     readLocalJson<Record<string, MicroLessonNote5>>(STORAGE_KEYS.xpsNotes, {})
   );
   const [stats, setStats] = useState<{ xp: number; todayDate: string; todayCount: number }>(() => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getTodayIsoDate();
     const saved = readLocalJson<{ xp?: number; todayDate?: string; todayCount?: number }>(
       STORAGE_KEYS.stats,
       {}
@@ -312,6 +332,10 @@ export default function App() {
   const [examSchedule, setExamSchedule] = useState<ExamScheduleState>(loadExamSchedule);
   const [plannerProgress, setPlannerProgress] =
     useState<PlannerProgressState>(loadPlannerProgress);
+  const [examMetas, setExamMetas] = useState<Record<string, ExamSetMeta>>(() =>
+    readLocalJson<Record<string, ExamSetMeta>>(STORAGE_KEYS.examSets, {})
+  );
+  const [examJournal, setExamJournal] = useState<ExamJournal>(loadExamJournal);
   // Đích vừa mở từ checklist; xóa khi rời tab để lần vào sau không bị lọc sẵn
   const [plannerLaunch, setPlannerLaunch] = useState<PlannerLink | null>(null);
   useEffect(() => {
@@ -512,8 +536,24 @@ export default function App() {
         STORAGE_KEYS.customArenaQuestions,
         JSON.stringify(customArenaQuestions)
       );
+    } catch {
+      showToast('Bộ nhớ trình duyệt đã đầy, câu hỏi mới chưa được lưu. Hãy xóa bớt đề cũ.');
+    }
+  }, [customArenaQuestions, showToast]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.examSets, JSON.stringify(examMetas));
     } catch { /* ignore */ }
-  }, [customArenaQuestions]);
+  }, [examMetas]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.examJournal, JSON.stringify(examJournal));
+    } catch {
+      showToast('Bộ nhớ trình duyệt đã đầy, nhật ký đúc kết chưa được lưu.');
+    }
+  }, [examJournal, showToast]);
 
   useEffect(() => {
     saveFormulaExplanationsToCache(aiExplanations);
@@ -581,10 +621,24 @@ export default function App() {
     setCustomArenaQuestions((prev) => [...items, ...prev].slice(0, MAX_CUSTOM_QUESTIONS));
   }, []);
 
+  const handleSaveExam = useCallback(
+    (items: ArenaQuestion[], meta: ExamSetMeta) => {
+      addArenaQuestions(items);
+      setExamMetas((prev) => ({ ...prev, [meta.title]: meta }));
+    },
+    [addArenaQuestions]
+  );
+
   const handleDeleteExam = useCallback(
     (title: string) => {
-      const ids = new Set(
-        customArenaQuestions.filter((q) => q.examTitle === title).map((q) => q.id)
+      const removed = customArenaQuestions.filter((q) => q.examTitle === title);
+      const ids = new Set(removed.map((q) => q.id));
+      const stillUsed = collectImageIds(customArenaQuestions.filter((q) => !ids.has(q.id)));
+      void deleteExamImages(
+        [...collectImageIds(removed)].filter((id) => !stillUsed.has(id))
+      ).catch(() => undefined);
+      setExamMetas((prev) =>
+        Object.fromEntries(Object.entries(prev).filter(([key]) => key !== title))
       );
       setCustomArenaQuestions((prev) => prev.filter((q) => !ids.has(q.id)));
       setRetestSchedule((prev) =>
@@ -818,33 +872,47 @@ export default function App() {
     [ankiCards]
   );
 
-  const handleRecordErrorLog = useCallback(
-    (entryInput: Omit<ErrorLogEntry, 'id' | 'date' | 'synced'>) => {
+  /** Câu đã có dòng chưa khắc phục thì thay bằng dòng mới, để sổ lỗi không lặp câu. */
+  const handleRecordErrorLogs = useCallback(
+    (inputs: Omit<ErrorLogEntry, 'id' | 'date' | 'synced'>[]) => {
+      if (inputs.length === 0) return;
       const today = getTodayIsoDate();
-      const created: ErrorLogEntry = {
-        ...entryInput,
-        id: `err_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-        date: today,
-        reviewStage: 0,
-        nextReviewDate: addDaysIsoDate(today, SPACED_REVIEW_DAYS[0]),
-        synced: false,
-        resolved: false,
-      };
-      setErrorLogs((prev) => [created, ...prev].slice(0, 200));
+      const created = inputs.map(
+        (input): ErrorLogEntry => ({
+          ...input,
+          id: `err_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          date: today,
+          reviewStage: 0,
+          nextReviewDate: addDaysIsoDate(today, SPACED_REVIEW_DAYS[0]),
+          synced: false,
+          resolved: false,
+        })
+      );
+      const redone = new Set(inputs.flatMap((e) => (e.questionId ? [e.questionId] : [])));
+      setErrorLogs((prev) =>
+        [
+          ...created,
+          ...prev.filter((e) => e.resolved || !e.questionId || !redone.has(e.questionId)),
+        ].slice(0, 200)
+      );
 
       if (persistentConfig.appsScriptUrl) {
-        void pushErrorLogToAppsScript(persistentConfig, created).then((ok) => {
+        const ids = new Set(created.map((e) => e.id));
+        void pushErrorLogsToAppsScript(persistentConfig, created).then((ok) => {
           if (ok) {
             setErrorLogs((prev) =>
-              prev.map((item) =>
-                item.id === created.id ? { ...item, synced: true } : item
-              )
+              prev.map((item) => (ids.has(item.id) ? { ...item, synced: true } : item))
             );
           }
         });
       }
     },
     [persistentConfig]
+  );
+
+  const handleRecordErrorLog = useCallback(
+    (entry: Omit<ErrorLogEntry, 'id' | 'date' | 'synced'>) => handleRecordErrorLogs([entry]),
+    [handleRecordErrorLogs]
   );
 
   const buildSyncPayload = useCallback(
@@ -872,6 +940,7 @@ export default function App() {
       stats,
       examSchedule,
       plannerProgress,
+      examJournal: buildJournalSyncPayload(examJournal),
     }),
     [
       persistentConfig,
@@ -890,6 +959,7 @@ export default function App() {
       stats,
       examSchedule,
       plannerProgress,
+      examJournal,
     ]
   );
 
@@ -991,6 +1061,10 @@ export default function App() {
       const incomingProgress = normalizePlannerProgress(parsed.plannerProgress);
       setPlannerProgress((prev) => mergePlannerProgress(prev, incomingProgress));
     }
+    if (parsed.examJournal && typeof parsed.examJournal === 'object') {
+      const incomingJournal = normalizeExamJournal(parsed.examJournal);
+      setExamJournal((prev) => mergeExamJournals(prev, incomingJournal));
+    }
   }, []);
 
   const latestSyncPayloadRef = useRef(buildSyncPayload());
@@ -1076,11 +1150,82 @@ export default function App() {
     [triggerBackgroundCloudSync]
   );
 
+  /** Nguyên nhân gắn ở báo cáo đề cũng hiện ở dòng Error Log của câu đó. */
+  const handleUpdateJournal = useCallback(
+    (entry: ExamJournalEntry) => {
+      setExamJournal((prev) => upsertJournalEntry(prev, entry));
+      const causes = new Map(entry.losses.map((l) => [l.questionId, l.cause]));
+      setErrorLogs((prev) =>
+        prev.some((e) => e.questionId && causes.has(e.questionId) && causes.get(e.questionId) !== e.cause)
+          ? prev.map((e) =>
+              e.questionId && !e.resolved && causes.has(e.questionId)
+                ? { ...e, cause: causes.get(e.questionId) }
+                : e
+            )
+          : prev
+      );
+      triggerBackgroundCloudSync();
+    },
+    [triggerBackgroundCloudSync]
+  );
+
+  const handleSaveLesson = useCallback(
+    (entry: ExamJournalEntry) => {
+      const rule = [
+        entry.note,
+        ...entry.takeaways.map((t) => `• ${t}`),
+      ]
+        .filter(Boolean)
+        .join('\n');
+      if (!rule) {
+        showToast('Viết một câu nhắc hoặc tổng hợp bài học trước khi lưu.');
+        return;
+      }
+      const top = groupLossesByTopic(entry.losses)[0];
+      const lesson: MemoryHack = {
+        id: `lesson_${entry.id}`,
+        kind: 'lesson',
+        custom: true,
+        subject:
+          SYLLABUS_TOPICS.find((t) => t.id === top?.topicId)?.subject ?? entry.subject ?? 'Toán học',
+        title: `Rút kinh nghiệm: ${entry.title}`,
+        topic: top?.topic,
+        rule,
+      };
+      setCustomHacks((prev) => [lesson, ...prev.filter((h) => h.id !== lesson.id)]);
+      triggerBackgroundCloudSync();
+      showToast('Đã lưu vào Nhật Ký Đúc Kết và Cheat Sheet #RútKinhNghiệm.');
+    },
+    [showToast, triggerBackgroundCloudSync]
+  );
+
+  const handlePushRemediation = useCallback(
+    (entry: ExamJournalEntry) => {
+      const plans = buildRemediationPlans(
+        entry,
+        (id) => allArenaQuestions.find((q) => q.id === id)?.subject
+      );
+      handleUpdatePlannerProgress((prev) => addRemediationPlans(prev, plans));
+      showToast(`Đã đẩy ${plans.length} chuyên đề cần vá vào checklist hôm nay.`);
+    },
+    [allArenaQuestions, handleUpdatePlannerProgress, showToast]
+  );
+
+  const remediatedExamIds = useMemo(
+    () =>
+      new Set(
+        Object.keys(examJournal).filter((id) =>
+          Object.keys(plannerProgress.remediation ?? {}).some((key) => key.startsWith(`${id}_`))
+        )
+      ),
+    [examJournal, plannerProgress.remediation]
+  );
+
   const handleOpenPlannerLink = useCallback((link: PlannerLink) => {
     if (link.to === 'formulas') {
       setFormulaFilter(link.subject);
       setSearchQuery(link.query);
-    } else if (link.to === 'hacks') {
+    } else if (link.to === 'hacks' || link.to === 'cheat') {
       setFormulaFilter(link.subject);
       setSearchQuery('');
     } else if (link.to === 'feynman') {
@@ -1229,7 +1374,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `b00-arena-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `b00-arena-backup-${getTodayIsoDate()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -1372,7 +1517,9 @@ export default function App() {
     },
   };
 
-  const todayIso = getTodayIsoDate();
+  const todayIso = useTodayIso();
+  // Sang ngày mới (00:00 giờ máy) mà chưa làm câu nào thì bộ đếm về 0
+  const todayCount = stats.todayDate === todayIso ? stats.todayCount : 0;
   const retestCount = Object.values(retestSchedule).filter((item) =>
     isDueForReview(item.nextReviewDate, todayIso)
   ).length;
@@ -1674,7 +1821,7 @@ export default function App() {
           <HubDashboardWorkspace
             config={persistentConfig}
             xp={stats.xp}
-            todayCount={stats.todayCount}
+            todayCount={todayCount}
             errorLogs={errorLogs}
             retestCount={retestCount}
             ankiCount={ankiCards.length}
@@ -1683,6 +1830,7 @@ export default function App() {
             pdfState={pdfState}
             examSchedule={examSchedule}
             plannerProgress={plannerProgress}
+            examJournal={examJournal}
             onUpdateExamSchedule={handleUpdateExamSchedule}
             onUpdatePlannerProgress={handleUpdatePlannerProgress}
             onOpenPlannerLink={handleOpenPlannerLink}
@@ -1776,14 +1924,24 @@ export default function App() {
           <ArenaWorkspace
             initialPreset={plannerLaunch?.to === 'arena' ? plannerLaunch : undefined}
             questions={allArenaQuestions}
+            examMetas={examMetas}
+            journal={examJournal}
             loggedIds={loggedQuestionIds}
             freeSlots={MAX_CUSTOM_QUESTIONS - customArenaQuestions.length}
             onAddQuestions={addArenaQuestions}
+            onSaveExam={handleSaveExam}
             onDeleteExam={handleDeleteExam}
             onOpenFormulaForSubject={handleOpenFormulaForSubject}
             onExamLockChange={setArenaExamLocked}
             onStartSolving={handleArenaStartSolving}
             onRecordErrorLog={handleRecordErrorLog}
+            onRecordErrorLogs={handleRecordErrorLogs}
+            onOpenStudyLink={handleOpenPlannerLink}
+            onUpdateJournal={handleUpdateJournal}
+            onSaveLesson={handleSaveLesson}
+            onPushRemediation={handlePushRemediation}
+            remediatedExamIds={remediatedExamIds}
+            onOpenPlanner={() => setActiveTab('home')}
             onAnswerRecorded={handleArenaAnswerRecorded}
             onNotify={showToast}
           />
@@ -1791,6 +1949,8 @@ export default function App() {
 
         {activeTab === 'retest' && (
           <RetestErrorLogWorkspace
+            focus={plannerLaunch?.to === 'retest' ? plannerLaunch : undefined}
+            onOpenStudyLink={handleOpenPlannerLink}
             questions={allArenaQuestions}
             retestSchedule={retestSchedule}
             errorLogs={errorLogs}
@@ -1892,7 +2052,10 @@ export default function App() {
           ) : (
             <CheatSheetHub
               {...cheatSheetProps}
+              key={plannerLaunch?.to === 'cheat' ? plannerLaunch.chapter : 'all'}
               initialTag={plannerLaunch?.to === 'hacks' ? 'hack' : undefined}
+              initialChapter={plannerLaunch?.to === 'cheat' ? plannerLaunch.chapter : undefined}
+              initialBlurting={plannerLaunch?.to === 'cheat' && plannerLaunch.blurting}
             />
           ))}
 

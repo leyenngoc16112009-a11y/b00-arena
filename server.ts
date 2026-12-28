@@ -12,10 +12,13 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const EXAM_MEDIA_PATH = '/api/parse-exam-media';
+/** Câu có hình gửi kèm ảnh base64 nên cũng cần giới hạn lớn. */
+const QUESTION_LAYERS_PATH = '/api/question-layers';
+const LARGE_BODY_PATHS = new Set([EXAM_MEDIA_PATH, QUESTION_LAYERS_PATH]);
 const defaultJsonParser = express.json({ limit: '1mb' });
 // Route nhận PDF/ảnh có parser 25MB riêng; để parser 1MB chạy trước thì file lớn bị chặn 413
 app.use((req, res, next) =>
-  req.path === EXAM_MEDIA_PATH ? next() : defaultJsonParser(req, res, next)
+  LARGE_BODY_PATHS.has(req.path) ? next() : defaultJsonParser(req, res, next)
 );
 
 const FAST_MODEL_CHAIN = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'] as const;
@@ -503,6 +506,7 @@ const EXAM_ITEMS_SCHEMA = {
           topic: { type: 'string' },
           format: { type: 'string', enum: ['mcq4', 'tf4', 'match', 'short'] },
           passage: { type: 'string' },
+          passage_group: { type: 'string' },
           question: { type: 'string' },
           options: { type: 'array', items: { type: 'string' } },
           statements: {
@@ -521,6 +525,7 @@ const EXAM_ITEMS_SCHEMA = {
               required: ['left', 'right'],
             },
           },
+          distractors: { type: 'array', items: { type: 'string' } },
           answer: { type: 'string' },
           answer_from_source: { type: 'boolean' },
           hint: { type: 'string' },
@@ -636,11 +641,24 @@ app.post('/api/parse-exam-text', async (req, res) => {
 });
 
 // 5b. Fast Task: Sinh Lý thuyết gốc, Hack nhớ và Bẫy cho câu cũ
-app.post('/api/question-layers', async (req, res) => {
+const MAX_LAYER_IMAGES = 3;
+
+app.post(QUESTION_LAYERS_PATH, express.json({ limit: '20mb' }), async (req, res) => {
   try {
     const q = (req.body?.question ?? {}) as Record<string, unknown>;
     const question = String(q.question ?? '').trim();
     if (!question) return res.status(400).json({ error: 'Thiếu nội dung câu hỏi.' });
+
+    const images = (Array.isArray(req.body?.images) ? (req.body.images as unknown[]) : [])
+      .slice(0, MAX_LAYER_IMAGES)
+      .flatMap((raw) => {
+        const img = (raw ?? {}) as { mimeType?: unknown; dataBase64?: unknown };
+        const mimeType = String(img.mimeType ?? '').toLowerCase();
+        const data = String(img.dataBase64 ?? '').replace(/^data:[^;]*;base64,/, '');
+        return data && mimeType.startsWith('image/') && ALLOWED_MEDIA_MIMES.has(mimeType)
+          ? [{ type: 'image', mime_type: mimeType, data }]
+          : [];
+      });
 
     // Đủ dữ kiện và đáp án thì AI mới chỉ đúng bẫy, không phải đoán
     const context = JSON.stringify({
@@ -652,40 +670,47 @@ app.post('/api/question-layers', async (req, res) => {
       correctIndex: q.correctIndex,
       statements: q.statements,
       pairs: q.pairs,
+      distractors: q.extraRights,
       answer: q.answer,
       explanation: q.explanation,
     }).slice(0, 8000);
 
-    const { outputText, modelUsed } = await runGeminiInteraction(FAST_MODEL_CHAIN, {
-      input: [
-        'Dựa vào câu hỏi và đáp án đúng dưới đây (correctIndex tính từ 0), viết 3 phần bằng tiếng Việt:',
-        '- theory_core: nguyên lý hoặc công thức gốc áp dụng cho câu này, 1–3 câu.',
-        '- memory_hack: mẹo nhớ nhanh (câu vần, quy tắc, liên tưởng), tối đa 2 câu, phải đúng kiến thức.',
-        '- trap_alert: lỗi sai thí sinh hay mắc nhất ở đúng câu này (đơn vị, phủ định, điều kiện, ngoại lệ) và cách né, tối đa 2 câu. Viết HOA 1–3 từ khóa của bẫy.',
-        'Công thức Toán viết LaTeX trong $...$ với dấu gạch chéo ngược viết đôi trong JSON; công thức hóa học dùng Unicode.',
-        '',
-        context,
-      ].join('\n'),
+    const prompt = [
+      'Dựa vào câu hỏi và đáp án đúng dưới đây (correctIndex tính từ 0), viết 4 phần bằng tiếng Việt:',
+      '- detailed_solution: lời giải chi tiết từng bước ngắn gọn dẫn tới đúng đáp án đã cho. Câu Đúng/Sai giải thích từng ý a, b, c, d; câu ghép nối giải thích từng cặp. Mỗi bước một dòng. Nếu thấy đáp án đã cho mâu thuẫn với phép giải, nói rõ ở dòng đầu.',
+      '- theory_core: nguyên lý hoặc công thức gốc áp dụng cho câu này, 1–3 câu.',
+      '- memory_hack: mẹo nhớ nhanh (câu vần, quy tắc, liên tưởng), tối đa 2 câu, phải đúng kiến thức.',
+      '- trap_alert: lỗi sai thí sinh hay mắc nhất ở đúng câu này (đơn vị, phủ định, điều kiện, ngoại lệ) và cách né, tối đa 2 câu. Viết HOA 1–3 từ khóa của bẫy.',
+      'Công thức Toán viết LaTeX trong $...$ với dấu gạch chéo ngược viết đôi trong JSON; công thức hóa học dùng Unicode.',
+      '',
+      context,
+    ].join('\n');
+
+    // Giải từng bước cần suy luận nên dùng nhóm model mạnh
+    const { outputText, modelUsed } = await runGeminiInteraction(HEAVY_MODEL_CHAIN, {
+      input: images.length > 0 ? [...images, { type: 'text', text: prompt }] : prompt,
       system_instruction:
         'Bạn là giáo viên luyện thi khối B00. Chính xác tuyệt đối, ngắn gọn, chỉ trả về JSON theo schema.',
-      fastMaxOutputTokens: 1000,
+      fastMaxOutputTokens: 1500,
       response_format: {
         type: 'text',
         mime_type: 'application/json',
         schema: {
           type: 'object',
           properties: {
+            detailed_solution: { type: 'string' },
             theory_core: { type: 'string' },
             memory_hack: { type: 'string' },
             trap_alert: { type: 'string' },
           },
-          required: ['theory_core', 'memory_hack', 'trap_alert'],
+          required: ['detailed_solution', 'theory_core', 'memory_hack', 'trap_alert'],
         },
       },
     });
 
     const parsed = parseLooseJson(outputText) as Record<string, unknown>;
     const layers = {
+      detailedSolution: String(parsed.detailed_solution ?? '').trim(),
       theoryCore: String(parsed.theory_core ?? '').trim(),
       memoryHack: String(parsed.memory_hack ?? '').trim(),
       trapAlert: String(parsed.trap_alert ?? '').trim(),
@@ -696,6 +721,62 @@ app.post('/api/question-layers', async (req, res) => {
     return res.json({ layers, model: modelUsed });
   } catch (err: unknown) {
     return sendGeminiErrorResponse(res, err, 'Lỗi khi sinh Hack nhớ và Bẫy bằng AI.');
+  }
+});
+
+// Đúc kết 3–5 bài học từ danh sách câu mất điểm của một đề
+app.post('/api/exam-debrief', async (req, res) => {
+  try {
+    const losses = (Array.isArray(req.body?.losses) ? (req.body.losses as unknown[]) : []).slice(0, 40);
+    if (losses.length === 0) {
+      return res.status(400).json({ error: 'Đề này không có câu mất điểm để đúc kết.' });
+    }
+    const context = JSON.stringify({
+      title: String(req.body?.title ?? '').slice(0, 120),
+      subject: req.body?.subject ?? 'Tổng hợp',
+      score150: Number(req.body?.score150) || 0,
+      usedMinutes: Number(req.body?.usedMinutes) || 0,
+      timed: req.body?.timed !== false,
+      total: Number(req.body?.total) || 0,
+      losses,
+    }).slice(0, 24_000);
+
+    const { outputText, modelUsed } = await runGeminiInteraction(HEAVY_MODEL_CHAIN, {
+      input: [
+        'Dưới đây là kết quả một đề V-SAT (thang 150) và các câu học sinh mất điểm, kèm chuyên đề, phần sai và nguyên nhân tự gắn.',
+        'Viết 3 đến 5 bài học (takeaways) bằng tiếng Việt để học sinh không lặp lại lỗi ở đề sau:',
+        '- Mỗi bài học 1–2 câu, nêu đúng kiến thức hoặc bẫy cụ thể trong các câu này và việc cần làm. Nhắc số câu liên quan.',
+        '- Ưu tiên chuyên đề mất nhiều điểm nhất và lỗi lặp lại. Phần Đúng/Sai: sai 1 ý mất 3 trên 6 điểm.',
+        '- Không khuyên chung chung kiểu "cần ôn kỹ hơn", không bịa câu không có trong dữ liệu.',
+        'Công thức Toán viết LaTeX trong $...$ với dấu gạch chéo ngược viết đôi trong JSON; công thức hóa học dùng Unicode.',
+        '',
+        context,
+      ].join('\n'),
+      system_instruction:
+        'Bạn là giáo viên luyện thi khối B00. Chính xác tuyệt đối, ngắn gọn, chỉ trả về JSON theo schema.',
+      fastMaxOutputTokens: 1200,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: { takeaways: { type: 'array', items: { type: 'string' } } },
+          required: ['takeaways'],
+        },
+      },
+    });
+
+    const parsed = parseLooseJson(outputText) as { takeaways?: unknown };
+    const takeaways = (Array.isArray(parsed.takeaways) ? parsed.takeaways : [])
+      .map((t) => String(t ?? '').trim())
+      .filter(Boolean)
+      .slice(0, 5);
+    if (takeaways.length === 0) {
+      return res.status(502).json({ error: 'AI chưa đúc kết được bài học. Hãy thử lại.' });
+    }
+    return res.json({ takeaways, model: modelUsed });
+  } catch (err: unknown) {
+    return sendGeminiErrorResponse(res, err, 'Lỗi khi đúc kết đề bằng AI.');
   }
 });
 

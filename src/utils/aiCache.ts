@@ -5,6 +5,7 @@ import type {
   FormulaAiExplanation,
   QuestionLayers,
 } from '../types/b00';
+import { getLocalTodayIso, isValidIsoDate, shiftIsoDate } from './dateFormat';
 
 export const AI_CACHE_STORAGE_KEY = 'b00_ai_cache_v1';
 const LAYERS_PREFIX = 'layers::';
@@ -144,19 +145,13 @@ export function summarizeQuestionFormats(items: ArenaQuestion[]): FormatBreakdow
 
 export const SPACED_REVIEW_DAYS = [1, 3, 7] as const;
 
+/** Theo giờ máy (Việt Nam: UTC+7), nên lịch ôn 1–3–7 sang ngày mới đúng 00:00. */
 export function getTodayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
+  return getLocalTodayIso();
 }
 
 export function addDaysIsoDate(baseIso: string, days: number): string {
-  const d = new Date(`${baseIso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) {
-    const now = new Date();
-    now.setDate(now.getDate() + days);
-    return now.toISOString().slice(0, 10);
-  }
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return shiftIsoDate(isValidIsoDate(baseIso) ? baseIso : getLocalTodayIso(), days);
 }
 
 export function isDueForReview(nextReviewDate?: string, todayIso = getTodayIsoDate()): boolean {
@@ -165,7 +160,7 @@ export function isDueForReview(nextReviewDate?: string, todayIso = getTodayIsoDa
 }
 
 export function normalizeShortAnswerValue(raw: string): string {
-  const cleaned = raw.trim().replace(/,/g, '.').replace(/\s+/g, '').toLowerCase();
+  const cleaned = raw.trim().replace(/,/g, '.').replace(/[−–]/g, '-').replace(/\s+/g, '').toLowerCase();
   if (/^[+-]?\d+(\.\d+)?$/.test(cleaned)) {
     return String(Number(cleaned));
   }

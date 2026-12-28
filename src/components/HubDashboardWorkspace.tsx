@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Sparkles,
   AlertTriangle,
@@ -15,12 +15,14 @@ import { NAV_AREAS } from '../data/navigation';
 import { ExamSchedulePanel } from './planner/ExamSchedulePanel';
 import { SprintRoadmap } from './planner/SprintRoadmap';
 import { DailyChecklist, type LiveTask } from './planner/DailyChecklist';
+import { DebriefJournal } from './planner/DebriefJournal';
 import { SyllabusTracker } from './planner/SyllabusTracker';
 import type {
   B00Subject,
   BrainWarmupQuestion,
   CalendarEventItem,
   ErrorLogEntry,
+  ExamJournal,
   ExamScheduleState,
   FormulaFilter,
   PdfPersistentState,
@@ -40,9 +42,11 @@ import {
   normalizeUpcomingCalendarEvents,
 } from '../utils/appsScript';
 import { formatCalendarEventDate, getLocalTodayIso } from '../utils/dateFormat';
+import { computeMastery } from '../utils/examDebrief';
 import { formatPdfProgressBadge } from '../utils/pdfStorage';
 import {
   buildDailyTasks,
+  buildRemediationTasks,
   buildSprintPlan,
   toggleSyllabusTopic,
   toggleTask,
@@ -64,6 +68,7 @@ interface HubDashboardWorkspaceProps {
   pdfState: PdfPersistentState;
   examSchedule: ExamScheduleState;
   plannerProgress: PlannerProgressState;
+  examJournal: ExamJournal;
   onUpdateExamSchedule: (updater: (prev: ExamScheduleState) => ExamScheduleState) => void;
   onUpdatePlannerProgress: (
     updater: (prev: PlannerProgressState) => PlannerProgressState
@@ -91,6 +96,7 @@ export const HubDashboardWorkspace: React.FC<HubDashboardWorkspaceProps> = ({
   pdfState,
   examSchedule,
   plannerProgress,
+  examJournal,
   onUpdateExamSchedule,
   onUpdatePlannerProgress,
   onOpenPlannerLink,
@@ -270,7 +276,17 @@ export const HubDashboardWorkspace: React.FC<HubDashboardWorkspaceProps> = ({
 
   const todayIso = getLocalTodayIso();
   const sprintPlan = buildSprintPlan(examSchedule, todayIso);
-  const plannedTasks = sprintPlan ? buildDailyTasks(sprintPlan, todayIso, errorLogs) : [];
+  const mastery = useMemo(() => computeMastery(examJournal), [examJournal]);
+  const fixTasks = buildRemediationTasks(plannerProgress, todayIso);
+  const fixTopics = new Set(fixTasks.map((t) => t.topicId).filter(Boolean));
+  const plannedTasks = [
+    ...fixTasks,
+    // Chuyên đề đang được vá thì không giao thêm lần nữa trong lịch chung
+    ...(sprintPlan
+      ? buildDailyTasks(sprintPlan, todayIso, errorLogs, mastery, plannerProgress)
+      : []
+    ).filter((t) => !t.topicId || !fixTopics.has(t.topicId)),
+  ];
 
   // Nhiệm vụ tự cập nhật từ dữ liệu học thật, không cần tick tay
   const nextPdf = recentPdfRecords.find((rec) => !rec.completed);
@@ -338,6 +354,8 @@ export const HubDashboardWorkspace: React.FC<HubDashboardWorkspaceProps> = ({
         <SprintRoadmap
           plan={sprintPlan}
           todayIso={todayIso}
+          mastery={mastery}
+          onOpenLink={onOpenPlannerLink}
           onRestart={() => {
             onUpdateExamSchedule((prev) =>
               updateExam(prev, sprintPlan.exam.id, { sprintStart: todayIso })
@@ -601,7 +619,13 @@ export const HubDashboardWorkspace: React.FC<HubDashboardWorkspaceProps> = ({
         </div>
 
         <div className="lg:col-span-5 space-y-5 min-w-0">
+          <DebriefJournal
+            journal={examJournal}
+            onOpenExams={() => onOpenPlannerLink({ to: 'arena', exam: true })}
+          />
+
           <SyllabusTracker
+            mastery={mastery}
             progress={plannerProgress}
             errorLogs={errorLogs}
             onToggle={(topicId) =>

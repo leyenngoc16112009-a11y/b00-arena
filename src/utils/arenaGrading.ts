@@ -35,45 +35,81 @@ export function getIncompleteNotice(q: ArenaQuestion, a: ArenaAnswer | undefined
   return 'Hãy nhập đáp số.';
 }
 
+/** Toàn bộ thẻ Cột II: các cặp đúng trước, phương án nhiễu sau. */
+export function getMatchRights(q: ArenaQuestion): string[] {
+  return [...(q.pairs ?? []).map((p) => p.right), ...(q.extraRights ?? [])];
+}
+
+/** So theo nội dung vì đề có thể cho hai mục Cột I cùng một đáp án. */
+export function isMatchRight(q: ArenaQuestion, a: ArenaAnswer | undefined, left: number): boolean {
+  const chosen = a?.match?.[left];
+  if (chosen === undefined) return false;
+  return chosen === left || getMatchRights(q)[chosen] === q.pairs?.[left]?.right;
+}
+
+function isShortRight(q: ArenaQuestion, a: ArenaAnswer | undefined): boolean {
+  const value = normalizeShortAnswerValue(a?.short ?? '');
+  return (
+    value !== '' &&
+    [q.answer ?? '', ...(q.acceptedAnswers ?? [])]
+      .filter((s) => s.trim())
+      .some((s) => normalizeShortAnswerValue(s) === value)
+  );
+}
+
+/** Vị trí các ý / cặp bị sai hoặc bỏ trống của câu Đúng/Sai và Ghép nối. */
+export function getWrongParts(q: ArenaQuestion, a: ArenaAnswer | undefined): number[] {
+  if (q.format === 'tf4') {
+    return (q.statements ?? []).flatMap((st, i) => (a?.tf?.[i] === st.answer ? [] : [i]));
+  }
+  if (q.format === 'match') {
+    return (q.pairs ?? []).flatMap((_, i) => (isMatchRight(q, a, i) ? [] : [i]));
+  }
+  return [];
+}
+
+export function countRightParts(q: ArenaQuestion, a: ArenaAnswer | undefined): number {
+  if (q.format === 'mcq4') return a?.mcq !== undefined && a.mcq === q.correctIndex ? 1 : 0;
+  if (q.format === 'short') return isShortRight(q, a) ? 1 : 0;
+  return countRequiredParts(q) - getWrongParts(q, a).length;
+}
+
 export function gradeQuestion(q: ArenaQuestion, a: ArenaAnswer | undefined): GradeResult {
   if (countAnsweredParts(q, a) === 0) return { correct: false, earned: 0, detail: 'Bỏ trống' };
 
+  const total = countRequiredParts(q);
+  const right = countRightParts(q, a);
+  const correct = right === total;
+  const wrong = getWrongParts(q, a);
+
   if (q.format === 'mcq4') {
-    const correct = a?.mcq === q.correctIndex;
     return {
       correct,
-      earned: correct ? 1 : 0,
+      earned: right,
       detail: correct ? 'Chọn đúng đáp án' : 'Chọn sai phương án',
     };
   }
   if (q.format === 'tf4') {
-    const statements = q.statements ?? [];
-    const right = statements.filter((st, i) => a?.tf?.[i] === st.answer).length;
     return {
-      correct: right === statements.length,
-      earned:
-        statements.length === 4
-          ? TF_POINTS[right]
-          : Number((right / Math.max(1, statements.length)).toFixed(2)),
-      detail: `Đúng ${right}/${statements.length} ý`,
+      correct,
+      earned: total === 4 ? TF_POINTS[right] : Number((right / Math.max(1, total)).toFixed(2)),
+      detail: `Đúng ${right}/${total} ý${
+        correct ? '' : `, sai ý ${wrong.map((i) => 'abcd'[i]).join(', ')}`
+      }`,
     };
   }
   if (q.format === 'match') {
-    const pairs = q.pairs ?? [];
-    const right = pairs.filter((_, i) => a?.match?.[i] === i).length;
     return {
-      correct: right === pairs.length,
-      earned: Number((right / Math.max(1, pairs.length)).toFixed(2)),
-      detail: `Ghép đúng ${right}/${pairs.length} cặp`,
+      correct,
+      earned: Number((right / Math.max(1, total)).toFixed(2)),
+      detail: `Ghép đúng ${right}/${total} cặp${
+        correct ? '' : `, sai mục ${wrong.map((i) => i + 1).join(', ')}`
+      }`,
     };
   }
-  const accepted = [q.answer ?? '', ...(q.acceptedAnswers ?? [])]
-    .filter((s) => s.trim())
-    .map(normalizeShortAnswerValue);
-  const correct = accepted.includes(normalizeShortAnswerValue(a?.short ?? ''));
   return {
     correct,
-    earned: correct ? 1 : 0,
+    earned: right,
     detail: correct ? 'Trùng khớp đáp số' : `Bạn nhập "${a?.short?.trim()}"`,
   };
 }
@@ -93,5 +129,6 @@ export function buildErrorLogInput(
     action: q.explanation,
     questionId: q.id,
     format: q.format,
+    ...(q.examTitle ? { examTitle: q.examTitle } : {}),
   };
 }

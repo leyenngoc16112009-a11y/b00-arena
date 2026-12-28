@@ -6,6 +6,7 @@ import {
   normalizeExamSchedule,
   normalizePlannerProgress,
 } from './studyPlanner';
+import { buildJournalSyncPayload, mergeExamJournals, normalizeExamJournal } from './examDebrief';
 
 type SyncPayload = Record<string, unknown>;
 
@@ -69,6 +70,15 @@ export function mergeCloudPayload(
     patch.plannerProgress = mergePlannerProgress(
       normalizePlannerProgress(local.plannerProgress),
       normalizePlannerProgress(remote.plannerProgress)
+    );
+  }
+
+  if (isPlainObject(remote.examJournal)) {
+    patch.examJournal = buildJournalSyncPayload(
+      mergeExamJournals(
+        normalizeExamJournal(local.examJournal),
+        normalizeExamJournal(remote.examJournal)
+      )
     );
   }
 

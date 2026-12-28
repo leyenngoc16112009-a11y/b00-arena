@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { SubjectBadge } from './SubjectBadge';
 import { Download, Trash2, RotateCw, BookOpen } from 'lucide-react';
 import type { AnkiCard, B00Subject } from '../types/b00';
+import { getTodayIsoDate } from '../utils/aiCache';
 
 interface AnkiDeckViewProps {
   cards: AnkiCard[];
@@ -46,7 +47,7 @@ export const AnkiDeckView: React.FC<AnkiDeckViewProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `b00-arena-anki-${new Date().toISOString().slice(0, 10)}.tsv`;
+    a.download = `b00-arena-anki-${getTodayIsoDate()}.tsv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

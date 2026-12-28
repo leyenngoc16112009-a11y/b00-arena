@@ -1,10 +1,12 @@
-import React from 'react';
-import { Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { ImagePlus, Trash2 } from 'lucide-react';
 import type { ArenaQuestion, B00Subject } from '../../types/b00';
 import { FORMAT_LABELS } from '../../data/arenaPresets';
+import { deleteExamImages, saveExamImage } from '../../utils/examImages';
 import { buildAcceptedShortAnswers, getDraftIssues, type ExamDraft } from '../../utils/examImport';
 import { MathText } from '../MathText';
 import { SubjectBadge } from '../SubjectBadge';
+import { QuestionFigures } from './QuestionFigures';
 
 const field = 'block w-full px-3 py-2 rounded-md border border-line bg-surface text-sm';
 
@@ -85,6 +87,10 @@ export const DraftEditor: React.FC<DraftEditorProps> = ({ index, draft, onChange
             value={q.question}
             onChange={(question) => set({ question })}
             preview
+          />
+          <ImageField
+            ids={q.imageIds ?? []}
+            onChange={(ids) => set({ imageIds: ids.length > 0 ? ids : undefined })}
           />
 
           {q.format === 'mcq4' && (
@@ -200,6 +206,20 @@ export const DraftEditor: React.FC<DraftEditorProps> = ({ index, draft, onChange
               >
                 Thêm cặp
               </button>
+              <TextField
+                label="Mục nhiễu ở Cột II, mỗi dòng một mục (V-SAT có 2 mục)"
+                value={(q.extraRights ?? []).join('\n')}
+                onChange={(text) => set({ extraRights: text ? text.split('\n').slice(0, 4) : undefined })}
+              />
+              {draft.answerMissing && (
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...draft, answerMissing: false })}
+                  className="nb-btn nb-btn-soft px-3 text-sm"
+                >
+                  Đã kiểm tra, các cặp trên ghép đúng
+                </button>
+              )}
             </fieldset>
           )}
 
@@ -253,6 +273,55 @@ export const DraftEditor: React.FC<DraftEditorProps> = ({ index, draft, onChange
         </div>
       </details>
     </li>
+  );
+};
+
+const ImageField: React.FC<{ ids: string[]; onChange: (ids: string[]) => void }> = ({
+  ids,
+  onChange,
+}) => {
+  const [error, setError] = useState('');
+  return (
+    <div className="space-y-2">
+      <QuestionFigures ids={ids} label="Hình của câu" />
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="nb-btn nb-btn-soft px-3 text-sm min-h-[44px] focus-within:outline-2 focus-within:outline-primary-ink">
+          <ImagePlus className="w-4 h-4" aria-hidden="true" />
+          Gắn hình
+          <input
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              setError('');
+              saveExamImage(file)
+                .then((id) => onChange([...ids, id]))
+                .catch(() => setError('Không lưu được hình. Bộ nhớ trình duyệt có thể đã đầy.'));
+            }}
+          />
+        </label>
+        {ids.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              void deleteExamImages(ids.slice(-1)).catch(() => undefined);
+              onChange(ids.slice(0, -1));
+            }}
+            className="nb-btn nb-btn-soft px-3 text-sm"
+          >
+            Gỡ hình cuối
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-danger-ink">
+          {error}
+        </p>
+      )}
+    </div>
   );
 };
 

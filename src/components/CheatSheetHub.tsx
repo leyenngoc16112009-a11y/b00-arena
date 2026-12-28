@@ -43,6 +43,9 @@ export interface CheatSheetHubProps {
   onAddCustomHack: (hack: Omit<MemoryHack, 'id' | 'custom'>) => void;
   onDeleteCustomHack: (id: string) => void;
   initialTag?: CheatTag;
+  /** Mở thẳng một chương ở chế độ che, ví dụ từ kế hoạch vá lỗ hổng. */
+  initialChapter?: string;
+  initialBlurting?: boolean;
   /** Bản thu gọn trong FormulaDrawer. */
   compact?: boolean;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
@@ -79,12 +82,14 @@ export const CheatSheetHub: React.FC<CheatSheetHubProps> = ({
   onAddCustomHack,
   onDeleteCustomHack,
   initialTag,
+  initialChapter = '',
+  initialBlurting = false,
   compact = false,
   searchInputRef,
 }) => {
   const [tag, setTag] = useState<CheatTag | null>(initialTag ?? null);
-  const [chapterChoice, setChapterChoice] = useState('');
-  const [blurting, setBlurting] = useState(false);
+  const [chapterChoice, setChapterChoice] = useState(initialChapter);
+  const [blurting, setBlurting] = useState(initialBlurting);
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
   const [showAdd, setShowAdd] = useState(false);
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -432,8 +437,8 @@ const CheatCard: React.FC<CheatCardProps> = ({
       )}
 
       {showHack && entry.hackText && (
-        <p className="p-3 rounded-md bg-warn-soft border border-line text-base leading-[1.75]">
-          <strong>Hack nhớ: </strong>
+        <p className="p-3 rounded-md bg-warn-soft border border-line text-base leading-[1.75] whitespace-pre-line">
+          <strong>{hack?.kind === 'lesson' ? 'Nhắc mình: ' : 'Hack nhớ: '}</strong>
           <RecallText id={`${entry.id}:h`} text={entry.hackText} mode="right-side" recall={recall} />
         </p>
       )}

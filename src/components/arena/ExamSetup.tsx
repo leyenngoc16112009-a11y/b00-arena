@@ -1,0 +1,317 @@
+import React, { useState } from 'react';
+import { History, Hourglass, Play, Timer } from 'lucide-react';
+import type { ArenaQuestion, ExamAttempt, ExamJournal } from '../../types/b00';
+import {
+  FORMAT_FILTERS,
+  FORMAT_LABELS,
+  SUBJECT_FILTERS,
+  type ArenaPreset,
+  type FormatFilter,
+  type SubjectFilter,
+} from '../../data/arenaPresets';
+import { formatTimer } from '../../utils/arenaHelpers';
+import { VSAT_PARTS, formatPoints } from '../../utils/vsatScoring';
+import { SubjectBadge } from '../SubjectBadge';
+import type { ExamSet } from './AddExamPanel';
+
+const MAX_MINUTES = 240;
+
+interface ExamSetupProps {
+  preset?: ArenaPreset;
+  questions: ArenaQuestion[];
+  examSets: ExamSet[];
+  attempts: ExamAttempt[];
+  journal: ExamJournal;
+  onReview: (id: string) => void;
+  /** minutes = null: tự luyện, không bấm giờ. */
+  onStart: (picked: ArenaQuestion[], title: string, minutes: number | null) => void;
+}
+
+function shuffle<T>(list: T[]): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+export const ExamSetup: React.FC<ExamSetupProps> = ({
+  preset,
+  questions,
+  examSets,
+  attempts,
+  journal,
+  onReview,
+  onStart,
+}) => {
+  // Vào từ checklist có sẵn môn/dạng thì rút từ ngân hàng, còn lại mở đề mới nạp nhất
+  const [examTitle, setExamTitle] = useState(
+    preset ? (preset.examTitle ?? '') : (examSets[0]?.title ?? '')
+  );
+  const [subject, setSubject] = useState<SubjectFilter>(preset?.subject ?? 'Tất cả');
+  const [format, setFormat] = useState<FormatFilter>(preset?.format ?? 'Tất cả');
+  const [countInput, setCountInput] = useState('');
+  const [timed, setTimed] = useState(true);
+  const [minutesInput, setMinutesInput] = useState('');
+
+  const examSet = examSets.find((s) => s.title === examTitle);
+  const pool = questions.filter(
+    (q) =>
+      (!examTitle || q.examTitle === examTitle) &&
+      (subject === 'Tất cả' || q.subject === subject) &&
+      (format === 'Tất cả' || q.format === format)
+  );
+  // Đề đã nạp thì thi trọn đề theo thứ tự gốc; ngân hàng chung thì rút ngẫu nhiên
+  const defaultCount = examSet ? pool.length : Math.min(20, pool.length);
+  const count = Math.max(1, Math.min(pool.length, Math.round(Number(countInput)) || defaultCount));
+  const isWholeSet = examSet !== undefined && count === examSet.count;
+  const defaultMinutes = isWholeSet ? examSet.minutes : Math.max(5, Math.ceil((count * 90) / 60));
+  const minutes = Math.max(
+    1,
+    Math.min(MAX_MINUTES, Math.round(Number(minutesInput)) || defaultMinutes)
+  );
+
+  const start = () => {
+    const picked = examSet && count === pool.length ? pool : shuffle(pool).slice(0, count);
+    const partOrder = (q: ArenaQuestion) => VSAT_PARTS.findIndex((p) => p.format === q.format);
+    onStart(
+      examSet && count === pool.length
+        ? picked
+        : [...picked].sort((a, b) => partOrder(a) - partOrder(b)),
+      examTitle || (subject === 'Tất cả' ? 'Đề tổng hợp B00' : `Đề ${subject}`),
+      timed ? minutes : null
+    );
+  };
+
+  const pickSource = (title: string) => {
+    setExamTitle(title);
+    setSubject('Tất cả');
+    setFormat('Tất cả');
+    setCountInput('');
+    setMinutesInput('');
+  };
+
+  const field = 'w-full px-3 rounded-md border border-line bg-surface text-sm';
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <section className="lg:col-span-7 nb-card p-4 sm:p-6 space-y-5">
+        <h2 className="text-lg font-bold">Phòng thi V-SAT</h2>
+
+        <label className="block space-y-1.5">
+          <span className="text-sm font-semibold">Đề thi</span>
+          <select value={examTitle} onChange={(e) => pickSource(e.target.value)} className={field}>
+            {examSets.map((s) => (
+              <option key={s.title} value={s.title}>
+                {s.title} ({s.count} câu)
+              </option>
+            ))}
+            <option value="">Rút ngẫu nhiên từ ngân hàng ({questions.length} câu)</option>
+          </select>
+        </label>
+
+        <div className="rounded-lg border border-line">
+          <div className="px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line">
+            <span className="font-semibold min-w-0">{examTitle || 'Đề rút ngẫu nhiên'}</span>
+            {examSet?.subject ? (
+              <SubjectBadge subject={examSet.subject} />
+            ) : (
+              subject !== 'Tất cả' && <SubjectBadge subject={subject} />
+            )}
+            <span className="text-sm text-ink-muted tabular-nums">{count} câu</span>
+          </div>
+          {isWholeSet && (
+            <dl className="grid grid-cols-2 sm:grid-cols-4 divide-line max-sm:divide-y sm:divide-x">
+              {VSAT_PARTS.map((p) => (
+                <div key={p.format} className="px-4 py-3">
+                  <dt className="text-xs text-ink-muted">
+                    Phần {p.roman}: {p.name}
+                  </dt>
+                  <dd className="font-mono text-lg font-bold tabular-nums">
+                    {pool.filter((q) => q.format === p.format).length} câu
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+
+        <details open={!examSet} className="group">
+          <summary className="min-h-[44px] flex items-center text-sm font-semibold cursor-pointer text-primary-ink">
+            {examSet ? 'Chỉ thi một phần của đề' : 'Chọn môn, dạng và số câu'}
+          </summary>
+          <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <label className="block space-y-1.5">
+              <span className="text-sm font-semibold">Môn</span>
+              <select
+                value={subject}
+                onChange={(e) => setSubject(e.target.value as SubjectFilter)}
+                className={field}
+              >
+                {SUBJECT_FILTERS.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-sm font-semibold">Dạng câu</span>
+              <select
+                value={format}
+                onChange={(e) => setFormat(e.target.value as FormatFilter)}
+                className={field}
+              >
+                {FORMAT_FILTERS.map((f) => (
+                  <option key={f} value={f}>
+                    {FORMAT_LABELS[f]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-sm font-semibold">Số câu (tối đa {pool.length})</span>
+              <input
+                type="number"
+                min={1}
+                max={pool.length}
+                value={countInput}
+                placeholder={String(defaultCount)}
+                onChange={(e) => setCountInput(e.target.value)}
+                className={`${field} font-mono`}
+              />
+            </label>
+          </div>
+        </details>
+
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-semibold mb-2">Thời gian</legend>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <TimingOption
+              checked={timed}
+              onSelect={() => setTimed(true)}
+              icon={<Timer />}
+              title="Bấm giờ thi thật"
+              note="Đếm ngược, hết giờ tự nộp bài. Đồng hồ vẫn chạy khi chuyển tab."
+            />
+            <TimingOption
+              checked={!timed}
+              onSelect={() => setTimed(false)}
+              icon={<Hourglass />}
+              title="Không bấm giờ (Tự luyện)"
+              note="Đếm xuôi, ẩn được đồng hồ, không tự nộp bài."
+            />
+          </div>
+          {timed && (
+            <label className="flex flex-wrap items-center gap-3 text-sm">
+              <span className="font-semibold">Số phút làm bài</span>
+              <input
+                type="number"
+                min={1}
+                max={MAX_MINUTES}
+                value={minutesInput}
+                placeholder={String(defaultMinutes)}
+                onChange={(e) => setMinutesInput(e.target.value)}
+                className="w-28 px-3 rounded-md border border-line-strong bg-surface font-mono text-base"
+              />
+              {isWholeSet && (
+                <span className="text-ink-muted">Mặc định của đề: {examSet.minutes} phút</span>
+              )}
+            </label>
+          )}
+        </fieldset>
+
+        <button
+          type="button"
+          disabled={pool.length === 0}
+          onClick={start}
+          className="nb-btn nb-btn-primary w-full px-5 text-base disabled:opacity-50"
+        >
+          <Play className="w-4 h-4" />
+          {pool.length === 0
+            ? 'Không có câu nào khớp lựa chọn'
+            : timed
+              ? `Vào thi: ${count} câu trong ${minutes} phút`
+              : `Tự luyện ${count} câu, không bấm giờ`}
+        </button>
+        <p className="text-sm text-ink-muted">
+          Điểm và lời giải chỉ hiện sau khi nộp. Tra công thức bị khóa tới lúc đó.
+        </p>
+      </section>
+
+      <section className="lg:col-span-5 nb-card p-4 sm:p-6 space-y-3">
+        <h2 className="text-base font-bold flex items-center gap-2">
+          <History className="w-4 h-4" aria-hidden="true" />
+          Bài đã làm
+        </h2>
+        {attempts.length === 0 ? (
+          <p className="text-sm text-ink-muted">
+            Chưa có bài nào. Sau khi nộp, bài thi nằm ở đây để xem lại hoặc che đáp án làm lại.
+          </p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {attempts.map((a) => {
+              const entry = journal[a.id];
+              return (
+                <li key={a.id}>
+                  <button
+                    type="button"
+                    onClick={() => onReview(a.id)}
+                    className="w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer hover:text-primary-ink"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold">{a.title}</span>
+                      <span className="block text-xs text-ink-muted">
+                        {new Date(a.finishedAt).toLocaleString('vi-VN', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                        , làm trong {formatTimer(a.usedSec)}
+                      </span>
+                    </span>
+                    <span className="font-mono text-sm font-bold tabular-nums shrink-0">
+                      {entry
+                        ? `${formatPoints(entry.score150)}/150`
+                        : `${formatPoints(a.score)}/${a.questionIds.length}`}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+};
+
+const TimingOption: React.FC<{
+  checked: boolean;
+  onSelect: () => void;
+  icon: React.ReactElement;
+  title: string;
+  note: string;
+}> = ({ checked, onSelect, icon, title, note }) => (
+  <label
+    className={`flex items-start gap-3 p-4 rounded-lg border cursor-pointer ${
+      checked ? 'bg-selected border-primary-ink' : 'bg-surface border-line hover:border-line-strong'
+    }`}
+  >
+    <input
+      type="radio"
+      name="exam-timing"
+      checked={checked}
+      onChange={onSelect}
+      className="mt-1 w-5 h-5 shrink-0 accent-(--primary)"
+    />
+    <span className="min-w-0">
+      <span className="flex items-center gap-2 text-sm font-semibold [&>svg]:w-4 [&>svg]:h-4">
+        {title}
+        {React.cloneElement(icon as React.ReactElement<{ 'aria-hidden'?: boolean }>, {
+          'aria-hidden': true,
+        })}
+      </span>
+      <span className="block text-xs text-ink-muted mt-0.5">{note}</span>
+    </span>
+  </label>
+);

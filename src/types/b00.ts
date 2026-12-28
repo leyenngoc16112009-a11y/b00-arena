@@ -272,6 +272,8 @@ export interface MemoryHack {
   rule: string;
   /** Chương hiển thị trong Cheat Sheet Hub; mẹo cũ không có thì xếp vào "Khác". */
   topic?: string;
+  /** 'lesson': điều tự rút ra sau một đề, gắn tag #RútKinhNghiệm. */
+  kind?: 'lesson';
   custom?: boolean;
 }
 
@@ -354,7 +356,14 @@ export interface ErrorLogEntry {
   nextReviewDate?: string; // YYYY-MM-DD
   synced?: boolean;
   resolved?: boolean;
+  /** Tên đề đã làm sai câu này. */
+  examTitle?: string;
+  /** Nguyên nhân tự gắn ở màn Đúc kết sau đề. */
+  cause?: LossCause;
 }
+
+/** Nguyên nhân mất điểm: hổng lý thuyết, dính bẫy, tính nhầm, hết giờ. */
+export type LossCause = 'theory' | 'trap' | 'calc' | 'time';
 
 export interface RetestScheduleItem {
   streak: number;
@@ -397,15 +406,27 @@ export interface ArenaQuestion {
   trapAlert?: string;
   /** Tên đề đã nhập, dùng để gom câu thành một đề. */
   examTitle?: string;
+  /** Các câu cùng khóa dùng chung một ngữ liệu. */
+  passageGroup?: string;
+  /** Id ảnh trong IndexedDB (utils/examImages). */
+  imageIds?: string[];
+  passageImageIds?: string[];
+  /** Dạng ghép nối: phương án nhiễu ở Cột II, đánh số tiếp sau `pairs`. */
+  extraRights?: string[];
+  /** Thứ tự a–f của Cột II trong đề gốc; không có thì xáo theo id câu. */
+  rightOrder?: number[];
 }
 
-export type QuestionLayers = Pick<ArenaQuestion, 'theoryCore' | 'memoryHack' | 'trapAlert'>;
+export type QuestionLayers = Pick<ArenaQuestion, 'theoryCore' | 'memoryHack' | 'trapAlert'> & {
+  /** Lời giải chi tiết do AI viết khi đề gốc không có hoặc quá sơ sài. */
+  detailedSolution?: string;
+};
 
 /** Bài làm của một câu; chỉ trường ứng với `format` được dùng. */
 export interface ArenaAnswer {
   mcq?: number;
   tf?: Record<number, boolean>;
-  /** Vị trí Cột I -> vị trí gốc của Cột II. */
+  /** Vị trí Cột I -> vị trí gốc của Cột II (pairs trước, extraRights sau). */
   match?: Record<number, number>;
   short?: string;
 }
@@ -420,6 +441,17 @@ export interface ExamSession {
   currentIdx: number;
   startedAt: number;
   deadline: number;
+  /** false: tự luyện, không đếm ngược và không tự nộp. Bài cũ không có trường này là có bấm giờ. */
+  timed?: boolean;
+  hideClock?: boolean;
+}
+
+/** Một bộ đề đã nạp. Câu hỏi nằm trong ngân hàng, nối qua `ArenaQuestion.examTitle`. */
+export interface ExamSetMeta {
+  title: string;
+  subject: B00Subject | null;
+  minutes: number;
+  createdAt: number;
 }
 
 export interface ExamAttempt {
@@ -432,6 +464,62 @@ export interface ExamAttempt {
   finishedAt: number;
   usedSec: number;
   score: number;
+  timed?: boolean;
+}
+
+/** Một câu mất điểm, gọn đủ để đồng bộ mà không cần kèm nội dung câu hỏi. */
+export interface ExamLossItem {
+  questionId: string;
+  /** Số thứ tự câu trong bài thi. */
+  no: number;
+  format: ArenaQuestionFormat;
+  /** SyllabusTopic.id; null khi chuyên đề nằm ngoài Syllabus của app. */
+  topicId: string | null;
+  topic: string;
+  /** Điểm mất theo thang V-SAT (tối đa 6 mỗi câu). */
+  lost: number;
+  detail: string;
+  cause?: LossCause;
+}
+
+/** Một dòng trong Nhật Ký Đúc Kết Đề; id trùng id của ExamAttempt. */
+export interface ExamJournalEntry {
+  id: string;
+  title: string;
+  /** null khi đề trộn nhiều môn, lúc đó không quy đổi được sang thang 10. */
+  subject: B00Subject | null;
+  finishedAt: number;
+  usedSec: number;
+  timed: boolean;
+  total: number;
+  rawScore: number;
+  rawMax: number;
+  score150: number;
+  score10: number | null;
+  rank: string | null;
+  /** Điểm theo SyllabusTopic.id. */
+  topicStats: Record<string, { earned: number; max: number }>;
+  losses: ExamLossItem[];
+  takeaways: string[];
+  takeawaysByAi: boolean;
+  note: string;
+  updatedAt: number;
+}
+
+export type ExamJournal = Record<string, ExamJournalEntry>;
+
+/** Nhiệm vụ bù lỗ hổng: hôm nay rồi ôn lại sau 1, 3, 7 ngày. */
+export interface RemediationPlan {
+  id: string;
+  examTitle: string;
+  subject: B00Subject;
+  topicId: string | null;
+  topicName: string;
+  lost: number;
+  questionIds: string[];
+  /** YYYY-MM-DD, ngày bấm đẩy vào Study Planner. */
+  createdOn: string;
+  updatedAt: number;
 }
 
 export interface ExamScheduleItem {
@@ -459,4 +547,6 @@ export interface PlannerProgressState {
   tasks: Record<string, PlannerCheckRecord>;
   /** Khóa là SyllabusTopic.id. */
   syllabus: Record<string, PlannerCheckRecord>;
+  /** Kế hoạch vá lỗ hổng đẩy từ màn kết quả thi. Dữ liệu cũ không có trường này. */
+  remediation?: Record<string, RemediationPlan>;
 }

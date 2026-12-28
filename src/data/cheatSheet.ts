@@ -1,14 +1,15 @@
 import type { ArenaQuestion, B00Subject, FormulaItem, MemoryHack, QuestionLayers } from '../types/b00';
 import { normalizeSearchText } from '../utils/textHelpers';
-import { SYLLABUS_TOPICS } from './syllabus';
+import { SYLLABUS_TOPICS, type SyllabusTopic } from './syllabus';
 
-export type CheatTag = 'formula' | 'hack' | 'trap-vsat' | 'trap-thpt';
+export type CheatTag = 'formula' | 'hack' | 'trap-vsat' | 'trap-thpt' | 'lesson';
 
 export const CHEAT_TAGS: { id: CheatTag; label: string }[] = [
   { id: 'formula', label: '#CôngThức' },
   { id: 'hack', label: '#HackNhớ' },
   { id: 'trap-vsat', label: '#BẫyVSAT' },
   { id: 'trap-thpt', label: '#BẫyTHPTQG' },
+  { id: 'lesson', label: '#RútKinhNghiệm' },
 ];
 
 /** Một thẻ trong Cheat Sheet Hub; mỗi nguồn dữ liệu chỉ điền phần nó có. */
@@ -48,22 +49,38 @@ const CHAPTER_KEYWORDS: Record<string, RegExp> = {
   'chem-polymer': /polymer|polime|vat lieu/,
   'bio-genetic-laws': /hoan vi|lien ket|quy luat di truyen|mendel|menden|pha he|tuong tac gen/,
   'bio-operon': /operon|dieu hoa/,
-  'bio-molecular': /dna|adn|rna|phien ma|dich ma|phan tu/,
-  'bio-ecology': /sinh thai|moi truong|quan xa|chuoi thuc an/,
-  'bio-physiology': /sinh ly|than kinh|synapse|bai tiet|tuan hoan|he mach|ho hap|noi moi/,
-  'bio-evolution': /tien hoa/,
+  'bio-molecular': /dna|adn|rna|phien ma|dich ma|phan tu|tai to hop|cong nghe gen|nucleotit|nucleotide|ma di truyen/,
+  'bio-ecology': /sinh thai|moi truong|quan xa|chuoi thuc an|luoi thuc an|bac dinh duong/,
+  'bio-physiology': /sinh ly|than kinh|synapse|bai tiet|tuan hoan|he mach|ho hap|noi moi|quang hop|tieu hoa|mien dich|hormone/,
+  'bio-evolution': /tien hoa|chon loc tu nhien/,
   'bio-mutation': /dot bien/,
   'bio-population': /quan the|hardy/,
 };
 
-function resolveChapter(subject: B00Subject, text: string): string {
+function matchTopic(subject: B00Subject, text: string): SyllabusTopic | null {
   const normalized = `${normalizeSearchText(text)} `;
   const id = Object.keys(CHAPTER_KEYWORDS).find(
     (key) =>
       CHAPTER_KEYWORDS[key].test(normalized) &&
       SYLLABUS_TOPICS.some((t) => t.id === key && t.subject === subject)
   );
-  return SYLLABUS_TOPICS.find((t) => t.id === id)?.name ?? OTHER_CHAPTER;
+  return SYLLABUS_TOPICS.find((t) => t.id === id) ?? null;
+}
+
+function resolveChapter(subject: B00Subject, text: string): string {
+  return matchTopic(subject, text)?.name ?? OTHER_CHAPTER;
+}
+
+/** Chuyên đề Syllabus của một câu hỏi: tên chương đáng tin hơn chữ trong đề nên xét trước. */
+export function findQuestionTopic(q: ArenaQuestion): SyllabusTopic | null {
+  return (
+    SYLLABUS_TOPICS.find((t) => t.questionIds.includes(q.id)) ??
+    matchTopic(q.subject, q.topic) ??
+    matchTopic(
+      q.subject,
+      [q.question, q.passage, ...(q.statements ?? []).map((s) => s.text), q.theoryCore].join(' ')
+    )
+  );
 }
 
 /** Các chương của một môn (hoặc cả ba) theo thứ tự trọng số trong Syllabus. */
@@ -109,10 +126,10 @@ export function buildCheatEntries(
         id: h.id,
         subject: h.subject,
         chapter:
-          SYLLABUS_TOPICS.find((t) => t.hackId === h.id)?.name ??
+          SYLLABUS_TOPICS.find((t) => t.hackId === h.id || t.name === h.topic)?.name ??
           resolveChapter(h.subject, `${h.topic ?? ''} ${h.title} ${h.rule}`),
         title: h.title,
-        tags: ['hack'],
+        tags: [h.kind === 'lesson' ? 'lesson' : 'hack'],
         hack: h,
         hackText: h.rule,
       })
@@ -129,9 +146,7 @@ export function buildCheatEntries(
           {
             id: `q-${q.id}`,
             subject: q.subject,
-            chapter:
-              SYLLABUS_TOPICS.find((t) => t.questionIds.includes(q.id))?.name ??
-              resolveChapter(q.subject, `${q.topic} ${q.question}`),
+            chapter: findQuestionTopic(q)?.name ?? OTHER_CHAPTER,
             title: q.topic,
             tags,
             question: q,

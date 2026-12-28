@@ -2,7 +2,7 @@ import type { ArenaQuestion, QuestionLayers } from '../types/b00';
 import { DEFAULT_ARENA_QUESTIONS } from './b00Content';
 
 /** Tầng 2–4 của thẻ giải thích cho DEFAULT_ARENA_QUESTIONS. Từ khóa của bẫy viết HOA để chế độ Blurting che đúng chỗ. */
-const DEFAULT_QUESTION_LAYERS: Record<string, Required<QuestionLayers>> = {
+const DEFAULT_QUESTION_LAYERS: Record<string, Required<Omit<QuestionLayers, 'detailedSolution'>>> = {
   'b00-t1': {
     theoryCore: 'Hàm số đạt cực tiểu tại x₀ khi f′ đổi dấu từ âm sang dương qua x₀. Giá trị cực tiểu là y(x₀).',
     memoryHack: 'Âm sang dương là đáy thung lũng (cực tiểu); dương sang âm là đỉnh núi (cực đại).',

@@ -49,3 +49,31 @@ export function pushExamAttempt(attempt: ExamAttempt): ExamAttempt[] {
   writeJson(ATTEMPTS_KEY, next);
   return next;
 }
+
+/** Chỗ đang xem ở màn kết quả: mở Cheat Sheet hay video rồi quay lại vẫn đúng câu cũ. */
+const REVIEW_SPOT_KEY = 'b00_exam_review_spot_v1';
+
+export interface ReviewSpot {
+  attemptId: string;
+  tab: 'summary' | 'questions';
+  filter: 'all' | 'lost' | 'flagged';
+  questionId: string;
+}
+
+export function loadReviewSpot(): ReviewSpot | null {
+  try {
+    const spot = JSON.parse(window.sessionStorage.getItem(REVIEW_SPOT_KEY) ?? 'null') as ReviewSpot | null;
+    return spot && typeof spot.attemptId === 'string' ? spot : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveReviewSpot(spot: ReviewSpot | null): void {
+  try {
+    if (spot) window.sessionStorage.setItem(REVIEW_SPOT_KEY, JSON.stringify(spot));
+    else window.sessionStorage.removeItem(REVIEW_SPOT_KEY);
+  } catch {
+    // Bỏ qua lỗi storage
+  }
+}

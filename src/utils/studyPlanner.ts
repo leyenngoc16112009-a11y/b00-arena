@@ -6,11 +6,14 @@ import type {
   ExamScheduleState,
   PlannerCheckRecord,
   PlannerProgressState,
+  RemediationPlan,
 } from '../types/b00';
 import { FORMAT_LABELS } from '../data/arenaPresets';
 import { WARMUP_SUBJECTS } from '../data/hubData';
 import { SYLLABUS_TOPICS, type SyllabusTopic } from '../data/syllabus';
+import { SPACED_REVIEW_DAYS } from './aiCache';
 import { diffIsoDays, getLocalTodayIso, isValidIsoDate, shiftIsoDate } from './dateFormat';
+import type { TopicMastery } from './examDebrief';
 
 export const EXAM_SCHEDULE_STORAGE_KEY = 'b00_exam_schedule_v1';
 export const PLANNER_PROGRESS_STORAGE_KEY = 'b00_planner_progress_v1';
@@ -241,6 +244,7 @@ export type PlannerLink =
   | { to: 'micro'; lessonId: string }
   | { to: 'formulas'; subject: B00Subject; query: string }
   | { to: 'hacks'; subject: B00Subject }
+  | { to: 'cheat'; subject: B00Subject; chapter: string; blurting: boolean }
   | {
       to: 'arena';
       subject?: B00Subject;
@@ -249,7 +253,7 @@ export type PlannerLink =
       exam: boolean;
     }
   | { to: 'feynman'; subject: B00Subject; topic: string }
-  | { to: 'retest' };
+  | { to: 'retest'; questionIds?: string[]; label?: string };
 
 export interface PlannerTask {
   id: string;
@@ -258,6 +262,10 @@ export interface PlannerTask {
   detail: string;
   /** Tick nhiệm vụ này thì chuyên đề trong Syllabus cũng được tính là đã ôn. */
   topicId?: string;
+  /** Nhãn nổi bật, ví dụ "Ưu tiên cao · Từ Đề số 1". */
+  priority?: string;
+  /** Ngày dùng để lưu dấu tick; nhiệm vụ trễ hạn vẫn tick vào đúng ngày hẹn. */
+  dateKey?: string;
   links: { label: string; link: PlannerLink }[];
 }
 
@@ -285,6 +293,29 @@ export function countErrorsByTopic(errorLogs: ErrorLogEntry[]): Record<string, n
   return counts;
 }
 
+/** Đã tick ôn chuyên đề này trong 3 ngày trước (không tính hôm nay, để tick xong không biến mất). */
+function wasStudiedRecently(
+  progress: PlannerProgressState,
+  topicId: string,
+  todayIso: string
+): boolean {
+  return [1, 2, 3].some((back) => {
+    const day = shiftIsoDate(todayIso, -back);
+    return ['theory', 'blurt'].some((kind) => progress.tasks[`${day}|${kind}:${topicId}`]?.done);
+  });
+}
+
+/** Yếu trước: báo động đỏ, cần ôn lại, chưa có dữ liệu, vững; cùng mức thì % thấp trước, rồi tới trọng số. */
+export function sortTopicsByMastery(
+  topics: SyllabusTopic[],
+  mastery: Record<string, TopicMastery>
+): SyllabusTopic[] {
+  const rank = (t: SyllabusTopic) =>
+    ({ alert: 0, review: 1, none: 2, solid: 3 })[mastery[t.id]?.level ?? 'none'];
+  const pct = (t: SyllabusTopic) => mastery[t.id]?.pct ?? 0;
+  return [...topics].sort((a, b) => rank(a) - rank(b) || pct(a) - pct(b) || b.weight - a.weight);
+}
+
 /**
  * Nhiệm vụ học của một ngày. Cùng ngày và cùng dữ liệu luôn cho cùng id,
  * nên dấu tick không bị lệch khi mở lại app.
@@ -292,7 +323,9 @@ export function countErrorsByTopic(errorLogs: ErrorLogEntry[]): Record<string, n
 export function buildDailyTasks(
   plan: SprintPlan,
   todayIso: string,
-  errorLogs: ErrorLogEntry[]
+  errorLogs: ErrorLogEntry[],
+  mastery: Record<string, TopicMastery>,
+  progress: PlannerProgressState
 ): PlannerTask[] {
   const phase = plan.currentPhase;
   if (!phase?.start) return [];
@@ -304,7 +337,17 @@ export function buildDailyTasks(
       // Chặng ngắn hơn số chuyên đề thì gộp nhiều chuyên đề một ngày; dài hơn thì quay vòng
       const perDay = Math.ceil(topics.length / phase.days);
       const from = (dayIdx * perDay) % topics.length;
-      return topics.slice(from, from + perDay).map((topic): PlannerTask => {
+      const scheduled = topics.slice(from, from + perDay);
+      // Chương yếu nhất theo đề thật được thêm lên đầu, không đẩy chuyên đề trong lịch ra ngoài
+      const weakest = sortTopicsByMastery(topics, mastery).find(
+        (t) =>
+          (mastery[t.id]?.level === 'alert' || mastery[t.id]?.level === 'review') &&
+          !wasStudiedRecently(progress, t.id, todayIso)
+      );
+      const today = weakest
+        ? [weakest, ...scheduled.filter((t) => t.id !== weakest.id)]
+        : scheduled;
+      return today.map((topic): PlannerTask => {
         const links: PlannerTask['links'] = [
           { label: 'Lý thuyết', link: getTopicTheoryLink(topic) },
         ];
@@ -319,7 +362,10 @@ export function buildDailyTasks(
           id: `theory:${topic.id}`,
           subject,
           title: topic.name,
-          detail: `Lý thuyết, bẫy và bài tập, trọng số ~${topic.weight}%`,
+          detail:
+            topic === weakest
+              ? `Chương yếu theo đề đã làm (đạt ${mastery[topic.id].pct}%), học trước`
+              : `Lý thuyết, bẫy và bài tập, trọng số ~${topic.weight}%`,
           topicId: topic.id,
           links,
         };
@@ -353,8 +399,9 @@ export function buildDailyTasks(
 
   const errors = countErrorsByTopic(errorLogs);
   return WARMUP_SUBJECTS.flatMap((subject) => {
+    const lossOf = (t: SyllabusTopic) => 100 - (mastery[t.id]?.pct ?? 100);
     const ranked = SYLLABUS_TOPICS.filter((t) => t.subject === subject).sort(
-      (a, b) => errors[b.id] - errors[a.id] || b.weight - a.weight
+      (a, b) => lossOf(b) - lossOf(a) || errors[b.id] - errors[a.id] || b.weight - a.weight
     );
     return ranked.slice(dayIdx * 2, dayIdx * 2 + 2).map((topic): PlannerTask => ({
       id: `blurt:${topic.id}`,
@@ -370,6 +417,114 @@ export function buildDailyTasks(
       ],
     }));
   });
+}
+
+/* ---------- Nhiệm vụ vá lỗ hổng sau đề ---------- */
+
+const REMEDIATION_OFFSETS = [0, ...SPACED_REVIEW_DAYS];
+
+/** Hôm nay học lại, sau 1–3–7 ngày che đáp án làm lại. Việc trễ hạn ở lại checklist tới khi tick. */
+export function buildRemediationTasks(
+  progress: PlannerProgressState,
+  todayIso: string
+): PlannerTask[] {
+  return Object.values(progress.remediation ?? {})
+    .sort((a, b) => b.updatedAt - a.updatedAt || b.lost - a.lost)
+    .flatMap((plan) => {
+      const topic = SYLLABUS_TOPICS.find((t) => t.id === plan.topicId);
+      const redo: PlannerTask['links'][number] = {
+        label: 'Che đáp án & Làm lại',
+        link: { to: 'retest', questionIds: plan.questionIds, label: plan.topicName },
+      };
+      // Mỗi chuyên đề chỉ hiện một mốc chưa xong; mốc sau chờ tới khi tick mốc trước
+      let pendingShown = false;
+      return REMEDIATION_OFFSETS.flatMap((offset, stage): PlannerTask[] => {
+        const due = shiftIsoDate(plan.createdOn, offset);
+        const id = `fix:${plan.id}:${stage}`;
+        const tick = progress.tasks[`${due}|${id}`];
+        if (due > todayIso) return [];
+        // Đã xong từ hôm trước thì không hiện lại
+        if (tick?.done && diffIsoDays(due, todayIso) > 0 && tick.updatedAt < startOfDay(todayIso)) {
+          return [];
+        }
+        if (!tick?.done) {
+          if (pendingShown) return [];
+          pendingShown = true;
+        }
+        const late = diffIsoDays(due, todayIso);
+        const cheat: PlannerTask['links'] = topic
+          ? [
+              {
+                label: 'Cheat Sheet Blurting',
+                link: { to: 'cheat', subject: plan.subject, chapter: topic.name, blurting: true },
+              },
+            ]
+          : [{ label: 'Feynman', link: { to: 'feynman', subject: plan.subject, topic: plan.topicName } }];
+        if (stage === 0 && topic?.lessonId) {
+          cheat.push({ label: 'Micro-Video', link: { to: 'micro', lessonId: topic.lessonId } });
+        }
+        return [
+          {
+            id,
+            dateKey: due,
+            subject: plan.subject,
+            priority: `Ưu tiên cao · Từ ${plan.examTitle}`,
+            title:
+              stage === 0 ? `Vá lỗ hổng: ${plan.topicName}` : `Ôn vá lần ${stage}: ${plan.topicName}`,
+            detail: [
+              stage === 0
+                ? `Mất ${plan.lost.toLocaleString('vi-VN')} điểm ở ${plan.questionIds.length} câu`
+                : `Mốc +${offset} ngày`,
+              late > 0 ? `trễ ${late} ngày` : '',
+            ]
+              .filter(Boolean)
+              .join(', '),
+            topicId: plan.topicId ?? undefined,
+            links: stage === 0 ? [...cheat, redo] : [redo, ...cheat],
+          },
+        ];
+      });
+    });
+}
+
+function startOfDay(iso: string): number {
+  return new Date(`${iso}T00:00:00`).getTime();
+}
+
+export function addRemediationPlans(
+  progress: PlannerProgressState,
+  plans: RemediationPlan[]
+): PlannerProgressState {
+  return {
+    ...progress,
+    remediation: {
+      ...progress.remediation,
+      ...Object.fromEntries(plans.map((p) => [p.id, p])),
+    },
+  };
+}
+
+function normalizeRemediation(raw: unknown, oldest: string): Record<string, RemediationPlan> {
+  if (!isRecord(raw)) return {};
+  const out: Record<string, RemediationPlan> = {};
+  Object.values(raw).forEach((p) => {
+    if (!isRecord(p) || !isValidIsoDate(p.createdOn) || p.createdOn < oldest) return;
+    const subject = WARMUP_SUBJECTS.find((s) => s === p.subject);
+    const id = String(p.id ?? '');
+    if (!id || !subject || !Array.isArray(p.questionIds)) return;
+    out[id] = {
+      id,
+      subject,
+      examTitle: String(p.examTitle ?? ''),
+      topicId: typeof p.topicId === 'string' ? p.topicId : null,
+      topicName: String(p.topicName ?? ''),
+      lost: Number(p.lost) || 0,
+      questionIds: p.questionIds.map(String),
+      createdOn: p.createdOn,
+      updatedAt: Number(p.updatedAt) || 0,
+    };
+  });
+  return out;
 }
 
 /* ---------- Tiến độ checklist & syllabus ---------- */
@@ -391,7 +546,11 @@ export function normalizePlannerProgress(raw: unknown): PlannerProgressState {
   const tasks = Object.fromEntries(
     Object.entries(normalizeChecks(source.tasks)).filter(([key]) => key.slice(0, 10) >= oldest)
   );
-  return { tasks, syllabus: normalizeChecks(source.syllabus) };
+  return {
+    tasks,
+    syllabus: normalizeChecks(source.syllabus),
+    remediation: normalizeRemediation(source.remediation, oldest),
+  };
 }
 
 export function loadPlannerProgress(): PlannerProgressState {
@@ -399,14 +558,14 @@ export function loadPlannerProgress(): PlannerProgressState {
     const raw = window.localStorage.getItem(PLANNER_PROGRESS_STORAGE_KEY);
     return normalizePlannerProgress(raw ? JSON.parse(raw) : null);
   } catch {
-    return { tasks: {}, syllabus: {} };
+    return { tasks: {}, syllabus: {}, remediation: {} };
   }
 }
 
-function mergeChecks(
-  local: Record<string, PlannerCheckRecord>,
-  incoming: Record<string, PlannerCheckRecord>
-): Record<string, PlannerCheckRecord> {
+function mergeChecks<T extends { updatedAt: number }>(
+  local: Record<string, T>,
+  incoming: Record<string, T>
+): Record<string, T> {
   const merged = { ...local };
   Object.entries(incoming).forEach(([key, record]) => {
     if (!merged[key] || record.updatedAt > merged[key].updatedAt) merged[key] = record;
@@ -421,15 +580,16 @@ export function mergePlannerProgress(
   return {
     tasks: mergeChecks(local.tasks, incoming.tasks),
     syllabus: mergeChecks(local.syllabus, incoming.syllabus),
+    remediation: mergeChecks(local.remediation ?? {}, incoming.remediation ?? {}),
   };
 }
 
 export function isTaskDone(
   progress: PlannerProgressState,
   todayIso: string,
-  taskId: string
+  task: Pick<PlannerTask, 'id' | 'dateKey'>
 ): boolean {
-  return Boolean(progress.tasks[`${todayIso}|${taskId}`]?.done);
+  return Boolean(progress.tasks[`${task.dateKey ?? todayIso}|${task.id}`]?.done);
 }
 
 export function toggleSyllabusTopic(
@@ -452,9 +612,9 @@ export function toggleSyllabusTopic(
 export function toggleTask(
   progress: PlannerProgressState,
   todayIso: string,
-  task: Pick<PlannerTask, 'id' | 'topicId'>
+  task: Pick<PlannerTask, 'id' | 'topicId' | 'dateKey'>
 ): PlannerProgressState {
-  const key = `${todayIso}|${task.id}`;
+  const key = `${task.dateKey ?? todayIso}|${task.id}`;
   const previous = progress.tasks[key];
   const done = !previous?.done;
   const updatedAt = Date.now();
@@ -465,6 +625,7 @@ export function toggleTask(
   const shouldFlip = done ? !topic?.done : topic?.done && topic.updatedAt === previous.updatedAt;
   if (!shouldFlip) return { ...progress, tasks };
   return {
+    ...progress,
     tasks,
     syllabus: { ...progress.syllabus, [task.topicId]: { done, updatedAt } },
   };

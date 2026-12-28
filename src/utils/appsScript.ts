@@ -240,9 +240,9 @@ export function normalizeDriveFilesResponse(rawFiles: unknown[]): DriveFileItem[
     });
 }
 
-export async function pushErrorLogToAppsScript(
+export async function pushErrorLogsToAppsScript(
   config: PersistentConfig,
-  entry: ErrorLogEntry
+  entries: ErrorLogEntry[]
 ): Promise<boolean> {
   if (!config.appsScriptUrl || !isValidAppsScriptUrl(config.appsScriptUrl)) {
     return false;
@@ -250,18 +250,16 @@ export async function pushErrorLogToAppsScript(
   try {
     await callB00AppsScript(config.appsScriptUrl, 'logError', {
       sheetName: 'Error_Log',
-      rows: [
-        {
-          date: entry.date,
-          source: entry.source,
-          subject: entry.subject,
-          topic: entry.topic,
-          errorType: entry.errorType,
-          rootCause: entry.rootCause,
-          confidence: entry.confidence,
-          action: entry.action,
-        },
-      ],
+      rows: entries.map((entry) => ({
+        date: entry.date,
+        source: entry.source,
+        subject: entry.subject,
+        topic: entry.topic,
+        errorType: entry.errorType,
+        rootCause: entry.rootCause,
+        confidence: entry.confidence,
+        action: entry.action,
+      })),
     });
     return true;
   } catch {

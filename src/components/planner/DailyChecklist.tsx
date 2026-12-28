@@ -45,7 +45,7 @@ export const DailyChecklist: React.FC<DailyChecklistProps> = ({
   const visibleLive = filter === 'Tất cả' ? liveTasks : [];
   const total = visible.length + visibleLive.length;
   const doneCount =
-    visible.filter((task) => isTaskDone(progress, todayIso, task.id)).length +
+    visible.filter((task) => isTaskDone(progress, todayIso, task)).length +
     visibleLive.filter((task) => task.done).length;
 
   return (
@@ -88,7 +88,7 @@ export const DailyChecklist: React.FC<DailyChecklistProps> = ({
       )}
       <ul className="divide-y divide-line border-t border-line">
         {visible.map((task) => {
-          const done = isTaskDone(progress, todayIso, task.id);
+          const done = isTaskDone(progress, todayIso, task);
           return (
             <li key={task.id} className="px-4 sm:px-5 py-2 flex flex-wrap items-center gap-x-3">
               <label className="flex-1 min-w-[14rem] min-h-11 py-1.5 flex items-start gap-3 cursor-pointer">
@@ -99,6 +99,11 @@ export const DailyChecklist: React.FC<DailyChecklistProps> = ({
                   className="mt-0.5 w-5 h-5 shrink-0 accent-primary cursor-pointer"
                 />
                 <span className="min-w-0">
+                  {task.priority && (
+                    <span className="inline-block mb-0.5 px-2 py-0.5 rounded-md bg-danger-soft text-danger-ink text-xs font-semibold">
+                      {task.priority}
+                    </span>
+                  )}
                   <span
                     className={`block text-sm font-semibold ${
                       done ? 'text-ink-muted line-through' : 'text-ink'

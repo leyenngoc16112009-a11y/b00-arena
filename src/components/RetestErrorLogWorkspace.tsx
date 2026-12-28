@@ -33,8 +33,13 @@ import {
   isDueForReview,
 } from '../utils/aiCache';
 import { buildErrorLogInput } from '../utils/arenaGrading';
+import { LOSS_CAUSES } from '../utils/examDebrief';
+import type { PlannerLink } from '../utils/studyPlanner';
 
 interface RetestErrorLogWorkspaceProps {
+  /** Chỉ ôn nhóm câu này, ví dụ một chuyên đề trong kế hoạch vá lỗ hổng. */
+  focus?: { questionIds?: string[]; label?: string };
+  onOpenStudyLink: (link: PlannerLink) => void;
   questions: ArenaQuestion[];
   retestSchedule: Record<string, RetestScheduleItem>;
   errorLogs: ErrorLogEntry[];
@@ -60,6 +65,8 @@ function formatStageLabel(stage: number): string {
 }
 
 export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = ({
+  focus,
+  onOpenStudyLink,
   questions,
   retestSchedule,
   errorLogs,
@@ -77,6 +84,7 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
 }) => {
   const [subView, setSubView] = useState<'retest' | 'errorlog'>('retest');
   const [dueOnly, setDueOnly] = useState<boolean>(true);
+  const [focusOn, setFocusOn] = useState(Boolean(focus?.questionIds?.length));
   const [retestIdx, setRetestIdx] = useState(0);
   /**
    * Câu đã kiểm tra được giữ lại tới khi bấm "Câu tiếp theo". Trả lời đúng làm câu rời
@@ -115,7 +123,12 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
     );
   }, [allRetestPool, retestSchedule, todayIso]);
 
-  const activePool = dueOnly ? dueRetestPool : allRetestPool;
+  /** Nhóm được chỉ định gồm cả câu chưa tới hạn hoặc đã rời hàng đợi. */
+  const focusPool = useMemo(
+    () => questions.filter((q) => focus?.questionIds?.includes(q.id)),
+    [questions, focus]
+  );
+  const activePool = focusOn ? focusPool : dueOnly ? dueRetestPool : allRetestPool;
   const safeIdx = activePool.length > 0 ? retestIdx % activePool.length : 0;
   const activeQ =
     (heldId ? questions.find((q) => q.id === heldId) : undefined) ?? activePool[safeIdx] ?? null;
@@ -144,6 +157,7 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
   const questionActions: QuestionActions = {
     loggedIds,
     onNotify,
+    onOpenStudyLink,
     onLogQuestion: (question, detail) => {
       onAddManualError(buildErrorLogInput(question, detail));
       onNotify('Đã lưu câu vào Error Log, hẹn ôn lại theo lịch 1–3–7 ngày.');
@@ -325,7 +339,7 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `b00-error-log-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `b00-error-log-${getTodayIsoDate()}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -386,7 +400,26 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
       {/* Sub-view 1: Revenge Retest Queue with 1-3-7 Schedule */}
       {subView === 'retest' && (
         <section className="nb-card-sm p-5 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          {focusOn && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-selected px-4 py-2">
+              <p className="text-sm">
+                Đang ôn <strong>{focus?.label ?? 'nhóm câu đã chọn'}</strong>, {focusPool.length} câu.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setFocusOn(false);
+                  setRetestIdx(0);
+                  setHeldId(null);
+                }}
+                className="nb-btn nb-btn-soft px-3 text-sm"
+              >
+                <X className="w-4 h-4" />
+                Xem cả hàng đợi
+              </button>
+            </div>
+          )}
+          <div className={focusOn ? 'hidden' : 'flex flex-wrap items-center justify-between gap-2'}>
             <div className="flex items-center gap-1.5 text-xs">
               <button
                 type="button"
@@ -427,7 +460,9 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
             <div className="py-10 text-center space-y-3">
               <Flame className="w-8 h-8 mx-auto text-primary-ink" />
               <h2 className="font-display font-bold text-base">
-                {dueOnly && allRetestPool.length > 0
+                {focusOn
+                  ? 'Các câu của nhóm này đã bị xóa khỏi ngân hàng.'
+                  : dueOnly && allRetestPool.length > 0
                   ? 'Tuyệt vời! Bạn đã hoàn thành toàn bộ câu đến hạn ôn hôm nay.'
                   : 'Hàng đợi Trả thù lỗi cũ đang sạch bóng!'}
               </h2>
@@ -704,6 +739,20 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
                         <span>·</span>
                         <span>{entry.topic}</span>
                         <span>·</span>
+                        {entry.examTitle && (
+                          <>
+                            <span>Đề: {entry.examTitle}</span>
+                            <span>·</span>
+                          </>
+                        )}
+                        {entry.cause && (
+                          <>
+                            <span className="font-semibold text-ink">
+                              {LOSS_CAUSES.find((c) => c.id === entry.cause)?.label}
+                            </span>
+                            <span>·</span>
+                          </>
+                        )}
                         <span>{entry.date}</span>
                         {!entry.resolved && entry.nextReviewDate && (
                           <span

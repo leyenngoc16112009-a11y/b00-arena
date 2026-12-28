@@ -10,7 +10,12 @@ export interface ExamDraft {
   answerMissing: boolean;
   /** Đề gốc không có đáp án, AI tự giải. */
   answerByAi: boolean;
+  /** Nguồn ảnh chưa lưu: data URL, link, hoặc `img:N` trỏ vào tài liệu đang đọc. */
+  pendingImages?: { question: string[]; passage: string[] };
 }
+
+export const UNSORTED_TOPIC = 'Chưa phân loại';
+export const NO_EXPLANATION = 'Đề nhập chưa có lời giải chi tiết.';
 
 export interface ParsedExam {
   title: string;
@@ -26,10 +31,12 @@ const ITEM_TEMPLATE = `{
       "topic": "Tên chương ngắn gọn",
       "format": "mcq4 | tf4 | match | short",
       "passage": "Ngữ liệu dùng chung (bỏ qua nếu không có)",
+      "passage_group": "Mã chung, ví dụ \"A\", cho các câu dùng cùng một ngữ liệu",
       "question": "Nội dung câu hỏi đầy đủ",
       "options": ["Phương án 1", "Phương án 2", "Phương án 3", "Phương án 4"],
       "statements": [{ "text": "Nội dung ý a", "answer": true }],
       "pairs": [{ "left": "Mục ở Cột I", "right": "Mục ghép ĐÚNG ở Cột II" }],
+      "distractors": ["Mục nhiễu ở Cột II không ghép với mục nào"],
       "answer": "A | B | C | D với mcq4; đáp số với short",
       "answer_from_source": true,
       "hint": "Gợi ý hướng giải trong 1 câu",
@@ -46,7 +53,9 @@ const ITEM_RULES = [
   '- Tách TẤT CẢ câu hỏi, giữ nguyên thứ tự và số liệu. Không bịa thêm câu, không tự sửa đề.',
   '- mcq4: đủ 4 "options" (không kèm chữ A/B/C/D ở đầu), "answer" là một chữ A–D.',
   '- tf4: đủ 4 "statements", mỗi ý có "answer" true/false.',
-  '- match: "pairs" đã ghép đúng, mỗi phần tử { "left", "right" }.',
+  '- match: "pairs" đã ghép đúng, mỗi phần tử { "left", "right" }. Đề V-SAT có 4 mục trái và 6 mục phải (a–f): 2 mục phải còn dư ghi vào "distractors".',
+  '- Nhiều câu dùng chung một đoạn ngữ liệu hoặc hình: chép "passage" vào từng câu và đặt cùng một "passage_group".',
+  '- Giữ nguyên các ký hiệu ảnh dạng ![](img:0) ở đúng câu hoặc ngữ liệu chứa nó.',
   '- short: "answer" là đáp số ngắn gọn, không kèm đơn vị.',
   '- Nếu đề có sẵn đáp án thì dùng đúng đáp án đó và đặt "answer_from_source": true. Nếu không có, tự giải cẩn thận và đặt "answer_from_source": false.',
   '- Mỗi câu phải có đủ explanation, theory_core, memory_hack, trap_alert, viết bằng tiếng Việt.',
@@ -73,6 +82,25 @@ export function buildExamJsonExtractPrompt(fileName?: string, subjectHint?: stri
       ? `Hãy đọc kỹ tài liệu "${fileName}".`
       : 'Hãy đọc kỹ file đề thi PDF / ảnh chụp đính kèm.',
     buildExamExtractInstructions(hint),
+    '',
+    'CHỈ trả về 1 khối JSON duy nhất, không thêm lời dẫn.',
+  ].join('\n');
+}
+
+/** Prompt soạn hoặc bóc tách trọn một đề V-SAT 25 câu. */
+export function buildVsatJsonPrompt(subjectHint?: string): string {
+  const subject = subjectHint || 'Toán học / Hóa học / Sinh học';
+  return [
+    `Bạn là chuyên gia đề thi V-SAT khối B00, môn: ${subject}.`,
+    'Hãy đọc đề đính kèm và chuyển thành JSON. Nếu tôi không đính kèm đề, hãy soạn một đề V-SAT mới.',
+    'Cấu trúc chuẩn 25 câu, đúng thứ tự:',
+    '- Phần I, câu 1–9: "tf4" (Đúng/Sai, mỗi câu 4 mệnh đề).',
+    '- Phần II, câu 10–15: "mcq4" (4 chọn 1, có thể có cụm câu dùng chung ngữ liệu).',
+    '- Phần III, câu 16–20: "match" (4 mục trái ghép với 6 mục phải).',
+    '- Phần IV, câu 21–25: "short" (trả lời ngắn bằng số hoặc cụm từ).',
+    'Mọi câu đặt "exam": "VSAT".',
+    '',
+    buildExamExtractInstructions(subjectHint),
     '',
     'CHỈ trả về 1 khối JSON duy nhất, không thêm lời dẫn.',
   ].join('\n');
@@ -153,7 +181,9 @@ const ANSWER_KEYS = ['answer', 'ans', 'correct_answer', 'correctAnswer', 'correc
 function resolveFormat(it: Raw): ArenaQuestionFormat {
   // Dữ liệu đi kèm đáng tin hơn nhãn: AI hay gắn nhầm "mcq4" cho câu Đúng/Sai
   if (pick(it, ...STATEMENT_KEYS)) return 'tf4';
-  if (pick(it, ...PAIR_KEYS)) return 'match';
+  if (pick(it, ...PAIR_KEYS) || (pick(it, 'lefts', 'left_items') && pick(it, 'rights', 'right_items'))) {
+    return 'match';
+  }
   if (pick(it, ...OPTION_KEYS)) return 'mcq4';
   const key = toKey(pick(it, 'format', 'type', 'dang', 'loai'));
   const hit = (Object.keys(FORMAT_ALIASES) as ArenaQuestionFormat[]).find((f) =>
@@ -244,6 +274,50 @@ function resolvePairs(raw: unknown): { left: string; right: string }[] {
   );
 }
 
+function toStringList(raw: unknown): string[] {
+  return (Array.isArray(raw) ? raw : isRecord(raw) ? Object.values(raw) : raw ? [raw] : [])
+    .map((v) => (isRecord(v) ? pickText(v, 'text', 'content', 'src', 'url') : String(v ?? '')).trim())
+    .filter(Boolean);
+}
+
+/**
+ * Hai cách ghi dạng ghép nối: `pairs` + `distractors`, hoặc `lefts` + `rights` + đáp án
+ * "1-c, 2-a". Cách sau giữ được thứ tự a–f của đề gốc.
+ */
+function resolveMatch(
+  it: Raw
+): Pick<ArenaQuestion, 'pairs' | 'extraRights' | 'rightOrder'> & { missing: boolean } {
+  const lefts = toStringList(pick(it, 'lefts', 'left_items')).slice(0, 6);
+  const rights = toStringList(pick(it, 'rights', 'right_items')).slice(0, 6);
+  if (lefts.length === 0 || rights.length === 0) {
+    const extraRights = toStringList(pick(it, 'distractors', 'extra_rights', 'extraRights', 'nhieu'));
+    return {
+      pairs: resolvePairs(pick(it, ...PAIR_KEYS)),
+      ...(extraRights.length > 0 ? { extraRights: extraRights.slice(0, 4) } : {}),
+      missing: false,
+    };
+  }
+  const key = new Map(
+    Array.from(pickText(it, ...ANSWER_KEYS).matchAll(/([1-6])\s*[-–:.)=>→]*\s*([a-f])(?![a-z])/gi), (m) => [
+      Number(m[1]) - 1,
+      'abcdef'.indexOf(m[2].toLowerCase()),
+    ])
+  );
+  const missing = lefts.some((_, i) => rights[key.get(i) ?? -1] === undefined);
+  const target = lefts.map((_, i) => (missing ? i : (key.get(i) as number)));
+  const extras = rights.map((_, i) => i).filter((i) => !target.includes(i));
+  // Vị trí mới: các cặp đứng trước, mục nhiễu sau. Đáp án dùng lại thì không giữ được thứ tự gốc
+  const layout = [...target, ...extras];
+  return {
+    pairs: lefts.map((left, i) => ({ left, right: rights[target[i]] ?? '' })),
+    ...(extras.length > 0 ? { extraRights: extras.map((i) => rights[i]) } : {}),
+    ...(new Set(layout).size === rights.length && layout.length === rights.length
+      ? { rightOrder: rights.map((_, i) => layout.indexOf(i)) }
+      : {}),
+    missing,
+  };
+}
+
 export function buildAcceptedShortAnswers(answer: string, extra?: unknown): string[] {
   const list = [answer, ...(Array.isArray(extra) ? extra.map((v) => String(v ?? '')) : [])]
     .map((s) => s.trim())
@@ -257,7 +331,7 @@ export function buildAcceptedShortAnswers(answer: string, extra?: unknown): stri
   return Array.from(expanded);
 }
 
-function toDraft(it: Raw, id: string, fallbackSubject: B00Subject): ExamDraft | null {
+function toDraft(it: Raw, id: string, batch: string, fallbackSubject: B00Subject): ExamDraft | null {
   const text = pickText(it, 'question', 'q', 'prompt', 'stem', 'cau_hoi', 'content', 'noi_dung');
   if (!text) return null;
 
@@ -267,13 +341,13 @@ function toDraft(it: Raw, id: string, fallbackSubject: B00Subject): ExamDraft | 
     id,
     exam: /vsat/.test(toKey(it.exam)) ? 'VSAT' : 'THPTQG',
     subject: resolveSubject(pick(it, 'subject', 'mon', 'mon_hoc'), fallbackSubject),
-    topic: (pickText(it, 'topic', 'chapter', 'chuyen_de', 'chuong') || 'Chưa phân loại').slice(0, 120),
+    topic: (pickText(it, 'topic', 'chapter', 'chuyen_de', 'chuong') || UNSORTED_TOPIC).slice(0, 120),
     format,
     question: text,
     hint: pickText(it, 'hint', 'goiY', 'goi_y') || 'Đọc kỹ dữ kiện đề bài và đối chiếu công thức.',
     explanation:
       pickText(it, 'explanation', 'exp', 'explain', 'solution', 'loi_giai', 'giai_thich') ||
-      'Đề nhập chưa có lời giải chi tiết.',
+      NO_EXPLANATION,
   };
 
   const optional = {
@@ -289,6 +363,9 @@ function toDraft(it: Raw, id: string, fallbackSubject: B00Subject): ExamDraft | 
     if (optional[k]) question[k] = optional[k];
   });
 
+  const group = pickText(it, 'passage_group', 'passageGroup');
+  if (group) question.passageGroup = `${batch}_${group}`;
+
   let answerMissing = false;
   if (format === 'mcq4') {
     question.options = resolveOptions(pick(it, ...OPTION_KEYS));
@@ -299,7 +376,9 @@ function toDraft(it: Raw, id: string, fallbackSubject: B00Subject): ExamDraft | 
     answerMissing = statements.some((s) => s.answer === undefined);
     question.statements = statements.map((s) => ({ text: s.text, answer: s.answer ?? false }));
   } else if (format === 'match') {
-    question.pairs = resolvePairs(pick(it, ...PAIR_KEYS));
+    const { missing, ...match } = resolveMatch(it);
+    Object.assign(question, match);
+    answerMissing = missing;
   } else {
     question.answer = pickText(it, ...ANSWER_KEYS);
     question.acceptedAnswers = buildAcceptedShortAnswers(
@@ -308,11 +387,44 @@ function toDraft(it: Raw, id: string, fallbackSubject: B00Subject): ExamDraft | 
     );
   }
 
+  const pendingImages = {
+    question: toStringList(pick(it, 'images', 'image', 'hinh_anh')),
+    passage: toStringList(pick(it, 'passage_images', 'passageImages')),
+  };
   return {
     question,
     answerMissing,
     answerByAi: pick(it, 'answer_from_source', 'answerFromSource') === false,
+    ...(pendingImages.question.length + pendingImages.passage.length > 0 ? { pendingImages } : {}),
   };
+}
+
+/**
+ * Gom câu dùng chung ngữ liệu: câu trong nhóm mà thiếu ngữ liệu thì lấy của câu đầu nhóm;
+ * câu liền nhau có ngữ liệu giống hệt nhau cũng thành một nhóm.
+ */
+function linkPassages(drafts: ExamDraft[]): ExamDraft[] {
+  const first = new Map<string, ExamDraft>();
+  drafts.forEach((d, i) => {
+    const q = d.question;
+    const prev = drafts[i - 1]?.question;
+    if (!q.passageGroup && q.passage && prev?.passage === q.passage) {
+      prev.passageGroup ??= prev.id;
+      q.passageGroup = prev.passageGroup;
+    }
+    if (!q.passageGroup) return;
+    const head = first.get(q.passageGroup);
+    if (!head) {
+      first.set(q.passageGroup, d);
+      return;
+    }
+    if (!q.passage && head.question.passage) q.passage = head.question.passage;
+    const headImages = head.pendingImages?.passage ?? [];
+    if (headImages.length > 0 && !d.pendingImages?.passage.length) {
+      d.pendingImages = { question: d.pendingImages?.question ?? [], passage: headImages };
+    }
+  });
+  return drafts;
 }
 
 /** Nhận mảng câu hỏi, hoặc object bọc ngoài với `items` / `questions` / `data`. */
@@ -328,10 +440,12 @@ export function normalizeExamItems(parsed: unknown, fallbackSubject: B00Subject)
   const batch = `imp_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
   return {
     title: pickText(root, 'title', 'exam_title', 'examTitle', 'ten_de').slice(0, 80),
-    drafts: list
-      .filter(isRecord)
-      .map((it, idx) => toDraft(it, `${batch}_${idx}`, fallbackSubject))
-      .filter((d): d is ExamDraft => d !== null),
+    drafts: linkPassages(
+      list
+        .filter(isRecord)
+        .map((it, idx) => toDraft(it, `${batch}_${idx}`, batch, fallbackSubject))
+        .filter((d): d is ExamDraft => d !== null)
+    ),
   };
 }
 
@@ -357,6 +471,7 @@ export function getDraftIssues({ question: q, answerMissing }: ExamDraft): strin
     if ((q.pairs ?? []).length < 2 || q.pairs?.some((p) => !p.left.trim() || !p.right.trim())) {
       issues.push('Cặp ghép nối còn thiếu nội dung.');
     }
+    if (answerMissing) issues.push('Chưa có đáp án ghép nối.');
   } else if (!q.answer?.trim()) {
     issues.push('Chưa có đáp số.');
   }

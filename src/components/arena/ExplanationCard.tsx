@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
-import { BookOpen, BookmarkPlus, Check, Download, Lightbulb, Loader2, PenLine, Sparkles } from 'lucide-react';
+import { BookOpen, BookmarkPlus, Brain, Check, Clapperboard, Download, Lightbulb, Loader2, PenLine, Sparkles } from 'lucide-react';
 import type { ArenaQuestion, QuestionLayers } from '../../types/b00';
-import { loadCachedQuestionLayers, saveQuestionLayersToCache } from '../../utils/aiCache';
+import { findQuestionTopic } from '../../data/cheatSheet';
+import { loadCachedQuestionLayers } from '../../utils/aiCache';
+import { NO_EXPLANATION } from '../../utils/examImport';
+import { generateQuestionLayers, isMissingLayers } from '../../utils/questionLayers';
+import type { PlannerLink } from '../../utils/studyPlanner';
 import { downloadQuestionsAnkiTsv } from '../../utils/questionAnki';
 import { MathText } from '../MathText';
 
@@ -11,6 +15,8 @@ export interface QuestionActions {
   loggedIds: ReadonlySet<string>;
   onLogQuestion: (question: ArenaQuestion, detail: string) => void;
   onNotify: (msg: string) => void;
+  /** Mở lý thuyết, video hoặc Feynman đúng chuyên đề của câu. */
+  onOpenStudyLink: (link: PlannerLink) => void;
 }
 
 interface ExplanationCardProps extends QuestionActions {
@@ -30,6 +36,7 @@ const ExplanationCardBody: React.FC<ExplanationCardProps> = ({
   loggedIds,
   onLogQuestion,
   onNotify,
+  onOpenStudyLink,
 }) => {
   const [aiLayers, setAiLayers] = useState<QuestionLayers>(
     () => loadCachedQuestionLayers()[question.id] ?? {}
@@ -40,21 +47,14 @@ const ExplanationCardBody: React.FC<ExplanationCardProps> = ({
   const theoryCore = question.theoryCore || aiLayers.theoryCore;
   const memoryHack = question.memoryHack || aiLayers.memoryHack;
   const trapAlert = question.trapAlert || aiLayers.trapAlert;
-  const missing = !theoryCore || !memoryHack || !trapAlert;
+  const noExplanation = question.explanation === NO_EXPLANATION;
+  const missing = isMissingLayers(question, aiLayers);
   const logged = loggedIds.has(question.id);
 
   const generate = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/question-layers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question }),
-      });
-      const data = (await res.json()) as { layers?: QuestionLayers; error?: string };
-      if (!res.ok || !data.layers) throw new Error(data.error || 'AI chưa trả về nội dung.');
-      saveQuestionLayersToCache(question.id, data.layers);
-      setAiLayers(data.layers);
+      setAiLayers(await generateQuestionLayers(question));
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Không kết nối được AI. Hãy thử lại.');
     } finally {
@@ -70,7 +70,16 @@ const ExplanationCardBody: React.FC<ExplanationCardProps> = ({
       className="nb-reading-zone !border !border-line rounded-lg overflow-hidden"
     >
       <Layer icon={<PenLine />} title="Lời giải chi tiết">
-        <MathText text={question.explanation} />
+        {!(noExplanation && aiLayers.detailedSolution) && <MathText text={question.explanation} />}
+        {aiLayers.detailedSolution && (
+          <>
+            {!noExplanation && <hr className="my-3 border-line" />}
+            <MathText text={aiLayers.detailedSolution} />
+            <span className="block mt-1 text-xs text-ink-muted">
+              Lời giải do AI viết, hãy đối chiếu với đáp án của đề.
+            </span>
+          </>
+        )}
       </Layer>
       <Layer icon={<BookOpen />} title="Lý thuyết gốc">
         {theoryCore ? <MathText text={theoryCore} /> : emptyNote}
@@ -82,6 +91,8 @@ const ExplanationCardBody: React.FC<ExplanationCardProps> = ({
         {trapAlert ? <MathText text={trapAlert} /> : emptyNote}
       </Layer>
 
+      <StudyLinks question={question} onOpen={onOpenStudyLink} />
+
       <div className="px-4 py-3 flex flex-wrap items-center gap-2 bg-canvas">
         {missing && (
           <button
@@ -91,7 +102,7 @@ const ExplanationCardBody: React.FC<ExplanationCardProps> = ({
             className="nb-btn nb-btn-primary px-3 text-sm disabled:opacity-60"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-            {loading ? 'Đang sinh...' : 'AI sinh Hack nhớ & Bẫy'}
+            {loading ? 'Đang giải...' : 'AI giải chi tiết + Hack nhớ & Bẫy'}
           </button>
         )}
         <button
@@ -123,6 +134,61 @@ const ExplanationCardBody: React.FC<ExplanationCardProps> = ({
         )}
       </div>
     </section>
+  );
+};
+
+/** Ba lối ôn lại đúng chuyên đề của câu. */
+const StudyLinks: React.FC<{ question: ArenaQuestion; onOpen: (link: PlannerLink) => void }> = ({
+  question,
+  onOpen,
+}) => {
+  const topic = findQuestionTopic(question);
+  const lessonId = topic?.lessonId;
+  const { subject } = question;
+  return (
+    <div className="px-4 py-3 border-b border-line space-y-2">
+      <p className="text-xs text-ink-muted">
+        {topic ? `Ôn lại chuyên đề: ${topic.name}` : 'Câu này chưa khớp chuyên đề nào trong Syllabus'}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() =>
+            onOpen(
+              topic
+                ? { to: 'cheat', subject, chapter: topic.name, blurting: false }
+                : { to: 'hacks', subject }
+            )
+          }
+          className="nb-btn nb-btn-soft px-3 text-sm"
+        >
+          <BookOpen className="w-4 h-4" aria-hidden="true" />
+          Ôn lý thuyết &amp; Bẫy tại Cheat Sheet Hub
+        </button>
+        {lessonId ? (
+          <button
+            type="button"
+            onClick={() => onOpen({ to: 'micro', lessonId })}
+            className="nb-btn nb-btn-soft px-3 text-sm"
+          >
+            <Clapperboard className="w-4 h-4" aria-hidden="true" />
+            Xem Micro-Video chuyên đề này
+          </button>
+        ) : (
+          <span className="inline-flex items-center px-3 min-h-[44px] text-sm text-ink-muted">
+            Chuyên đề này chưa có Micro-Video
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => onOpen({ to: 'feynman', subject, topic: topic?.name ?? question.topic })}
+          className="nb-btn nb-btn-soft px-3 text-sm"
+        >
+          <Brain className="w-4 h-4" aria-hidden="true" />
+          Ôn sâu Feynman
+        </button>
+      </div>
+    </div>
   );
 };
 
