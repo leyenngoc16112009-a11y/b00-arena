@@ -4,7 +4,9 @@ import {
   extractDriveFolderId,
   isValidAppsScriptUrl,
   readSyncedApiKeys,
+  type SyncedApiKeys,
 } from './appsScript';
+import { parseGeminiKeys } from './geminiClient';
 
 export { PERSISTENT_CONFIG_KEY };
 export const CONFIG_PKG_PREFIX = 'B00_CFG::';
@@ -184,6 +186,79 @@ export function loadPersistentConfigWithMigration(): PersistentConfig {
   }
 
   return config;
+}
+
+export type ApiKeyField = 'geminiApiKey' | 'youtubeApiKey';
+
+export function normalizeApiKey(field: ApiKeyField, raw: string): string {
+  return field === 'geminiApiKey' ? parseGeminiKeys(raw).join(',') : raw.trim().slice(0, 120);
+}
+
+function readStoredConfig(): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(
+      window.localStorage.getItem(PERSISTENT_CONFIG_KEY) ?? '{}'
+    );
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Hai API key đang nằm trong localStorage, kèm mốc sửa. */
+export function readStoredApiKeys(): SyncedApiKeys {
+  return readSyncedApiKeys(readStoredConfig());
+}
+
+/** Ghi ngay một key vào localStorage. `ok` là false khi trình duyệt không cho ghi. */
+export function storeApiKey(
+  field: ApiKeyField,
+  raw: string
+): { ok: boolean; patch: Partial<PersistentConfig> } {
+  const stored = readStoredConfig();
+  const current = readSyncedApiKeys(stored);
+  const value = normalizeApiKey(field, raw);
+  const stamp = value === current[field] ? current.apiKeyStamps[field] : Date.now();
+  const patch: Partial<PersistentConfig> = {
+    [field]: value,
+    apiKeyStamps: { [field]: stamp },
+  };
+  try {
+    window.localStorage.setItem(
+      PERSISTENT_CONFIG_KEY,
+      JSON.stringify({
+        ...stored,
+        [field]: value,
+        apiKeyStamps: { ...current.apiKeyStamps, [field]: stamp },
+      })
+    );
+    return { ok: true, patch };
+  } catch {
+    return { ok: false, patch };
+  }
+}
+
+/**
+ * Lưu toàn bộ cấu hình. State có key rỗng (ví dụ tab khác mở từ trước) không được đè lên
+ * key mới hơn trong localStorage; người dùng tự xóa key thì mốc của state mới hơn nên vẫn xóa.
+ */
+export function savePersistentConfig(config: PersistentConfig): void {
+  const stored = readStoredApiKeys();
+  const next = { ...config, apiKeyStamps: { ...config.apiKeyStamps } };
+  (['geminiApiKey', 'youtubeApiKey'] as const).forEach((field) => {
+    const storedStamp = stored.apiKeyStamps[field] ?? 0;
+    if (!next[field] && stored[field] && storedStamp > (next.apiKeyStamps[field] ?? 0)) {
+      next[field] = stored[field];
+      next.apiKeyStamps[field] = storedStamp;
+    }
+  });
+  try {
+    window.localStorage.setItem(PERSISTENT_CONFIG_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage write errors
+  }
 }
 
 export function encodeConfigPackage(config: PersistentConfig): string {

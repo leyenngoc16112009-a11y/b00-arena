@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   CloudUpload,
@@ -21,10 +21,20 @@ import {
   buildConfigShareUrl,
   driveFoldersToMultilineText,
   encodeConfigPackage,
+  normalizeApiKey,
   normalizeDriveFoldersInput,
+  readStoredApiKeys,
+  type ApiKeyField,
 } from '../utils/persistentConfig';
-import { parseGeminiKeys, testGeminiKeys } from '../utils/geminiClient';
+import { testGeminiKeys } from '../utils/geminiClient';
 import { testYoutubeApiKey } from '../utils/youtubeHelper';
+
+type KeySaveState = 'saved' | 'failed';
+
+const KEY_SAVE_MESSAGES: Record<KeySaveState, string> = {
+  saved: 'Đã lưu tự động',
+  failed: 'Chưa lưu được: trình duyệt chặn hoặc đã đầy bộ nhớ cục bộ.',
+};
 
 interface SettingsModalProps {
   open: boolean;
@@ -34,6 +44,10 @@ interface SettingsModalProps {
   pwaUpdating?: boolean;
   onToggleTheme: () => void;
   onUpdateConfig: (next: PersistentConfig) => void;
+  /** Ghi key vào localStorage ngay; trả về false nếu không ghi được. */
+  onSaveApiKey: (field: ApiKeyField, value: string) => boolean;
+  /** Gọi khi đã nhập xong key, để đồng bộ nền không đẩy key đang gõ dở. */
+  onApiKeysEdited: () => void;
   onImportConfigPackage: (raw: string) => void;
   onForcePwaUpdate: () => Promise<void>;
   onExportBackup: (includeApiKeys: boolean) => void;
@@ -62,6 +76,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   pwaUpdating = false,
   onToggleTheme,
   onUpdateConfig,
+  onSaveApiKey,
+  onApiKeysEdited,
   onImportConfigPackage,
   onForcePwaUpdate,
   onExportBackup,
@@ -81,6 +97,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     ok: boolean;
     message: string;
   } | null>(null);
+  const [keySaveStatus, setKeySaveStatus] = useState<Partial<Record<ApiKeyField, KeySaveState>>>(
+    {}
+  );
+  const keysEditedRef = useRef(false);
   const [syncApiKeys, setSyncApiKeys] = useState(config.syncApiKeys !== false);
   const [appsScriptUrl, setAppsScriptUrl] = useState(config.appsScriptUrl || '');
   const [xpsMasterSheetUrl, setXpsMasterSheetUrl] = useState(
@@ -93,18 +113,72 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    setDailyGoal(String(config.dailyGoal || 20));
-    setYoutubeApiKey(config.youtubeApiKey || '');
-    setYtTestStatus(null);
-    setGeminiApiKey(config.geminiApiKey || '');
+    const stored = readStoredApiKeys();
+    setGeminiApiKey(stored.geminiApiKey);
+    setYoutubeApiKey(stored.youtubeApiKey);
     setGeminiTestStatus(null);
-    setSyncApiKeys(config.syncApiKeys !== false);
-    setAppsScriptUrl(config.appsScriptUrl || '');
-    setXpsMasterSheetUrl(config.xpsMasterSheetUrl || '');
-    setDriveFoldersText(driveFoldersToMultilineText(config.driveFolders || []));
-  }, [open, config]);
+    setYtTestStatus(null);
+    setKeySaveStatus({});
+    keysEditedRef.current = false;
+  }, [open]);
+
+  // Key đổi từ bên ngoài (Cloud Sync, Gói Cấu Hình). Key do chính ô này lưu thì giữ nguyên chữ đang gõ
+  useEffect(() => {
+    const next = config.geminiApiKey || '';
+    setGeminiApiKey((prev) => (normalizeApiKey('geminiApiKey', prev) === next ? prev : next));
+  }, [config.geminiApiKey]);
+  useEffect(() => {
+    const next = config.youtubeApiKey || '';
+    setYoutubeApiKey((prev) => (normalizeApiKey('youtubeApiKey', prev) === next ? prev : next));
+  }, [config.youtubeApiKey]);
+
+  // Mỗi ô chỉ nạp lại khi đúng trường đó đổi, để đồng bộ nền không xóa phần đang nhập ở ô khác
+  useEffect(() => {
+    if (open) setDailyGoal(String(config.dailyGoal || 20));
+  }, [open, config.dailyGoal]);
+  useEffect(() => {
+    if (open) setSyncApiKeys(config.syncApiKeys !== false);
+  }, [open, config.syncApiKeys]);
+  useEffect(() => {
+    if (open) setAppsScriptUrl(config.appsScriptUrl || '');
+  }, [open, config.appsScriptUrl]);
+  useEffect(() => {
+    if (open) setXpsMasterSheetUrl(config.xpsMasterSheetUrl || '');
+  }, [open, config.xpsMasterSheetUrl]);
+  useEffect(() => {
+    if (open) setDriveFoldersText(driveFoldersToMultilineText(config.driveFolders || []));
+  }, [open, config.driveFolders]);
 
   if (!open) return null;
+
+  const saveApiKey = (field: ApiKeyField, value: string) => {
+    const ok = onSaveApiKey(field, value);
+    setKeySaveStatus((prev) => ({ ...prev, [field]: ok ? 'saved' : 'failed' }));
+  };
+
+  const finishKeyEdit = () => {
+    if (!keysEditedRef.current) return;
+    keysEditedRef.current = false;
+    onApiKeysEdited();
+  };
+
+  const handleKeyBlur = (field: ApiKeyField, value: string) => {
+    if (!keysEditedRef.current) return;
+    saveApiKey(field, value);
+    finishKeyEdit();
+  };
+
+  const handleClose = () => {
+    finishKeyEdit();
+    onClose();
+  };
+
+  // Lưu ngay: key cũng được lưu ngay, nên lựa chọn không đồng bộ phải có hiệu lực trước đó
+  const handleToggleSyncApiKeys = () => {
+    const next = !syncApiKeys;
+    setSyncApiKeys(next);
+    onUpdateConfig({ ...config, syncApiKeys: next });
+  };
 
   const buildDraftConfig = (): PersistentConfig | null => {
     const cleanedUrl = appsScriptUrl.trim();
@@ -114,8 +188,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
     const parsedGoal = Math.min(200, Math.max(1, parseInt(dailyGoal, 10) || 20));
     const parsedFolders = normalizeDriveFoldersInput(driveFoldersText);
-    const nextYoutubeKey = youtubeApiKey.trim().slice(0, 120);
-    const nextGeminiKey = parseGeminiKeys(geminiApiKey).join(',');
+    const nextYoutubeKey = normalizeApiKey('youtubeApiKey', youtubeApiKey);
+    const nextGeminiKey = normalizeApiKey('geminiApiKey', geminiApiKey);
     const apiKeyStamps = { ...config.apiKeyStamps };
     if (nextYoutubeKey !== (config.youtubeApiKey || '')) apiKeyStamps.youtubeApiKey = Date.now();
     if (nextGeminiKey !== (config.geminiApiKey || '')) apiKeyStamps.geminiApiKey = Date.now();
@@ -133,6 +207,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleTestYoutubeKey = async () => {
+    saveApiKey('youtubeApiKey', youtubeApiKey);
+    finishKeyEdit();
     setYtTestBusy(true);
     setYtTestStatus(null);
     try {
@@ -153,11 +229,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleTestGeminiKey = async () => {
+    saveApiKey('geminiApiKey', geminiApiKey);
+    finishKeyEdit();
     setGeminiTestBusy(true);
     setGeminiTestStatus(null);
     try {
       const model = await testGeminiKeys(geminiApiKey);
-      setGeminiTestStatus({ ok: true, message: `Key hoạt động (${model}). Bấm Lưu để dùng.` });
+      setGeminiTestStatus({ ok: true, message: `Key hoạt động (${model}), dùng được ngay.` });
     } catch (err: unknown) {
       setGeminiTestStatus({
         ok: false,
@@ -170,6 +248,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    saveApiKey('geminiApiKey', geminiApiKey);
+    saveApiKey('youtubeApiKey', youtubeApiKey);
     const draft = buildDraftConfig();
     if (!draft) return;
     onUpdateConfig(draft);
@@ -219,7 +299,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       aria-modal="true"
       aria-label="Cài đặt và cấu hình B00 Arena"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !pwaUpdating) onClose();
+        if (e.target === e.currentTarget && !pwaUpdating) handleClose();
       }}
     >
       <div className="nb-card bg-canvas max-w-xl w-full max-h-[88vh] flex flex-col overflow-hidden">
@@ -229,7 +309,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={pwaUpdating}
             aria-label="Đóng cài đặt"
             className="nb-btn nb-btn-soft p-2 disabled:opacity-50"
@@ -286,7 +366,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onChange={(e) => {
                     setGeminiApiKey(e.target.value);
                     setGeminiTestStatus(null);
+                    keysEditedRef.current = true;
+                    saveApiKey('geminiApiKey', e.target.value);
                   }}
+                  onBlur={(e) => handleKeyBlur('geminiApiKey', e.target.value)}
                   placeholder="Dán key; nhiều key cách nhau bằng dấu phẩy"
                   className="flex-1 min-h-[44px] px-3 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
                 />
@@ -300,6 +383,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span>Kiểm tra Key</span>
                 </button>
               </div>
+              {keySaveStatus.geminiApiKey && (
+                <p
+                  role="status"
+                  className={`text-2xs font-semibold ${
+                    keySaveStatus.geminiApiKey === 'saved' ? 'text-success-ink' : 'text-danger-ink'
+                  }`}
+                >
+                  {KEY_SAVE_MESSAGES[keySaveStatus.geminiApiKey]}
+                </p>
+              )}
               <p className="text-2xs text-ink-muted">
                 Trình duyệt gọi thẳng Google bằng key này. Lấy key miễn phí tại{' '}
                 <a
@@ -338,7 +431,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onChange={(e) => {
                     setYoutubeApiKey(e.target.value);
                     setYtTestStatus(null);
+                    keysEditedRef.current = true;
+                    saveApiKey('youtubeApiKey', e.target.value);
                   }}
+                  onBlur={(e) => handleKeyBlur('youtubeApiKey', e.target.value)}
                   placeholder="AIzaSy... (Lưu chung vào b00_persistent_config_v1 & gói B00_CFG::)"
                   className="flex-1 px-3 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
                 />
@@ -354,6 +450,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span>Kiểm tra Key</span>
                 </button>
               </div>
+              {keySaveStatus.youtubeApiKey && (
+                <p
+                  role="status"
+                  className={`text-2xs font-semibold ${
+                    keySaveStatus.youtubeApiKey === 'saved' ? 'text-success-ink' : 'text-danger-ink'
+                  }`}
+                >
+                  {KEY_SAVE_MESSAGES[keySaveStatus.youtubeApiKey]}
+                </p>
+              )}
               {ytTestStatus && (
                 <div
                   role="status"
@@ -375,7 +481,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 role="switch"
                 aria-checked={syncApiKeys}
                 aria-describedby="settings-sync-keys-hint"
-                onClick={() => setSyncApiKeys((prev) => !prev)}
+                onClick={handleToggleSyncApiKeys}
                 className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left text-xs font-semibold cursor-pointer"
               >
                 <span>Đồng bộ API Key qua Apps Script cá nhân</span>
@@ -564,7 +670,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               disabled={pwaUpdating}
               className="nb-btn nb-btn-soft px-4 py-2 disabled:opacity-50"
             >

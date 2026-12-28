@@ -190,18 +190,27 @@ export function readSyncedApiKeys(source: object): SyncedApiKeys {
 }
 
 /**
- * Trộn từng key: bản sửa sau thắng, kể cả khi bản đó là "đã xóa key".
- * Cùng mốc thời gian (hoặc dữ liệu cũ chưa có mốc) thì giữ `preferred` nếu có key.
+ * Trộn từng key vào máy này: bản sửa sau thắng, nhưng bản đến rỗng không bao giờ xóa key
+ * đang có. Mốc thời gian luôn đi cùng giá trị được chọn, nên key đã xóa trên máy này
+ * không bị một bản cũ hơn khôi phục lại.
+ * Cùng mốc thì giữ key của máy này, trừ khi `preferIncoming`.
  */
-export function mergeApiKeys(preferred: object, other: object): SyncedApiKeys {
-  const a = readSyncedApiKeys(preferred);
-  const b = readSyncedApiKeys(other);
-  const merged: SyncedApiKeys = { ...a, apiKeyStamps: { ...a.apiKeyStamps } };
+export function mergeApiKeys(
+  local: object,
+  incoming: object,
+  preferIncoming = false
+): SyncedApiKeys {
+  const mine = readSyncedApiKeys(local);
+  const theirs = readSyncedApiKeys(incoming);
+  const merged: SyncedApiKeys = { ...mine, apiKeyStamps: { ...mine.apiKeyStamps } };
   (['youtubeApiKey', 'geminiApiKey'] as const).forEach((key) => {
-    const stampA = a.apiKeyStamps[key] ?? 0;
-    const stampB = b.apiKeyStamps[key] ?? 0;
-    if (stampB > stampA || (stampB === stampA && !a[key])) merged[key] = b[key];
-    merged.apiKeyStamps[key] = Math.max(stampA, stampB);
+    if (!theirs[key]) return;
+    const myStamp = mine.apiKeyStamps[key] ?? 0;
+    const theirStamp = theirs.apiKeyStamps[key] ?? 0;
+    if (theirStamp > myStamp || (theirStamp === myStamp && (preferIncoming || !mine[key]))) {
+      merged[key] = theirs[key];
+      merged.apiKeyStamps[key] = theirStamp;
+    }
   });
   return merged;
 }

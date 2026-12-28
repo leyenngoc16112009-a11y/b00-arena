@@ -62,6 +62,9 @@ import {
   getAppBaseUrl,
   loadPersistentConfigWithMigration,
   performPwaSafeUpdate,
+  savePersistentConfig,
+  storeApiKey,
+  type ApiKeyField,
 } from './utils/persistentConfig';
 import {
   addAttempt,
@@ -437,9 +440,7 @@ export default function App() {
 
   // Persist state to localStorage
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.persistentConfig, JSON.stringify(persistentConfig));
-    } catch { /* ignore */ }
+    savePersistentConfig(persistentConfig);
   }, [persistentConfig]);
 
   useEffect(() => {
@@ -998,7 +999,7 @@ export default function App() {
   const applySyncPayload = useCallback((parsed: Record<string, unknown>) => {
     setPersistentConfig((prev) => ({
       ...prev,
-      ...(prev.syncApiKeys !== false ? mergeApiKeys(parsed, prev) : {}),
+      ...(prev.syncApiKeys !== false ? mergeApiKeys(prev, parsed, true) : {}),
       xpsMasterSheetUrl:
         typeof parsed.xpsMasterSheetUrl === 'string' && parsed.xpsMasterSheetUrl.trim()
           ? parsed.xpsMasterSheetUrl.trim().slice(0, 400)
@@ -1134,6 +1135,13 @@ export default function App() {
     },
     [triggerBackgroundCloudSync]
   );
+
+  /** Ghi localStorage ngay trong lúc gõ, rồi mới cập nhật state. */
+  const handleSaveApiKey = useCallback((field: ApiKeyField, value: string): boolean => {
+    const { ok, patch } = storeApiKey(field, value);
+    setPersistentConfig((prev) => applyConfigPatch(prev, patch));
+    return ok;
+  }, []);
 
   const xpsCompletedCount = useMemo(
     () => countCompletedXpsLessons(xpsState),
@@ -2176,6 +2184,8 @@ export default function App() {
           setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
         }
         onUpdateConfig={handleSaveSettings}
+        onSaveApiKey={handleSaveApiKey}
+        onApiKeysEdited={triggerBackgroundCloudSync}
         onImportConfigPackage={handleImportConfigPackage}
         onForcePwaUpdate={handleForcePwaUpdate}
         onExportBackup={handleExportJsonBackup}
