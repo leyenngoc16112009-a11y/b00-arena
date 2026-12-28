@@ -12,6 +12,7 @@ import {
 import { FEYNMAN_TOPICS_BY_SUBJECT } from '../data/b00Modules';
 import { MathText } from './MathText';
 import type { AnkiCard, B00Subject, FormulaFilter } from '../types/b00';
+import { askFeynmanCoach } from '../utils/geminiTasks';
 import { buildLessonTag } from '../utils/youtubeHelper';
 
 interface FeynmanMessage {
@@ -146,28 +147,17 @@ export const FeynmanWorkspace: React.FC<FeynmanWorkspaceProps> = ({
 
     setLoading(true);
     try {
-      const res = await fetch('/api/feynman-coach', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: activeMode,
-          subject,
-          topic,
-          persona: activePersona,
-          message: clean,
-          history: nextMessages.slice(-6).map((m) => ({
-            role: m.role,
-            text: m.text,
-          })),
-        }),
+      const reply = await askFeynmanCoach({
+        mode: activeMode,
+        subject,
+        topic,
+        persona: activePersona,
+        message: clean,
+        history: nextMessages,
       });
-      const data = (await res.json()) as { reply?: string; error?: string };
-      if (!res.ok || !data.reply) {
-        throw new Error(data.error || 'Không nhận được phản hồi từ gia sư AI.');
-      }
       setMessages((prev) => [
         ...prev,
-        { id: `a_${Date.now()}`, role: 'assistant', text: data.reply as string },
+        { id: `a_${Date.now()}`, role: 'assistant', text: reply },
       ]);
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Lỗi kết nối gia sư Feynman AI.');

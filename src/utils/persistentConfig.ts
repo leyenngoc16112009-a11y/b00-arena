@@ -159,6 +159,7 @@ export function loadPersistentConfigWithMigration(): PersistentConfig {
     .slice(0, 400);
   const config: PersistentConfig = {
     youtubeApiKey: safeYoutubeKey,
+    geminiApiKey: String(saved.geminiApiKey || '').trim(),
     appsScriptUrl: safeAppsScriptUrl,
     xpsMasterSheetUrl: safeXpsMasterSheetUrl,
     syncUser: String(saved.syncUser || legacySyncUser || '').trim().toLowerCase(),

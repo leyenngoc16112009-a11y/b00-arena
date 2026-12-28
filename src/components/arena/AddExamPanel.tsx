@@ -23,10 +23,14 @@ import {
   MAX_EXAM_FILE_BYTES,
   summarizeQuestionFormats,
 } from '../../utils/aiCache';
+import { extractExamWithAi, solveDraftsWithAi } from '../../utils/examAi';
 import {
+  applyAiSolution,
   buildExamJsonExtractPrompt,
   buildVsatJsonPrompt,
   getDraftIssues,
+  hasCompleteBody,
+  needsAiSolution,
   UNSORTED_TOPIC,
   normalizeExamItems,
   parseExamJson,
@@ -40,6 +44,7 @@ import {
   collectImageIds,
   guessExamSubject,
 } from '../../utils/examImportFiles';
+import type { GeminiPart } from '../../utils/geminiClient';
 import { copyTextSafe } from '../../utils/textHelpers';
 import { getDefaultVsatMinutes } from '../../utils/vsatScoring';
 import { examLinesToText, parseExamLines } from '../../utils/vsatTextParser';
@@ -84,6 +89,8 @@ interface SourceDocument {
   savedImages: Map<string, string>;
   draftIds: string[];
   note: string;
+  /** AI đã tách lại cả đề, không tách lần nữa. */
+  reread?: boolean;
 }
 
 /** Bản nháp chưa lưu được giữ khi chuyển tab, để không phải gọi AI lại. */
@@ -232,42 +239,92 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
     return added.length > 0;
   };
 
+  const startAi = (): AbortSignal => {
+    const controller = new AbortController();
+    abortRef.current = controller;
+    return controller.signal;
+  };
+
+  const extractWithAi = async (part: GeminiPart, name: string, signal: AbortSignal) => {
+    const { error: partial, ...exam } = await extractExamWithAi(
+      part,
+      subject === 'Tất cả' ? '' : subject,
+      { signal, onProgress: setBusy }
+    );
+    return {
+      parsed: normalizeExamItems(exam, pickSubject(name, JSON.stringify(exam.items))),
+      partial,
+    };
+  };
+
+  /**
+   * Câu đủ nội dung thì AI chỉ giải và điền phần còn trống. Bộ tách trên máy làm sót nội dung
+   * thì AI tách lại cả đề một lần trước khi giải.
+   */
   const normalizeWithAi = async () => {
     if (!source) return;
     setError('');
     setBusy('AI đang chuẩn hóa lại đề...');
+    const signal = startAi();
+    let current = source;
+    let targets = sourceDrafts;
     try {
-      const parsed = await callExtractApi('/api/parse-exam-text', { text: source.text }, source.name);
-      const added = await addParsed(
-        parsed,
-        source.name,
-        source.images,
-        source.savedImages,
-        source.draftIds
+      if (willReread) {
+        const { parsed, partial } = await extractWithAi(
+          { text: `NỘI DUNG ĐỀ:\n"""\n${source.text}\n"""` },
+          source.name,
+          signal
+        );
+        // Đọc dở dang thì giữ nguyên bản đã tách, tránh mất câu
+        if (partial) throw partial;
+        if (parsed.drafts.length === 0) throw new Error(NO_QUESTION);
+        targets = await addParsed(
+          parsed,
+          source.name,
+          source.images,
+          source.savedImages,
+          source.draftIds
+        );
+        current = { ...source, reread: true, draftIds: targets.map((d) => d.question.id) };
+        setSource(current);
+      }
+      await solveDraftsWithAi(
+        targets.filter((d) => hasCompleteBody(d) && needsAiSolution(d)),
+        {
+          signal,
+          onProgress: setBusy,
+          onBatch: (solutions) => {
+            const fill = (d: ExamDraft) => {
+              const solution = solutions.get(d.question.id);
+              return solution ? applyAiSolution(d, solution) : d;
+            };
+            targets = targets.map(fill);
+            setDraft((prev) => ({ ...prev, drafts: prev.drafts.map(fill) }));
+          },
+        }
       );
-      if (added.length > 0) setSource(null);
+      onNotify('AI đã xử lý xong đề. Hãy kiểm tra các câu ghi "AI tự giải" trước khi lưu.');
     } catch (err: unknown) {
       reportError(err);
     } finally {
+      const left = targets.filter((d) => getDraftIssues(d).length > 0).length;
+      const unsolved = targets.length === 0 || targets.some(needsAiSolution);
+      // Đề có thể đã được lưu hoặc bỏ trong lúc chờ, khi đó source là null
+      setSource((prev) =>
+        prev && (left > 0 || unsolved)
+          ? {
+              ...current,
+              note:
+                left > 0
+                  ? `${left}/${targets.length} câu còn thiếu đáp án hoặc nội dung. Bấm lại để AI làm tiếp, hoặc tự sửa các câu có hình hay thiếu dữ kiện.`
+                  : targets.length > 0
+                    ? 'Đã đủ đáp án, một số câu chưa có đủ 4 tầng giải thích.'
+                    : source.note,
+            }
+          : null
+      );
       setBusy('');
     }
-  };
-
-  const callExtractApi = async (path: string, body: object, name: string): Promise<ParsedExam> => {
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const res = await fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, subjectHint: subject === 'Tất cả' ? '' : subject }),
-      signal: controller.signal,
-    });
-    // Lỗi từ proxy hoặc parser có thể là HTML, không phải JSON
-    const data = (await res.json().catch(() => ({}))) as { items?: unknown[]; error?: string };
-    if (!res.ok || !Array.isArray(data.items)) {
-      throw new Error(data.error || `Máy chủ báo lỗi ${res.status}. Hãy thử lại.`);
-    }
-    return normalizeExamItems(data, pickSubject(name, JSON.stringify(data.items)));
   };
 
   const reportError = (err: unknown) => {
@@ -301,12 +358,14 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
         } else if (ext === 'doc') {
           setError(`"${file.name}" là Word đời cũ. Mở bằng Word rồi lưu lại dạng .docx.`);
         } else if (MIME_BY_EXT[ext]) {
-          const parsed = await callExtractApi(
-            '/api/parse-exam-media',
-            { mimeType: MIME_BY_EXT[ext], dataBase64: await readAsDataUrl(file) },
-            name
+          const dataUrl = await readAsDataUrl(file);
+          const { parsed, partial } = await extractWithAi(
+            { inlineData: { mimeType: MIME_BY_EXT[ext], data: dataUrl.slice(dataUrl.indexOf(',') + 1) } },
+            name,
+            startAi()
           );
           if ((await addParsed(parsed, name)).length === 0) setError(NO_QUESTION);
+          else if (partial) setError(`${file.name}: ${partial.message}`);
         } else {
           setError(`Chưa hỗ trợ "${file.name}". Dùng .docx, .pdf, .md, .json hoặc ảnh PNG, JPG, WEBP.`);
         }
@@ -349,6 +408,12 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
     await copyTextSafe(vsat ? buildVsatJsonPrompt(hint) : buildExamJsonExtractPrompt(undefined, hint));
     onNotify('Đã copy prompt. Dán vào Gemini hoặc ChatGPT kèm file đề, rồi dán kết quả về đây.');
   };
+
+  const sourceDrafts = drafts.filter((d) => source?.draftIds.includes(d.question.id));
+  const willReread =
+    source !== null &&
+    !source.reread &&
+    (sourceDrafts.length === 0 || sourceDrafts.some((d) => !hasCompleteBody(d)));
 
   const valid = drafts.filter((d) => getDraftIssues(d).length === 0);
   const invalidCount = drafts.length - valid.length;
@@ -623,7 +688,10 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
                 Nhờ AI chuẩn hóa lại
               </button>
               <span className="text-xs text-ink-muted">
-                AI đọc lại phần chữ và thay các câu vừa tách. Bạn cũng có thể tự sửa bên dưới.
+                {willReread
+                  ? 'AI tách lại cả đề, thay các câu vừa tách, rồi giải câu thiếu đáp án.'
+                  : 'AI giải câu thiếu đáp án và viết lời giải, lý thuyết gốc, hack nhớ, bẫy. Đáp án có sẵn được giữ nguyên.'}{' '}
+                Bạn cũng có thể tự sửa bên dưới.
               </span>
             </div>
           </div>

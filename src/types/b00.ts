@@ -67,6 +67,8 @@ export interface DriveFolderConfig {
 
 export interface PersistentConfig {
   youtubeApiKey?: string;
+  /** Một hoặc nhiều key, cách nhau bằng dấu phẩy. Chỉ lưu trên máy này, không đồng bộ. */
+  geminiApiKey?: string;
   appsScriptUrl: string;
   xpsMasterSheetUrl?: string;
   syncUser: string;

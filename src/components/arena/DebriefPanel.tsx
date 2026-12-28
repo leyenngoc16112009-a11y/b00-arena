@@ -9,6 +9,7 @@ import {
   groupLossesByTopic,
   summarizeCauses,
 } from '../../utils/examDebrief';
+import { askExamTakeaways } from '../../utils/geminiTasks';
 import { formatPoints } from '../../utils/vsatScoring';
 import { MathText } from '../MathText';
 
@@ -114,37 +115,29 @@ export const DebriefPanel: React.FC<DebriefPanelProps> = ({
   const askAi = async () => {
     setAiBusy(true);
     try {
-      const res = await fetch('/api/exam-debrief', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: entry.title,
-          subject: entry.subject,
-          score150: entry.score150,
-          usedMinutes: Math.round(entry.usedSec / 60),
-          timed: entry.timed,
-          total: entry.total,
-          losses: entry.losses.map((l) => {
-            const q = getQuestion(l.questionId);
-            return {
-              no: l.no,
-              format: FORMAT_LABELS[l.format],
-              topic: l.topic,
-              lost: l.lost,
-              detail: l.detail,
-              cause: LOSS_CAUSES.find((c) => c.id === l.cause)?.label,
-              question: q?.question.slice(0, 300),
-              theory: q?.theoryCore?.slice(0, 200),
-              trap: q?.trapAlert?.slice(0, 200),
-            };
-          }),
+      const takeaways = await askExamTakeaways({
+        title: entry.title,
+        subject: entry.subject,
+        score150: entry.score150,
+        usedMinutes: Math.round(entry.usedSec / 60),
+        timed: entry.timed,
+        total: entry.total,
+        losses: entry.losses.slice(0, 40).map((l) => {
+          const q = getQuestion(l.questionId);
+          return {
+            no: l.no,
+            format: FORMAT_LABELS[l.format],
+            topic: l.topic,
+            lost: l.lost,
+            detail: l.detail,
+            cause: LOSS_CAUSES.find((c) => c.id === l.cause)?.label,
+            question: q?.question.slice(0, 300),
+            theory: q?.theoryCore?.slice(0, 200),
+            trap: q?.trapAlert?.slice(0, 200),
+          };
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as { takeaways?: string[]; error?: string };
-      if (!res.ok || !data.takeaways?.length) {
-        throw new Error(data.error || 'AI chưa đúc kết được. Hãy thử lại.');
-      }
-      setTakeaways(data.takeaways, true);
+      setTakeaways(takeaways, true);
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Không kết nối được AI. Hãy thử lại.');
     } finally {

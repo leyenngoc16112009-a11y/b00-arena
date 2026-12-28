@@ -8,7 +8,6 @@ import {
   Upload,
   Sun,
   Moon,
-  CheckCircle2,
   Loader2,
   RefreshCw,
   Link2,
@@ -24,6 +23,7 @@ import {
   encodeConfigPackage,
   normalizeDriveFoldersInput,
 } from '../utils/persistentConfig';
+import { parseGeminiKeys, testGeminiKeys } from '../utils/geminiClient';
 import { testYoutubeApiKey } from '../utils/youtubeHelper';
 
 interface SettingsModalProps {
@@ -75,6 +75,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     ok: boolean;
     message: string;
   } | null>(null);
+  const [geminiApiKey, setGeminiApiKey] = useState(config.geminiApiKey || '');
+  const [geminiTestBusy, setGeminiTestBusy] = useState(false);
+  const [geminiTestStatus, setGeminiTestStatus] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
   const [appsScriptUrl, setAppsScriptUrl] = useState(config.appsScriptUrl || '');
   const [xpsMasterSheetUrl, setXpsMasterSheetUrl] = useState(
     config.xpsMasterSheetUrl || ''
@@ -89,6 +95,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setDailyGoal(String(config.dailyGoal || 20));
     setYoutubeApiKey(config.youtubeApiKey || '');
     setYtTestStatus(null);
+    setGeminiApiKey(config.geminiApiKey || '');
+    setGeminiTestStatus(null);
     setAppsScriptUrl(config.appsScriptUrl || '');
     setXpsMasterSheetUrl(config.xpsMasterSheetUrl || '');
     setDriveFoldersText(driveFoldersToMultilineText(config.driveFolders || []));
@@ -107,6 +115,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return {
       ...config,
       youtubeApiKey: youtubeApiKey.trim().slice(0, 120),
+      geminiApiKey: parseGeminiKeys(geminiApiKey).join(','),
       dailyGoal: parsedGoal,
       appsScriptUrl: cleanedUrl,
       xpsMasterSheetUrl: xpsMasterSheetUrl.trim().slice(0, 400),
@@ -131,6 +140,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       });
     } finally {
       setYtTestBusy(false);
+    }
+  };
+
+  const handleTestGeminiKey = async () => {
+    setGeminiTestBusy(true);
+    setGeminiTestStatus(null);
+    try {
+      const model = await testGeminiKeys(geminiApiKey);
+      setGeminiTestStatus({ ok: true, message: `Key hoạt động (${model}). Bấm Lưu để dùng.` });
+    } catch (err: unknown) {
+      setGeminiTestStatus({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Không kiểm tra được Gemini Key.',
+      });
+    } finally {
+      setGeminiTestBusy(false);
     }
   };
 
@@ -230,22 +255,67 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          {/* 2. Gemini AI Server Managed Status + Apps Script URL + Drive Folders */}
+          {/* 2. Gemini & YouTube key + Apps Script URL + Drive Folders */}
           <div className="p-4 rounded-2xl bg-surface border border-line space-y-3">
             <div className="font-bold text-primary-ink">
               2. Kết nối Gemini AI, Google Apps Script &amp; Thư mục Drive
             </div>
 
-            <div className="p-3 rounded-xl bg-primary-soft border border-line flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-primary-ink shrink-0 mt-0.5" />
-              <div className="text-ink leading-relaxed space-y-1">
-                <div>
-                  <strong>Gemini AI đã được tối ưu tự động phía máy chủ:</strong> tác vụ nhanh dùng <code className="font-mono">gemini-3.5-flash-lite</code> (800–1500 tokens), đọc PDF/Ảnh dùng <code className="font-mono">gemini-3.8-flash</code> tự lùi model khi gặp 404/503 và cache 0ms (<code className="font-mono">b00_ai_cache_v1</code>).
-                </div>
-                <div className="text-2xs text-ink-muted">
-                  Hỗ trợ xoay vòng nhiều API Key chống lỗi 429 an toàn qua bảng <strong>Settings &gt; Secrets</strong> (<code className="font-mono">GEMINI_API_KEY</code> / <code className="font-mono">GEMINI_API_KEYS</code> cách nhau bằng dấu phẩy hoặc xuống dòng).
-                </div>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="settings-gemini-key"
+                className="block text-2xs text-ink font-semibold"
+              >
+                Gemini API Key (tách và giải đề, đúc kết đề, câu biến thể, Feynman):
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="settings-gemini-key"
+                  type="password"
+                  autoComplete="off"
+                  value={geminiApiKey}
+                  onChange={(e) => {
+                    setGeminiApiKey(e.target.value);
+                    setGeminiTestStatus(null);
+                  }}
+                  placeholder="Dán key; nhiều key cách nhau bằng dấu phẩy"
+                  className="flex-1 min-h-[44px] px-3 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={geminiTestBusy}
+                  onClick={() => void handleTestGeminiKey()}
+                  className="nb-btn nb-btn-yellow px-3 py-2 shrink-0 disabled:opacity-60"
+                >
+                  {geminiTestBusy && <Loader2 className="w-3.5 h-3.5 animate-spin text-ink" />}
+                  <span>Kiểm tra Key</span>
+                </button>
               </div>
+              <p className="text-2xs text-ink-muted">
+                Trình duyệt gọi thẳng Google bằng key này. Key chỉ lưu trên máy này, không nằm trong
+                đồng bộ, file sao lưu hay Gói Cấu Hình. Lấy key miễn phí tại{' '}
+                <a
+                  href="https://aistudio.google.com/apikey"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline text-primary-ink"
+                >
+                  Google AI Studio
+                </a>
+                .
+              </p>
+              {geminiTestStatus && (
+                <div
+                  role="status"
+                  className={`break-words text-2xs font-semibold px-3 py-2 rounded-xl border ${
+                    geminiTestStatus.ok
+                      ? 'bg-success-soft border-success text-success-ink'
+                      : 'nb-trap-box text-danger-ink'
+                  }`}
+                >
+                  {geminiTestStatus.message}
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5">

@@ -477,3 +477,88 @@ export function getDraftIssues({ question: q, answerMissing }: ExamDraft): strin
   }
   return issues;
 }
+
+/* ---------- AI giải câu thiếu đáp án ---------- */
+
+/** Lời giải AI trả về cho một câu, chưa kiểm tra. */
+export interface AiSolution {
+  /** "B" với mcq4, "1-c, 2-a" với match, đáp số với short; rỗng là không giải được. */
+  answer: string;
+  /** Đáp án 4 ý của tf4. */
+  tfAnswers: unknown[];
+  explanation: string;
+  theoryCore: string;
+  memoryHack: string;
+  trapAlert: string;
+}
+
+export function isAnswerMissing({ question: q, answerMissing }: ExamDraft): boolean {
+  if (q.format === 'mcq4') return q.correctIndex === undefined;
+  if (q.format === 'short') return !q.answer?.trim();
+  return answerMissing;
+}
+
+/** Đề bài đã đủ nội dung, cùng lắm chỉ thiếu đáp án. */
+export function hasCompleteBody({ question }: ExamDraft): boolean {
+  const answered = { ...question, correctIndex: 0, answer: '0' };
+  return getDraftIssues({ question: answered, answerMissing: false, answerByAi: false }).length === 0;
+}
+
+export function needsAiSolution(draft: ExamDraft): boolean {
+  const q = draft.question;
+  return (
+    isAnswerMissing(draft) ||
+    q.explanation === NO_EXPLANATION ||
+    !q.theoryCore ||
+    !q.memoryHack ||
+    !q.trapAlert
+  );
+}
+
+/** Hai cột của câu ghép nối theo thứ tự in trong đề (1–4 và a–f). */
+export function getMatchColumns(q: ArenaQuestion): { lefts: string[]; rights: string[] } {
+  const layout = [...(q.pairs ?? []).map((p) => p.right), ...(q.extraRights ?? [])];
+  const ordered =
+    q.rightOrder?.length === layout.length ? q.rightOrder.map((i) => layout[i]) : layout;
+  return {
+    lefts: (q.pairs ?? []).map((p) => p.left),
+    rights: ordered.filter((r) => r.trim()),
+  };
+}
+
+/** Đáp án AI đổi sang trường của câu; null nếu thiếu hoặc không hợp lệ. */
+function toAnswerPatch(q: ArenaQuestion, s: AiSolution): Partial<ArenaQuestion> | null {
+  if (q.format === 'mcq4') {
+    const correctIndex = resolveCorrectIndex({ answer: s.answer }, q.options ?? []);
+    return correctIndex === undefined ? null : { correctIndex };
+  }
+  if (q.format === 'tf4') {
+    const statements = q.statements ?? [];
+    const answers = s.tfAnswers.map(parseBool);
+    if (answers.length !== statements.length || answers.includes(undefined)) return null;
+    return { statements: statements.map((st, i) => ({ ...st, answer: answers[i] === true })) };
+  }
+  if (q.format === 'match') {
+    const { missing, ...match } = resolveMatch({ ...getMatchColumns(q), answer: s.answer });
+    return missing ? null : { extraRights: undefined, rightOrder: undefined, ...match };
+  }
+  return s.answer ? { answer: s.answer, acceptedAnswers: buildAcceptedShortAnswers(s.answer) } : null;
+}
+
+/**
+ * Điền đáp án và các tầng giải thích còn trống. Đáp án có sẵn và phần người dùng đã viết được
+ * giữ nguyên; AI không ra đáp án thì trả lại câu như cũ.
+ */
+export function applyAiSolution(draft: ExamDraft, s: AiSolution): ExamDraft {
+  const missing = isAnswerMissing(draft);
+  const patch = missing ? toAnswerPatch(draft.question, s) : {};
+  if (!patch) return draft;
+  const question: ArenaQuestion = { ...draft.question, ...patch };
+  if (question.explanation === NO_EXPLANATION && s.explanation) question.explanation = s.explanation;
+  question.theoryCore ||= s.theoryCore || undefined;
+  question.memoryHack ||= s.memoryHack || undefined;
+  question.trapAlert ||= s.trapAlert || undefined;
+  return missing
+    ? { ...draft, question, answerMissing: false, answerByAi: true }
+    : { ...draft, question };
+}

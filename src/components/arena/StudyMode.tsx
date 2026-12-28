@@ -22,6 +22,7 @@ import {
   gradeQuestion,
   type GradeResult,
 } from '../../utils/arenaGrading';
+import { askVariantQuestion } from '../../utils/geminiTasks';
 import { formatTimer } from '../../utils/arenaHelpers';
 import { MathText } from '../MathText';
 import { ExplanationCard, type QuestionActions } from './ExplanationCard';
@@ -130,18 +131,10 @@ export const StudyMode: React.FC<StudyModeProps> = ({
     if (!question) return;
     setGeneratingVariant(true);
     try {
-      const res = await fetch('/api/generate-variant-question', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question }),
-      });
-      const data = (await res.json()) as { variant?: ArenaQuestion; error?: string };
-      if (!res.ok || !data.variant) {
-        throw new Error(data.error || 'Không tạo được câu biến thể cùng bẫy.');
-      }
-      onAddQuestions([data.variant]);
+      const variant = await askVariantQuestion(question);
+      onAddQuestions([variant]);
       setExamTitle('');
-      setCurrentId(data.variant.id);
+      setCurrentId(variant.id);
       actions.onNotify('Đã tạo câu biến thể cùng bẫy. Làm lại ngay nhé!');
     } catch (err: unknown) {
       actions.onNotify(err instanceof Error ? err.message : 'Lỗi tạo câu biến thể AI.');

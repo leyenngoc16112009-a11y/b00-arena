@@ -33,6 +33,7 @@ import {
   isDueForReview,
 } from '../utils/aiCache';
 import { buildErrorLogInput } from '../utils/arenaGrading';
+import { askVariantQuestion } from '../utils/geminiTasks';
 import { LOSS_CAUSES } from '../utils/examDebrief';
 import type { PlannerLink } from '../utils/studyPlanner';
 
@@ -175,26 +176,14 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
     if (variantBusyId) return;
     setVariantBusyId(sourceQ.id);
     try {
-      const res = await fetch('/api/generate-variant-question', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: sourceQ }),
-      });
-      const data = (await res.json()) as {
-        variant?: ArenaQuestion;
-        model?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.variant) {
-        throw new Error(data.error || 'Không tạo được câu biến thể cùng bẫy.');
-      }
-      onAddVariantQuestion(data.variant);
+      const variant = await askVariantQuestion(sourceQ);
+      onAddVariantQuestion(variant);
       setSubView('retest');
       setDueOnly(true);
       setRetestIdx(0);
       setHeldId(null);
       onNotify(
-        `🧬 Đã tạo câu biến thể cùng bẫy (${data.variant.format}) — Đổi số liệu & sẵn sàng luyện ngay!`
+        `🧬 Đã tạo câu biến thể cùng bẫy (${variant.format}) — Đổi số liệu & sẵn sàng luyện ngay!`
       );
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Lỗi tạo câu biến thể AI.');
@@ -210,35 +199,22 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
       const linkedQ = entry.questionId
         ? questions.find((q) => q.id === entry.questionId)
         : undefined;
-      const bodyPayload = linkedQ
-        ? { question: linkedQ }
-        : {
-            subject: entry.subject,
-            topic: entry.topic,
-            format: entry.format || 'mcq4',
-            rootCause: entry.rootCause,
-            action: entry.action,
-          };
-
-      const res = await fetch('/api/generate-variant-question', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bodyPayload),
-      });
-      const data = (await res.json()) as {
-        variant?: ArenaQuestion;
-        error?: string;
-      };
-      if (!res.ok || !data.variant) {
-        throw new Error(data.error || 'Không tạo được câu biến thể từ Error Log.');
-      }
-      onAddVariantQuestion(data.variant);
+      const variant = await askVariantQuestion(
+        linkedQ ?? {
+          subject: entry.subject,
+          topic: entry.topic,
+          format: entry.format || 'mcq4',
+          question: entry.rootCause,
+          explanation: entry.action,
+        }
+      );
+      onAddVariantQuestion(variant);
       setSubView('retest');
       setDueOnly(true);
       setRetestIdx(0);
       setHeldId(null);
       onNotify(
-        `🧬 Đã sinh câu biến thể cùng bẫy từ Error_Log (${data.variant.subject}) để luyện ngay!`
+        `🧬 Đã sinh câu biến thể cùng bẫy từ Error_Log (${variant.subject}) để luyện ngay!`
       );
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Lỗi tạo câu biến thể AI.');
