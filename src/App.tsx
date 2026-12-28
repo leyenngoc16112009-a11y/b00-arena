@@ -1239,6 +1239,15 @@ export default function App() {
     [showToast, triggerBackgroundCloudSync]
   );
 
+  /** Thẻ Knowledge Pack nằm chung kho với mẹo tự thêm nên đi theo Cloud Sync sẵn có. */
+  const handleSaveKnowledge = useCallback(
+    (hacks: MemoryHack[]) => {
+      setCustomHacks((prev) => [...hacks, ...prev]);
+      triggerBackgroundCloudSync();
+    },
+    [triggerBackgroundCloudSync]
+  );
+
   const handleSaveLesson = useCallback(
     (entry: ExamJournalEntry) => {
       const rule = [
@@ -1982,6 +1991,8 @@ export default function App() {
             freeSlots={MAX_CUSTOM_QUESTIONS - customArenaQuestions.length}
             onAddQuestions={addArenaQuestions}
             onSaveExam={handleSaveExam}
+            hacks={allHacks}
+            onSaveKnowledge={handleSaveKnowledge}
             onDeleteExam={handleDeleteExam}
             onOpenFormulaForSubject={handleOpenFormulaForSubject}
             onExamLockChange={setArenaExamLocked}

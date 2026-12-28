@@ -12,6 +12,12 @@ export interface ExamDraft {
   answerByAi: boolean;
   /** Nguồn ảnh chưa lưu: data URL, link, hoặc `img:N` trỏ vào tài liệu đang đọc. */
   pendingImages?: { question: string[]; passage: string[] };
+  /** Số thứ tự câu trong đề gốc, để ghép ảnh từ file Word. */
+  sourceNo?: number;
+  /** JSON đánh dấu câu có hình (hasImage). */
+  needsImage?: boolean;
+  /** Nguồn của bảng Knowledge Pack: mảng knowledge_pack, hoặc trích từ các tầng của chính câu này. */
+  knowledge?: 'pack' | 'extract';
 }
 
 export const UNSORTED_TOPIC = 'Chưa phân loại';
@@ -22,33 +28,36 @@ export interface ParsedExam {
   drafts: ExamDraft[];
 }
 
+/** Khuôn một câu hỏi, dùng chung cho mọi prompt. */
+export const QUESTION_TEMPLATE = `{
+  "exam": "VSAT | THPTQG",
+  "subject": "Toán học | Hóa học | Sinh học",
+  "topic": "Tên chương ngắn gọn",
+  "format": "mcq4 | tf4 | match | short",
+  "passage": "Ngữ liệu dùng chung (bỏ qua nếu không có)",
+  "passage_group": "Mã chung, ví dụ \"A\", cho các câu dùng cùng một ngữ liệu",
+  "question": "Nội dung câu hỏi đầy đủ",
+  "options": ["Phương án 1", "Phương án 2", "Phương án 3", "Phương án 4"],
+  "statements": [{ "text": "Nội dung ý a", "answer": true }],
+  "pairs": [{ "left": "Mục ở Cột I", "right": "Mục ghép ĐÚNG ở Cột II" }],
+  "distractors": ["Mục nhiễu ở Cột II không ghép với mục nào"],
+  "answer": "A | B | C | D với mcq4; đáp số với short",
+  "answer_from_source": true,
+  "hint": "Gợi ý hướng giải trong 1 câu",
+  "explanation": "Lời giải chi tiết từng bước",
+  "theory_core": "Nguyên lý hoặc công thức gốc áp dụng cho câu này, 1–3 câu",
+  "memory_hack": "Mẹo nhớ nhanh: câu vần, quy tắc, liên tưởng",
+  "trap_alert": "Lỗi sai thí sinh hay mắc nhất ở câu này và cách né"
+}`;
+
 const ITEM_TEMPLATE = `{
   "title": "Tên đề",
   "items": [
-    {
-      "exam": "VSAT | THPTQG",
-      "subject": "Toán học | Hóa học | Sinh học",
-      "topic": "Tên chương ngắn gọn",
-      "format": "mcq4 | tf4 | match | short",
-      "passage": "Ngữ liệu dùng chung (bỏ qua nếu không có)",
-      "passage_group": "Mã chung, ví dụ \"A\", cho các câu dùng cùng một ngữ liệu",
-      "question": "Nội dung câu hỏi đầy đủ",
-      "options": ["Phương án 1", "Phương án 2", "Phương án 3", "Phương án 4"],
-      "statements": [{ "text": "Nội dung ý a", "answer": true }],
-      "pairs": [{ "left": "Mục ở Cột I", "right": "Mục ghép ĐÚNG ở Cột II" }],
-      "distractors": ["Mục nhiễu ở Cột II không ghép với mục nào"],
-      "answer": "A | B | C | D với mcq4; đáp số với short",
-      "answer_from_source": true,
-      "hint": "Gợi ý hướng giải trong 1 câu",
-      "explanation": "Lời giải chi tiết từng bước",
-      "theory_core": "Nguyên lý hoặc công thức gốc áp dụng cho câu này, 1–3 câu",
-      "memory_hack": "Mẹo nhớ nhanh: câu vần, quy tắc, liên tưởng",
-      "trap_alert": "Lỗi sai thí sinh hay mắc nhất ở câu này và cách né"
-    }
+${QUESTION_TEMPLATE.replace(/^/gm, '    ')}
   ]
 }`;
 
-const ITEM_RULES = [
+export const ITEM_RULES = [
   'Quy tắc bắt buộc:',
   '- Tách TẤT CẢ câu hỏi, giữ nguyên thứ tự và số liệu. Không bịa thêm câu, không tự sửa đề.',
   '- mcq4: đủ 4 "options" (không kèm chữ A/B/C/D ở đầu), "answer" là một chữ A–D.',
@@ -136,14 +145,14 @@ export function parseLooseJson(raw: string): unknown {
   return JSON.parse(repairLatexJson(text.slice(start, end + 1)));
 }
 
-type Raw = Record<string, unknown>;
+export type Raw = Record<string, unknown>;
 
-function isRecord(v: unknown): v is Raw {
+export function isRecord(v: unknown): v is Raw {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
 
 /** Giá trị đầu tiên có nội dung trong các tên trường tương đương. */
-function pick(it: Raw, ...keys: string[]): unknown {
+export function pick(it: Raw, ...keys: string[]): unknown {
   for (const k of keys) {
     const v = it[k];
     if (v !== undefined && v !== null && v !== '') return v;
@@ -151,13 +160,13 @@ function pick(it: Raw, ...keys: string[]): unknown {
   return undefined;
 }
 
-function pickText(it: Raw, ...keys: string[]): string {
+export function pickText(it: Raw, ...keys: string[]): string {
   const v = pick(it, ...keys);
   if (v === undefined) return '';
   return (Array.isArray(v) ? v.map(String).join('\n') : String(v)).trim();
 }
 
-function toKey(raw: unknown): string {
+export function toKey(raw: unknown): string {
   return String(raw ?? '')
     .toLowerCase()
     .normalize('NFD')
@@ -192,7 +201,7 @@ function resolveFormat(it: Raw): ArenaQuestionFormat {
   return hit ?? 'short';
 }
 
-function resolveSubject(raw: unknown, fallback: B00Subject): B00Subject {
+export function resolveSubject(raw: unknown, fallback: B00Subject): B00Subject {
   const key = toKey(raw);
   if (/toan|math/.test(key)) return 'Toán học';
   if (/hoa|chem/.test(key)) return 'Hóa học';
@@ -200,7 +209,7 @@ function resolveSubject(raw: unknown, fallback: B00Subject): B00Subject {
   return fallback;
 }
 
-function parseBool(raw: unknown): boolean | undefined {
+export function parseBool(raw: unknown): boolean | undefined {
   if (typeof raw === 'boolean') return raw;
   const key = toKey(raw);
   if (['true', 't', 'd', 'dung', '1'].includes(key)) return true;
@@ -331,14 +340,19 @@ export function buildAcceptedShortAnswers(answer: string, extra?: unknown): stri
   return Array.from(expanded);
 }
 
-function toDraft(it: Raw, id: string, batch: string, fallbackSubject: B00Subject): ExamDraft | null {
+function toDraft(
+  it: Raw,
+  idx: number,
+  batch: string,
+  fallbackSubject: B00Subject
+): ExamDraft | null {
   const text = pickText(it, 'question', 'q', 'prompt', 'stem', 'cau_hoi', 'content', 'noi_dung');
   if (!text) return null;
 
   const format = resolveFormat(it);
   const question: ArenaQuestion = {
     // Luôn cấp id mới: hai file cùng đánh số "1, 2, 3" sẽ không đè lịch ôn của nhau
-    id,
+    id: `${batch}_${idx}`,
     exam: /vsat/.test(toKey(it.exam)) ? 'VSAT' : 'THPTQG',
     subject: resolveSubject(pick(it, 'subject', 'mon', 'mon_hoc'), fallbackSubject),
     topic: (pickText(it, 'topic', 'chapter', 'chuyen_de', 'chuong') || UNSORTED_TOPIC).slice(0, 120),
@@ -391,9 +405,13 @@ function toDraft(it: Raw, id: string, batch: string, fallbackSubject: B00Subject
     question: toStringList(pick(it, 'images', 'image', 'hinh_anh')),
     passage: toStringList(pick(it, 'passage_images', 'passageImages')),
   };
+  const needsImage = parseBool(pick(it, 'hasImage', 'has_image', 'co_hinh')) === true;
   return {
     question,
     answerMissing,
+    sourceNo:
+      Number(pickText(it, 'number', 'no', 'num', 'stt', 'so_cau').match(/\d+/)?.[0]) || idx + 1,
+    ...(needsImage ? { needsImage } : {}),
     answerByAi: pick(it, 'answer_from_source', 'answerFromSource') === false,
     ...(pendingImages.question.length + pendingImages.passage.length > 0 ? { pendingImages } : {}),
   };
@@ -443,14 +461,15 @@ export function normalizeExamItems(parsed: unknown, fallbackSubject: B00Subject)
     drafts: linkPassages(
       list
         .filter(isRecord)
-        .map((it, idx) => toDraft(it, `${batch}_${idx}`, batch, fallbackSubject))
+        .map((it, idx) => toDraft(it, idx, batch, fallbackSubject))
         .filter((d): d is ExamDraft => d !== null)
     ),
   };
 }
 
-export function parseExamJson(raw: string, fallbackSubject: B00Subject): ParsedExam {
-  return normalizeExamItems(parseLooseJson(raw), fallbackSubject);
+/** Câu có hình theo đề gốc nhưng chưa gắn ảnh nào. */
+export function isImagePending({ question: q, needsImage }: ExamDraft): boolean {
+  return Boolean(needsImage && !q.imageIds?.length && !q.passageImageIds?.length);
 }
 
 /** Lý do câu chưa thể lưu vào ngân hàng; mảng rỗng nghĩa là hợp lệ. */

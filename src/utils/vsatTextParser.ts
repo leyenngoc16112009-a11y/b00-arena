@@ -567,6 +567,29 @@ export function parseExamLines(lines: ExamLine[]): ParsedExamText {
   };
 }
 
+/** Ảnh nằm trong từng câu của tài liệu, theo số thứ tự in trong đề. */
+export interface QuestionFigureSource {
+  no: number;
+  /** Chữ của câu, để đối chiếu khi các phần của đề đánh số lại từ 1. */
+  text: string;
+  images: string[];
+  passageImages: string[];
+}
+
+export function readQuestionFigures(lines: ExamLine[]): QuestionFigureSource[] {
+  return new ExamTextParser().parse(lines).map((b) => {
+    const item = toRawItem(b, 'VSAT');
+    return {
+      no: b.num,
+      text: extractImages(
+        [...b.stem, ...b.options, ...b.statements.map((s) => s.text), ...b.lefts, ...b.rights].join(' ')
+      ).text,
+      images: item.images as string[],
+      passageImages: (item.passage_images as string[] | undefined) ?? [],
+    };
+  });
+}
+
 /** Bản chữ của tài liệu để gửi AI chuẩn hóa; giữ token ảnh để gắn lại đúng câu. */
 export function examLinesToText(lines: ExamLine[]): string {
   return lines

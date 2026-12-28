@@ -283,8 +283,13 @@ export interface MemoryHack {
   rule: string;
   /** Chương hiển thị trong Cheat Sheet Hub; mẹo cũ không có thì xếp vào "Khác". */
   topic?: string;
-  /** 'lesson': điều tự rút ra sau một đề, gắn tag #RútKinhNghiệm. */
-  kind?: 'lesson';
+  /**
+   * Thiếu = hack nhớ. 'lesson': điều tự rút ra sau một đề, gắn tag #RútKinhNghiệm.
+   * 'theory' và 'trap': lý thuyết, bẫy nạp từ Knowledge Pack.
+   */
+  kind?: 'lesson' | 'theory' | 'trap';
+  /** Thẻ trích từ một câu trong đề: không hiện ở drawer tra nhanh vì có thể lộ đáp án. */
+  sourceQuestionId?: string;
   custom?: boolean;
 }
 
@@ -415,6 +420,8 @@ export interface ArenaQuestion {
   theoryCore?: string;
   memoryHack?: string;
   trapAlert?: string;
+  /** Người dùng đã tự chọn kiến thức để nạp, nên Cheat Sheet Hub không tự lấy từ câu này nữa. */
+  knowledgeCurated?: boolean;
   /** Tên đề đã nhập, dùng để gom câu thành một đề. */
   examTitle?: string;
   /** Các câu cùng khóa dùng chung một ngữ liệu. */

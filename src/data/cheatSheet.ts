@@ -2,10 +2,11 @@ import type { ArenaQuestion, B00Subject, FormulaItem, MemoryHack, QuestionLayers
 import { normalizeSearchText } from '../utils/textHelpers';
 import { SYLLABUS_TOPICS, type SyllabusTopic } from './syllabus';
 
-export type CheatTag = 'formula' | 'hack' | 'trap-vsat' | 'trap-thpt' | 'lesson';
+export type CheatTag = 'formula' | 'hack' | 'trap-vsat' | 'trap-thpt' | 'theory' | 'lesson';
 
 export const CHEAT_TAGS: { id: CheatTag; label: string }[] = [
   { id: 'formula', label: '#CôngThức' },
+  { id: 'theory', label: '#LýThuyết' },
   { id: 'hack', label: '#HackNhớ' },
   { id: 'trap-vsat', label: '#BẫyVSAT' },
   { id: 'trap-thpt', label: '#BẫyTHPTQG' },
@@ -71,6 +72,22 @@ function resolveChapter(subject: B00Subject, text: string): string {
   return matchTopic(subject, text)?.name ?? OTHER_CHAPTER;
 }
 
+/** Tên chương có sẵn trong Hub: đúng tên, rồi từ khóa trong tên chương, rồi trong nội dung. */
+export function resolveHubChapter(subject: B00Subject, chapter: string, content: string): string {
+  const key = normalizeSearchText(chapter);
+  return (
+    SYLLABUS_TOPICS.find((t) => t.subject === subject && normalizeSearchText(t.name) === key) ??
+    matchTopic(subject, chapter) ??
+    matchTopic(subject, content)
+  )?.name ?? OTHER_CHAPTER;
+}
+
+const HACK_TAGS: Record<NonNullable<MemoryHack['kind']>, CheatTag[]> = {
+  lesson: ['lesson'],
+  theory: ['theory'],
+  trap: ['trap-vsat', 'trap-thpt'],
+};
+
 /** Chuyên đề Syllabus của một câu hỏi: tên chương đáng tin hơn chữ trong đề nên xét trước. */
 export function findQuestionTopic(q: ArenaQuestion): SyllabusTopic | null {
   return (
@@ -127,14 +144,17 @@ export function buildCheatEntries(
         subject: h.subject,
         chapter:
           SYLLABUS_TOPICS.find((t) => t.hackId === h.id || t.name === h.topic)?.name ??
-          resolveChapter(h.subject, `${h.topic ?? ''} ${h.title} ${h.rule}`),
+          (h.topic === OTHER_CHAPTER
+            ? OTHER_CHAPTER
+            : resolveChapter(h.subject, `${h.topic ?? ''} ${h.title} ${h.rule}`)),
         title: h.title,
-        tags: [h.kind === 'lesson' ? 'lesson' : 'hack'],
+        tags: h.kind ? HACK_TAGS[h.kind] : ['hack'],
         hack: h,
-        hackText: h.rule,
+        ...(h.kind === 'trap' ? { trapText: h.rule } : { hackText: h.rule }),
       })
     ),
     ...questions.flatMap((q) => {
+      if (q.knowledgeCurated) return [];
       const hackText = q.memoryHack || aiLayers[q.id]?.memoryHack;
       const trapText = q.trapAlert || aiLayers[q.id]?.trapAlert;
       if (!hackText && !trapText) return [];

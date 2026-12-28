@@ -61,6 +61,13 @@ const FILTERS: { id: FormulaFilter; label: string }[] = [
 
 const PAGE_SIZE = 24;
 
+const HACK_LABELS = {
+  hack: 'Hack nhớ: ',
+  theory: 'Lý thuyết: ',
+  lesson: 'Nhắc mình: ',
+  trap: '⚠️ Bẫy đề thi: ',
+};
+
 export const CheatSheetHub: React.FC<CheatSheetHubProps> = ({
   formulas,
   hacks,
@@ -98,7 +105,7 @@ export const CheatSheetHub: React.FC<CheatSheetHubProps> = ({
     () =>
       buildCheatEntries(
         formulas,
-        hacks,
+        compact ? hacks.filter((h) => !h.sourceQuestionId) : hacks,
         // Drawer mở trong lúc giải đề: bẫy của chính câu đang làm sẽ lộ đáp án
         compact ? [] : questions,
         compact ? {} : loadCachedQuestionLayers()
@@ -384,7 +391,9 @@ const CheatCard: React.FC<CheatCardProps> = ({
             <span>{entry.chapter}</span>
             {custom && <span>Tự thêm</span>}
           </div>
-          <h2 className="text-base font-bold leading-snug">{entry.title}</h2>
+          <h2 className="text-base font-bold leading-snug">
+            <MathText text={entry.title} />
+          </h2>
         </div>
         {custom && (
           <button
@@ -438,7 +447,7 @@ const CheatCard: React.FC<CheatCardProps> = ({
 
       {showHack && entry.hackText && (
         <p className="p-3 rounded-md bg-warn-soft border border-line text-base leading-[1.75] whitespace-pre-line">
-          <strong>{hack?.kind === 'lesson' ? 'Nhắc mình: ' : 'Hack nhớ: '}</strong>
+          <strong>{HACK_LABELS[hack?.kind ?? 'hack']}</strong>
           <RecallText id={`${entry.id}:h`} text={entry.hackText} mode="right-side" recall={recall} />
         </p>
       )}

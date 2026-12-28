@@ -7,6 +7,7 @@ import type {
   ExamJournal,
   ExamSetMeta,
   FormulaFilter,
+  MemoryHack,
 } from '../types/b00';
 import type { ArenaPreset } from '../data/arenaPresets';
 import { buildErrorLogInput } from '../utils/arenaGrading';
@@ -50,6 +51,9 @@ interface ArenaWorkspaceProps extends DebriefActions {
   onAddQuestions: (items: ArenaQuestion[]) => void;
   onSaveExam: (items: ArenaQuestion[], meta: ExamSetMeta) => void;
   onDeleteExam: (title: string) => void;
+  /** Thẻ đang có trong Cheat Sheet Hub, để Knowledge Pack không nạp trùng. */
+  hacks: MemoryHack[];
+  onSaveKnowledge: (hacks: MemoryHack[]) => void;
   onOpenFormulaForSubject: (subject: FormulaFilter, query?: string) => void;
   onExamLockChange: (locked: boolean) => void;
   onStartSolving: () => void;
@@ -75,6 +79,8 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
   onAddQuestions,
   onSaveExam,
   onDeleteExam,
+  hacks,
+  onSaveKnowledge,
   onOpenFormulaForSubject,
   onExamLockChange,
   onStartSolving,
@@ -246,6 +252,8 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
           freeSlots={freeSlots}
           onSave={onSaveExam}
           onDeleteExam={onDeleteExam}
+          hacks={hacks}
+          onSaveKnowledge={onSaveKnowledge}
           onOpenExam={(examTitle, mode) => openExam({ exam: mode === 'exam', examTitle }, mode)}
           onNotify={onNotify}
         />

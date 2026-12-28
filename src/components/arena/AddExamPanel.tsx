@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ClipboardPaste,
@@ -11,8 +11,8 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import type { ArenaQuestion, B00Subject, ExamSetMeta } from '../../types/b00';
-import { findQuestionTopic } from '../../data/cheatSheet';
+import type { ArenaQuestion, B00Subject, ExamSetMeta, MemoryHack } from '../../types/b00';
+import { findQuestionTopic, resolveHubChapter } from '../../data/cheatSheet';
 import {
   FORMAT_LABELS,
   SUBJECT_FILTERS,
@@ -30,32 +30,42 @@ import {
   buildVsatJsonPrompt,
   getDraftIssues,
   hasCompleteBody,
+  isImagePending,
   needsAiSolution,
   UNSORTED_TOPIC,
   normalizeExamItems,
-  parseExamJson,
   type ExamDraft,
   type ParsedExam,
 } from '../../utils/examImport';
 import { readDocx, readMarkdown, type ExamDocument } from '../../utils/examDocument';
+import {
+  buildPackPrompt,
+  extractKnowledge,
+  findDuplicateKnowledge,
+  parseExamPack,
+  toHubCards,
+  type KnowledgeItem,
+} from '../../utils/examPack';
 import { deleteExamImages } from '../../utils/examImages';
 import {
   attachDraftImages,
   collectImageIds,
   guessExamSubject,
+  matchDocumentFigures,
 } from '../../utils/examImportFiles';
 import type { GeminiPart } from '../../utils/geminiClient';
 import { copyTextSafe } from '../../utils/textHelpers';
 import { getDefaultVsatMinutes } from '../../utils/vsatScoring';
-import { examLinesToText, parseExamLines } from '../../utils/vsatTextParser';
+import { examLinesToText, parseExamLines, readQuestionFigures } from '../../utils/vsatTextParser';
 import { SubjectBadge } from '../SubjectBadge';
 import { DraftEditor } from './DraftEditor';
+import { KnowledgePackPanel, type HubTarget } from './KnowledgePackPanel';
 
 type ImportFlow = 'file' | 'json' | 'text';
 
 const FLOWS: { id: ImportFlow; title: string; note: string; icon: React.ReactElement }[] = [
   { id: 'file', title: 'Tải file đề', note: 'Word, PDF, Markdown, JSON, ảnh', icon: <FileUp /> },
-  { id: 'json', title: 'Dán JSON', note: 'Kèm prompt cho Gemini, ChatGPT', icon: <FileJson /> },
+  { id: 'json', title: 'Nhập JSON Offline', note: 'Từ Claude, Gemini, ChatGPT', icon: <FileJson /> },
   { id: 'text', title: 'Dán văn bản', note: 'Tách câu ngay trên máy', icon: <ClipboardPaste /> },
 ];
 
@@ -77,9 +87,22 @@ interface DraftState {
   minutes: string;
   /** Đề đã lưu một phần: các câu sửa xong sau đó vào tiếp đề này. */
   appendTo?: string;
+  /** Mục trong mảng knowledge_pack của JSON vừa nạp. */
+  packItems: KnowledgeItem[];
+  /** Mục người dùng đã tự tick hoặc bỏ tick; còn lại theo mặc định. */
+  picks: Record<string, boolean>;
+  /** Mục đã đổi chương so với chương tự nhận diện. */
+  targets: Record<string, HubTarget>;
 }
 
-const EMPTY_DRAFT: DraftState = { title: '', drafts: [], minutes: '' };
+const EMPTY_DRAFT: DraftState = {
+  title: '',
+  drafts: [],
+  minutes: '',
+  packItems: [],
+  picks: {},
+  targets: {},
+};
 
 /** Tài liệu vừa đọc bằng bộ tách trên máy, giữ lại để nhờ AI chuẩn hóa nếu tách chưa đủ. */
 interface SourceDocument {
@@ -135,6 +158,9 @@ interface AddExamPanelProps {
   freeSlots: number;
   onSave: (items: ArenaQuestion[], meta: ExamSetMeta) => void;
   onDeleteExam: (title: string) => void;
+  /** Thẻ đang có trong Cheat Sheet Hub, để không nạp trùng. */
+  hacks: MemoryHack[];
+  onSaveKnowledge: (hacks: MemoryHack[]) => void;
   onOpenExam: (title: string, mode: 'practice' | 'exam') => void;
   onNotify: (msg: string) => void;
 }
@@ -145,13 +171,15 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
   freeSlots,
   onSave,
   onDeleteExam,
+  hacks,
+  onSaveKnowledge,
   onOpenExam,
   onNotify,
 }) => {
   const [flow, setFlow] = useState<ImportFlow>('file');
   const [subject, setSubject] = useState<SubjectFilter>('Tất cả');
   const [draftState, setDraft] = useState(loadDraft);
-  const { title, drafts, minutes, appendTo } = draftState;
+  const { title, drafts, minutes, appendTo, packItems, picks, targets } = draftState;
   const [source, setSource] = useState<SourceDocument | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState('');
@@ -159,6 +187,8 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
   const [jsonText, setJsonText] = useState('');
   const [rawText, setRawText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState('');
+  const [matching, setMatching] = useState(false);
+  const [matchNote, setMatchNote] = useState('');
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -340,12 +370,15 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
       setError(
         `${tooBig
           .map((f) => `"${f.name}" (${(f.size / 1048576).toFixed(1)} MB)`)
-          .join(', ')} vượt quá 15 MB. Hãy tách nhỏ file, hoặc copy prompt ở tab Dán JSON để dùng Gemini rồi dán kết quả vào.`
+          .join(', ')} vượt quá 15 MB. Hãy tách nhỏ file, hoặc copy prompt ở tab Nhập JSON Offline để dùng Gemini rồi dán kết quả vào.`
       );
       return;
     }
     try {
+      const jsonFiles = files.filter((f) => /\.json$/i.test(f.name));
+      if (jsonFiles.length > 0) await importJsonFiles(jsonFiles);
       for (const [i, file] of files.entries()) {
+        if (jsonFiles.includes(file)) continue;
         setBusy(`Đang đọc ${file.name}${files.length > 1 ? ` (${i + 1}/${files.length})` : ''}...`);
         const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
         const name = file.name.replace(/\.[^.]+$/, '').slice(0, 80);
@@ -353,8 +386,6 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
           await importDocument(await readDocx(file), name);
         } else if (['md', 'markdown', 'txt'].includes(ext)) {
           await importDocument(readMarkdown(await file.text()), name);
-        } else if (ext === 'json') {
-          await importJson(await file.text(), name);
         } else if (ext === 'doc') {
           setError(`"${file.name}" là Word đời cũ. Mở bằng Word rồi lưu lại dạng .docx.`);
         } else if (MIME_BY_EXT[ext]) {
@@ -379,14 +410,111 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
 
   const importJson = async (text: string, fallbackTitle: string) => {
     setError('');
+    setMatchNote('');
     try {
-      const parsed = parseExamJson(text, pickSubject(fallbackTitle, text));
-      if ((await addParsed(parsed, fallbackTitle)).length > 0) setJsonText('');
-      else setError('Không tìm thấy câu hỏi nào. Mỗi câu cần có trường "question".');
+      const pack = parseExamPack(text, pickSubject(fallbackTitle, text));
+      if (pack.drafts.length === 0 && pack.knowledge.length === 0) {
+        setError('Không tìm thấy câu hỏi nào. Mỗi câu cần có trường "question".');
+        return;
+      }
+      await addParsed(pack, fallbackTitle);
+      setDraft((prev) => ({
+        ...prev,
+        minutes: prev.minutes || (pack.minutes ? String(pack.minutes) : ''),
+        packItems: [...prev.packItems, ...pack.knowledge],
+        // Phần 2 chỉ có knowledge_pack: dùng nó thay cho kiến thức trích từ các câu của phần 1
+        drafts:
+          pack.drafts.length === 0
+            ? prev.drafts.map((d) => (d.knowledge ? { ...d, knowledge: 'pack' } : d))
+            : prev.drafts,
+      }));
+      if (pack.drafts.length === 0) {
+        onNotify(`Đã đọc ${pack.knowledge.length} mục kiến thức. Chọn mục cần nạp vào Hub.`);
+      }
+      setJsonText('');
     } catch (err: unknown) {
       setError(
         `JSON chưa đúng cú pháp: ${err instanceof Error ? err.message : 'không đọc được'}. Kiểm tra dấu phẩy, ngoặc, hoặc nhờ AI xuất lại.`
       );
+    }
+  };
+
+  /** Nhiều file được nối theo tên, để "phan-1.json" và "phan-2.json" thành một đề. */
+  const importJsonFiles = async (files: File[]) => {
+    const sorted = [...files].sort((x, y) =>
+      x.name.localeCompare(y.name, 'vi', { numeric: true })
+    );
+    const texts = await Promise.all(sorted.map((f) => f.text()));
+    await importJson(texts.join('\n'), sorted[0].name.replace(/\.json$/i, '').slice(0, 80));
+  };
+
+  /** Lấy ảnh trong file Word gốc gắn vào các câu JSON đánh dấu hasImage, theo số thứ tự câu. */
+  const attachDocxImages = async (file: File) => {
+    setMatching(true);
+    setMatchNote('');
+    try {
+      const doc = await readDocx(file);
+      const figures = readQuestionFigures(doc.lines);
+      const matches = matchDocumentFigures(drafts, figures);
+      const { drafts: withImages, failed } = await attachDraftImages(
+        drafts.flatMap((d) => {
+          const figure = matches.get(d.question.id);
+          return figure && figure.images.length + figure.passageImages.length > 0
+            ? [{ ...d, pendingImages: { question: figure.images, passage: figure.passageImages } }]
+            : [];
+        }),
+        doc.images,
+        new Map()
+      );
+      const found = new Map(withImages.map((d) => [d.question.id, d.question]));
+      const passages = new Map(
+        withImages.flatMap(({ question: q }) =>
+          q.passageGroup && q.passageImageIds ? [[q.passageGroup, q.passageImageIds] as const] : []
+        )
+      );
+      const fill = (d: ExamDraft): ExamDraft => {
+        const got = found.get(d.question.id);
+        const passageImageIds =
+          got?.passageImageIds ??
+          d.question.passageImageIds ??
+          passages.get(d.question.passageGroup ?? '');
+        if (!got && passageImageIds === d.question.passageImageIds) return d;
+        return {
+          ...d,
+          question: {
+            ...d.question,
+            ...(got?.imageIds ? { imageIds: got.imageIds } : {}),
+            ...(passageImageIds ? { passageImageIds } : {}),
+          },
+        };
+      };
+      const next = drafts.map(fill);
+      setDraft((prev) => ({ ...prev, drafts: prev.drafts.map(fill) }));
+
+      const used = new Set(matches.values());
+      const extra = figures.filter((f) => f.images.length > 0 && !used.has(f)).map((f) => f.no);
+      const left = next.flatMap((d, i) => (isImagePending(d) ? [i + 1] : []));
+      const done = drafts.filter(isImagePending).length - left.length;
+      setMatchNote(
+        [
+          figures.length === 0
+            ? `Không tìm thấy "Câu 1", "Câu 2"... trong "${file.name}".`
+            : `Đã ghép ảnh cho ${done} câu từ "${file.name}".`,
+          left.length > 0 && `Chưa có ảnh: câu ${left.join(', ')}. Mở câu đó để gắn hình bằng tay.`,
+          extra.length > 0 &&
+            matches.size > 0 &&
+            `File Word còn ảnh ở câu ${extra.join(', ')} mà JSON không đánh dấu có hình.`,
+          doc.unsupportedImages > 0 &&
+            `${doc.unsupportedImages} hình WMF/EMF không hiển thị được trên web, hãy chụp lại rồi gắn tay.`,
+          failed > 0 && `${failed} ảnh không lưu được, bộ nhớ trình duyệt có thể đã đầy.`,
+        ]
+          .filter(Boolean)
+          .join(' ')
+      );
+    } catch (err: unknown) {
+      setMatchNote(err instanceof Error ? err.message : 'Không đọc được file Word.');
+    } finally {
+      setMatching(false);
     }
   };
 
@@ -409,6 +537,11 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
     onNotify('Đã copy prompt. Dán vào Gemini hoặc ChatGPT kèm file đề, rồi dán kết quả về đây.');
   };
 
+  const copyPackPrompt = async () => {
+    await copyTextSafe(buildPackPrompt());
+    onNotify('Đã copy prompt. Dán vào phần hướng dẫn của Claude Project, gửi đề, rồi dán JSON về đây.');
+  };
+
   const sourceDrafts = drafts.filter((d) => source?.draftIds.includes(d.question.id));
   const willReread =
     source !== null &&
@@ -427,6 +560,31 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
     Math.min(MAX_MINUTES, Math.round(Number(minutes)) || defaultMinutes)
   );
 
+  /** Chỉ liệt kê kiến thức của câu lưu được; câu lỗi sửa xong sẽ hiện thêm. */
+  const knowledge = useMemo(
+    () =>
+      [
+        ...packItems,
+        ...extractKnowledge(drafts.filter((d) => getDraftIssues(d).length === 0)),
+      ].map((it) => ({ ...it, ...targets[it.id] })),
+    [packItems, drafts, targets]
+  );
+  const duplicates = useMemo(
+    () => findDuplicateKnowledge(knowledge, hacks, questions),
+    [knowledge, hacks, questions]
+  );
+  // Lý thuyết trích từ từng câu thường dài và lặp ý nên để người dùng tự chọn
+  const chosen = knowledge.filter(
+    (it) => !duplicates.has(it.id) && (picks[it.id] ?? !(it.questionId && it.kind === 'theory'))
+  );
+  const pendingImageNos = drafts.flatMap((d, i) => (isImagePending(d) ? [i + 1] : []));
+
+  const saveKnowledge = (): string => {
+    if (chosen.length === 0) return '';
+    onSaveKnowledge(toHubCards(chosen));
+    return ` Đã nạp ${chosen.length} mục kiến thức vào Cheat Sheet Hub.`;
+  };
+
   /** Xóa ảnh của các câu bị bỏ, trừ ảnh mà câu đã lưu hoặc câu nháp còn lại đang dùng. */
   const discardImages = (removed: ExamDraft[], kept: ExamDraft[]) => {
     const inUse = collectImageIds([...questions, ...kept.map((d) => d.question)]);
@@ -435,6 +593,11 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
   };
 
   const save = () => {
+    if (drafts.length === 0) {
+      onNotify(saveKnowledge().trim());
+      setDraft(EMPTY_DRAFT);
+      return;
+    }
     const base = title.trim() || 'Đề chưa đặt tên';
     // Trùng tên thì đánh số, tránh trộn hai đề khác nhau thành một
     const existing = appendTo ? examSets.find((s) => s.title === appendTo) : undefined;
@@ -443,8 +606,9 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
       for (let n = 2; examSets.some((s) => s.title === name); n++) name = `${base} (${n})`;
     }
     onSave(
-      valid.map(({ question: q }) => ({
+      valid.map(({ question: q, knowledge: curated }) => ({
         ...q,
+        ...(curated ? { knowledgeCurated: true } : {}),
         ...(q.extraRights ? { extraRights: q.extraRights.filter((r) => r.trim()) } : {}),
         examTitle: name,
       })),
@@ -455,13 +619,36 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
         createdAt: existing?.createdAt || Date.now(),
       }
     );
+    const added = saveKnowledge();
     const rest = drafts.filter((d) => !valid.includes(d));
-    setDraft(rest.length > 0 ? { ...draftState, title: name, drafts: rest, appendTo: name } : EMPTY_DRAFT);
+    setDraft(
+      rest.length > 0
+        ? { ...draftState, title: name, drafts: rest, appendTo: name, packItems: [] }
+        : EMPTY_DRAFT
+    );
+    setMatchNote('');
     setSource(null);
     onNotify(
-      `Đã lưu ${valid.length} câu vào "${name}".${rest.length > 0 ? ` Còn ${rest.length} câu cần sửa.` : ''}`
+      `Đã lưu ${valid.length} câu vào "${name}".${added}${rest.length > 0 ? ` Còn ${rest.length} câu cần sửa.` : ''}`
     );
   };
+
+  const knowledgePanel = knowledge.length > 0 && (
+    <KnowledgePackPanel
+      items={knowledge}
+      picked={new Set(chosen.map((it) => it.id))}
+      duplicates={duplicates}
+      questionNo={new Map(drafts.map((d, i) => [d.question.id, i + 1]))}
+      onPick={(next) => setDraft((prev) => ({ ...prev, picks: { ...prev.picks, ...next } }))}
+      onMove={(id, target) =>
+        setDraft((prev) => ({ ...prev, targets: { ...prev.targets, [id]: target } }))
+      }
+      saveLabel={drafts.length > 0 ? 'Lưu Đề & Nạp Kiến Thức Đã Chọn' : 'Nạp Kiến Thức Đã Chọn'}
+      canSave={drafts.length > 0 ? valid.length > 0 && !overflow && !matching : chosen.length > 0}
+      onSave={save}
+      onDiscard={drafts.length > 0 ? undefined : () => setDraft(EMPTY_DRAFT)}
+    />
+  );
 
   const textarea =
     'block w-full px-3 py-2 rounded-md border border-line bg-surface text-sm resize-y';
@@ -559,6 +746,14 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={() => void copyPackPrompt()}
+                className="nb-btn nb-btn-soft px-4 text-sm"
+              >
+                <Copy className="w-4 h-4" />
+                Copy Prompt Claude Project (b00-pack-v2)
+              </button>
+              <button
+                type="button"
                 onClick={() => void copyPrompt(true)}
                 className="nb-btn nb-btn-soft px-4 text-sm"
               >
@@ -592,6 +787,10 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
                 placeholder='{ "title": "Đề số 1", "items": [ { "question": "...", "options": [...], "answer": "A" } ] }'
                 className={`${textarea} font-mono`}
               />
+              <span className="block text-xs text-ink-muted">
+                Nhận cả JSON cũ và gói b00-pack-v2. Claude chia làm 2 phần thì dán nối tiếp cả hai, hoặc
+                chọn cùng lúc 2 file.
+              </span>
             </label>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -607,17 +806,13 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
                 Chọn file .json
                 <input
                   type="file"
+                  multiple
                   accept=".json,application/json"
                   className="sr-only"
                   onChange={(e) => {
-                    const file = e.target.files?.[0];
+                    const files = Array.from(e.target.files ?? []);
                     e.target.value = '';
-                    if (file) {
-                      void file
-                        .text()
-                        .then((t) => importJson(t, file.name.replace(/\.json$/i, '')))
-                        .catch(reportError);
-                    }
+                    if (files.length > 0) void importJsonFiles(files).catch(reportError);
                   }}
                 />
               </label>
@@ -733,6 +928,12 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
                         ...d,
                         question: { ...d.question, subject: next },
                       })),
+                      packItems: prev.packItems.map((it) => ({
+                        ...it,
+                        subject: next,
+                        chapter: resolveHubChapter(next, it.chapter, `${it.title} ${it.content}`),
+                      })),
+                      targets: {},
                     }));
                   }}
                   className="block w-full px-3 rounded-md border border-line bg-surface text-sm"
@@ -773,22 +974,56 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
                 Ngân hàng chỉ còn chỗ cho {freeSlots} câu. Hãy xóa bớt đề cũ hoặc bỏ bớt câu.
               </p>
             )}
+            {pendingImageNos.length > 0 && (
+              <div className="flex flex-wrap items-center gap-3">
+                <label
+                  className={`nb-btn nb-btn-soft px-3 text-sm min-h-[44px] focus-within:outline-2 focus-within:outline-primary-ink ${
+                    matching ? 'opacity-60' : ''
+                  }`}
+                >
+                  {matching && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                  📎 Ghép ảnh từ file .docx gốc
+                  <input
+                    type="file"
+                    accept=".docx"
+                    disabled={matching}
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file) void attachDocxImages(file);
+                    }}
+                  />
+                </label>
+                <span className="text-sm text-ink-muted">
+                  {pendingImageNos.length} câu có hình chưa ghép ảnh: câu {pendingImageNos.join(', ')}.
+                </span>
+              </div>
+            )}
+            {matchNote && (
+              <p role="status" className="text-sm">
+                {matchNote}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={valid.length === 0 || overflow}
-                onClick={save}
-                className="nb-btn nb-btn-primary px-5 text-sm disabled:opacity-50"
-              >
-                <Save className="w-4 h-4" />
-                Lưu {valid.length} câu vào ngân hàng
-              </button>
+              {knowledge.length === 0 && (
+                <button
+                  type="button"
+                  disabled={valid.length === 0 || overflow || matching}
+                  onClick={save}
+                  className="nb-btn nb-btn-primary px-5 text-sm disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  Lưu {valid.length} câu vào ngân hàng
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   discardImages(drafts, []);
                   setDraft(EMPTY_DRAFT);
                   setSource(null);
+                  setMatchNote('');
                 }}
                 className="nb-btn nb-btn-soft px-4 text-sm"
               >
@@ -796,6 +1031,7 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
               </button>
             </div>
           </div>
+          {knowledgePanel}
           <ol className="space-y-2">
             {drafts.map((d, i) => (
               <DraftEditor
@@ -820,6 +1056,8 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
           </ol>
         </section>
       )}
+
+      {drafts.length === 0 && knowledgePanel}
 
       <section className="nb-card p-4 sm:p-6 space-y-3">
         <h2 className="text-base font-bold">Đề đã lưu</h2>

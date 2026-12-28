@@ -3,7 +3,7 @@ import { ImagePlus, Trash2 } from 'lucide-react';
 import type { ArenaQuestion, B00Subject } from '../../types/b00';
 import { FORMAT_LABELS } from '../../data/arenaPresets';
 import { deleteExamImages, saveExamImage } from '../../utils/examImages';
-import { buildAcceptedShortAnswers, getDraftIssues, type ExamDraft } from '../../utils/examImport';
+import { buildAcceptedShortAnswers, getDraftIssues, isImagePending, type ExamDraft } from '../../utils/examImport';
 import { MathText } from '../MathText';
 import { SubjectBadge } from '../SubjectBadge';
 import { QuestionFigures } from './QuestionFigures';
@@ -38,6 +38,7 @@ export const DraftEditor: React.FC<DraftEditorProps> = ({ index, draft, onChange
             <SubjectBadge subject={q.subject} />
             <span>{FORMAT_LABELS[q.format]}</span>
             <span>{q.topic}</span>
+            {isImagePending(draft) && <strong className="text-warn-ink">Chưa ghép hình</strong>}
             {issues.length > 0 ? (
               <strong className="text-danger-ink">Cần sửa: {issues.join(' ')}</strong>
             ) : (
