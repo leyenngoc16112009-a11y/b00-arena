@@ -24,6 +24,7 @@ import {
   encodeConfigPackage,
   normalizeDriveFoldersInput,
 } from '../utils/persistentConfig';
+import { testYoutubeApiKey } from '../utils/youtubeHelper';
 
 interface SettingsModalProps {
   open: boolean;
@@ -117,32 +118,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setYtTestBusy(true);
     setYtTestStatus(null);
     try {
-      const res = await fetch('/api/youtube/test-key', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ youtubeApiKey: youtubeApiKey.trim() }),
+      await testYoutubeApiKey(youtubeApiKey);
+      setYtTestStatus({
+        ok: true,
+        message: 'YouTube Data API v3 Key hợp lệ và sẵn sàng tìm video trực quan!',
       });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        message?: string;
-        error?: string;
-      };
-      if (res.ok && data.ok) {
-        setYtTestStatus({
-          ok: true,
-          message: data.message || 'YouTube Data API v3 Key hợp lệ!',
-        });
-        onNotify('✅ YouTube Data API v3 Key hoạt động tốt!');
-      } else {
-        setYtTestStatus({
-          ok: false,
-          message: data.error || 'Key không hợp lệ hoặc đã hết quota.',
-        });
-      }
-    } catch {
+      onNotify('✅ YouTube Data API v3 Key hoạt động tốt!');
+    } catch (err: unknown) {
       setYtTestStatus({
         ok: false,
-        message: 'Không thể kết nối máy chủ kiểm tra YouTube Key.',
+        message: err instanceof Error ? err.message : 'Không kiểm tra được YouTube Key.',
       });
     } finally {
       setYtTestBusy(false);
@@ -293,7 +278,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
               {ytTestStatus && (
                 <div
-                  className={`text-2xs font-semibold px-3 py-2 rounded-xl border ${
+                  role="status"
+                  className={`break-words text-2xs font-semibold px-3 py-2 rounded-xl border ${
                     ytTestStatus.ok
                       ? 'bg-success-soft border-success text-success-ink'
                       : 'nb-trap-box text-danger-ink'

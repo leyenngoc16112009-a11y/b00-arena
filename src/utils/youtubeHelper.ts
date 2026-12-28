@@ -159,6 +159,263 @@ export function suggestedToSearchVideo(video: SuggestedLessonVideo): YouTubeSear
   };
 }
 
+// ---------------------------------------------------------------------------
+// YouTube Data API v3: gọi thẳng từ trình duyệt để chạy được trên static hosting
+// ---------------------------------------------------------------------------
+const YT_API_BASE = 'https://www.googleapis.com/youtube/v3';
+const YT_TIMEOUT_MS = 10_000;
+
+export class YoutubeApiError extends Error {
+  readonly noKey: boolean;
+
+  constructor(message: string, noKey = false) {
+    super(message);
+    this.name = 'YoutubeApiError';
+    this.noKey = noKey;
+  }
+}
+
+interface GoogleApiErrorBody {
+  error?: {
+    message?: string;
+    errors?: { reason?: string }[];
+    details?: { reason?: string }[];
+  };
+}
+
+interface YoutubeSnippet {
+  title?: string;
+  channelTitle?: string;
+  description?: string;
+  thumbnails?: Record<string, { url?: string } | undefined>;
+}
+
+interface YoutubeSearchResponse {
+  items?: { id?: { videoId?: string }; snippet?: YoutubeSnippet }[];
+}
+
+interface YoutubeVideosResponse {
+  items?: { id?: string; snippet?: YoutubeSnippet; contentDetails?: { duration?: string } }[];
+}
+
+/** Dịch lỗi của Google sang hướng xử lý cụ thể, kèm nguyên văn thông báo gốc. */
+export function describeYoutubeApiError(status: number, body: GoogleApiErrorBody): string {
+  const error = body.error;
+  const reasons = [...(error?.details ?? []), ...(error?.errors ?? [])].map((d) => d.reason ?? '');
+  const has = (...codes: string[]) => codes.some((code) => reasons.includes(code));
+  // Thông báo của Google có thể chứa thẻ HTML (ví dụ lỗi quota)
+  const original = (error?.message ?? '').replace(/<[^>]*>/g, '').trim();
+
+  let hint: string;
+  if (has('API_KEY_HTTP_REFERRER_BLOCKED', 'ipRefererBlocked') || /referr?er/i.test(original)) {
+    hint = `Key đang chặn domain này. Thêm ${window.location.origin}/* vào "Website restrictions" của Key trong Google Cloud Console.`;
+  } else if (has('API_KEY_IP_ADDRESS_BLOCKED')) {
+    hint = 'Key đang giới hạn theo địa chỉ IP nên không dùng được từ trình duyệt. Đổi sang giới hạn theo website.';
+  } else if (has('API_KEY_ANDROID_APP_BLOCKED', 'API_KEY_IOS_APP_BLOCKED')) {
+    hint = 'Key chỉ dành cho ứng dụng di động. Đổi sang giới hạn theo website.';
+  } else if (has('API_KEY_SERVICE_BLOCKED')) {
+    hint = 'Key không được phép dùng YouTube Data API v3. Thêm API này vào "API restrictions" của Key.';
+  } else if (has('SERVICE_DISABLED', 'accessNotConfigured')) {
+    hint = 'Chưa bật YouTube Data API v3 cho project của Key. Bật trong Google Cloud Console rồi thử lại sau vài phút.';
+  } else if (has('quotaExceeded', 'dailyLimitExceeded')) {
+    hint = 'Key đã hết quota hôm nay. Quota được đặt lại lúc nửa đêm giờ Thái Bình Dương (14–15 giờ Việt Nam).';
+  } else if (status === 429 || has('rateLimitExceeded', 'userRateLimitExceeded', 'RATE_LIMIT_EXCEEDED')) {
+    hint = 'Đã chạm giới hạn số lượt gọi của Key. Chờ một lát rồi thử lại; nếu vẫn lỗi thì Key có thể đã hết quota.';
+  } else if (has('API_KEY_INVALID', 'keyInvalid') || /API key (not valid|expired)/i.test(original)) {
+    hint = 'Key sai hoặc đã hết hạn. Kiểm tra lại Key trong Cài đặt.';
+  } else {
+    hint = `YouTube API từ chối yêu cầu (HTTP ${status}).`;
+  }
+  return original ? `${hint} Google báo: "${original}"` : hint;
+}
+
+async function fetchYoutubeApi<T>(
+  endpoint: 'search' | 'videos',
+  params: Record<string, string>,
+  apiKey: string
+): Promise<T> {
+  const key = apiKey.trim();
+  if (!key) {
+    throw new YoutubeApiError('Chưa nhập YouTube Data API v3 Key.', true);
+  }
+  let res: Response;
+  try {
+    res = await fetch(`${YT_API_BASE}/${endpoint}?${new URLSearchParams({ ...params, key })}`, {
+      signal: AbortSignal.timeout(YT_TIMEOUT_MS),
+    });
+  } catch {
+    throw new YoutubeApiError(
+      'Không kết nối được tới googleapis.com. Kiểm tra mạng hoặc tiện ích chặn quảng cáo rồi thử lại.'
+    );
+  }
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new YoutubeApiError(describeYoutubeApiError(res.status, (body ?? {}) as GoogleApiErrorBody));
+  }
+  if (!body) {
+    throw new YoutubeApiError('YouTube API trả về dữ liệu không đọc được. Thử lại sau.');
+  }
+  return body as T;
+}
+
+/** Gọi thử search.list; ném YoutubeApiError nếu Key không dùng được. */
+export async function testYoutubeApiKey(apiKey: string): Promise<void> {
+  await fetchYoutubeApi<YoutubeSearchResponse>(
+    'search',
+    { part: 'snippet', type: 'video', maxResults: '1', q: 'test' },
+    apiKey
+  );
+}
+
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+function parseIsoDurationSeconds(iso: string): number {
+  const m = iso.match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);
+  if (!m) return 0;
+  const [d, h, min, s] = m.slice(1).map((v) => Number(v ?? 0));
+  return d * 86400 + h * 3600 + min * 60 + s;
+}
+
+const PREFERRED_EDU_CHANNEL_RE =
+  /(cognito|organic chemistry tutor|professor dave explains|amoeba sisters|3blue1brown|khan academy)/i;
+
+/** Ưu tiên video trực quan, cô đọng 4–20 phút. Giữ cùng thang điểm với server.ts. */
+function scoreVisualLearningVideo(
+  title: string,
+  description: string,
+  channelTitle: string,
+  durationSeconds: number
+): { score: number; badges: string[] } {
+  const hay = `${title} ${description} ${channelTitle}`;
+  const badges: string[] = [];
+  let score = 10;
+
+  if (PREFERRED_EDU_CHANNEL_RE.test(channelTitle)) {
+    score += 30;
+    badges.push('Kênh chọn lọc');
+  }
+  if (/(mô phỏng|3d|animation|hoạt hình|simulation|animated|cơ chế phân tử|mô hình)/i.test(hay)) {
+    score += 32;
+    badges.push('🎬 3D / Animation');
+  }
+  if (/(thí nghiệm|experiment|phản ứng trực tiếp|lab|thực tế|chuẩn độ|điện phân)/i.test(hay)) {
+    score += 28;
+    badges.push('🧪 Thí nghiệm');
+  }
+  if (
+    /(trực quan|visual|đồ thị|hình học|geogebra|tư duy hình|3blue1brown|khan academy|amoeba sisters|crashcourse|crash course|ted-ed|veritasium|fuseschool)/i.test(
+      hay
+    )
+  ) {
+    score += 24;
+    badges.push('📐 Trực quan');
+  }
+
+  if (durationSeconds >= 240 && durationSeconds <= 1200) {
+    score += 22;
+    badges.push('⏱️ Cô đọng 4–20p');
+  } else if (durationSeconds > 1200 && durationSeconds <= 2100) {
+    score += 8;
+  } else if (durationSeconds > 3600) {
+    score -= 18;
+  } else if (durationSeconds > 0 && durationSeconds < 90) {
+    score += 4;
+  }
+
+  if (badges.length === 0) badges.push('🎥 Bài giảng B00');
+  return { score, badges: badges.slice(0, 3) };
+}
+
+export async function searchYoutubeVideos(
+  query: string,
+  lang: VideoLang,
+  apiKey: string
+): Promise<YouTubeSearchVideo[]> {
+  const found = await fetchYoutubeApi<YoutubeSearchResponse>(
+    'search',
+    {
+      part: 'snippet',
+      type: 'video',
+      videoEmbeddable: 'true',
+      maxResults: '8',
+      relevanceLanguage: lang,
+      q: query.trim().slice(0, 200),
+    },
+    apiKey
+  );
+  const snippetById = new Map<string, YoutubeSnippet>();
+  for (const item of found.items ?? []) {
+    const id = item.id?.videoId ?? '';
+    if (/^[A-Za-z0-9_-]{11}$/.test(id) && !snippetById.has(id)) {
+      snippetById.set(id, item.snippet ?? {});
+    }
+  }
+  if (snippetById.size === 0) return [];
+
+  // search.list không có thời lượng và cắt ngắn mô tả nên cần thêm videos.list
+  const details = await fetchYoutubeApi<YoutubeVideosResponse>(
+    'videos',
+    { part: 'contentDetails,snippet', id: [...snippetById.keys()].join(',') },
+    apiKey
+  );
+  const detailById = new Map((details.items ?? []).map((d) => [d.id ?? '', d]));
+
+  return [...snippetById]
+    .map(([videoId, searchSnippet]) => {
+      const detail = detailById.get(videoId);
+      const snippet = detail?.snippet ?? searchSnippet;
+      const title = decodeHtmlEntities(snippet.title || 'Video bài giảng');
+      const channelTitle = decodeHtmlEntities(snippet.channelTitle || 'YouTube');
+      const description = (snippet.description ?? '').slice(0, 600);
+      const durationSeconds = parseIsoDurationSeconds(detail?.contentDetails?.duration ?? '');
+      const { score, badges } = scoreVisualLearningVideo(
+        title,
+        description,
+        channelTitle,
+        durationSeconds
+      );
+      return {
+        videoId,
+        title,
+        channelTitle,
+        description,
+        thumbnail:
+          snippet.thumbnails?.medium?.url || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+        durationSeconds,
+        durationLabel: formatVideoDuration(durationSeconds),
+        visualScore: score,
+        visualBadges: badges,
+        lang,
+      };
+    })
+    .sort((a, b) => b.visualScore - a.visualScore);
+}
+
+export async function fetchYoutubeVideoInfo(
+  videoId: string,
+  apiKey: string
+): Promise<{ title: string; channelTitle: string; description: string } | null> {
+  const data = await fetchYoutubeApi<YoutubeVideosResponse>(
+    'videos',
+    { part: 'snippet', id: videoId },
+    apiKey
+  );
+  const snippet = data.items?.[0]?.snippet;
+  if (!snippet) return null;
+  return {
+    title: decodeHtmlEntities(snippet.title ?? ''),
+    channelTitle: decodeHtmlEntities(snippet.channelTitle ?? ''),
+    description: (snippet.description ?? '').slice(0, 2400),
+  };
+}
+
 export function buildYoutubeFallbackSearchUrl(query: string): string {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(query.trim())}`;
 }

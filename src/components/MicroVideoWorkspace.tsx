@@ -53,15 +53,18 @@ import {
   VISUAL_STYLE_OPTIONS,
   type VideoLangFilter,
   type VisualStyleFilter,
+  YoutubeApiError,
   buildLessonTag,
   buildLessonVideoQuery,
   buildYoutubeFallbackSearchUrl,
   exportLessonAnkiTsv,
+  fetchYoutubeVideoInfo,
   getLangsForFilter,
   interleaveVideos,
   parseBulkAnkiTsvText,
   parseVideoLink,
   readYoutubeSearchCache,
+  searchYoutubeVideos,
   suggestedToSearchVideo,
   writeYoutubeSearchCache,
 } from '../utils/youtubeHelper';
@@ -379,37 +382,15 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
       return { items: cached, fromCache: true, noKey: false, error: null };
     }
     try {
-      const res = await fetch('/api/youtube/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          query,
-          lang,
-          youtubeApiKey: (config.youtubeApiKey || '').trim(),
-        }),
-      });
-      const data = (await res.json()) as {
-        items?: YouTubeSearchVideo[];
-        noKey?: boolean;
-        error?: string;
-      };
-      if (!res.ok) {
-        return {
-          items: [],
-          fromCache: false,
-          noKey: Boolean(data.noKey),
-          error: data.error || 'Không tìm được video YouTube.',
-        };
-      }
-      const items = (Array.isArray(data.items) ? data.items : []).map((v) => ({ ...v, lang }));
+      const items = await searchYoutubeVideos(query, lang, config.youtubeApiKey || '');
       if (items.length > 0) writeYoutubeSearchCache(subject, query, lang, items);
       return { items, fromCache: false, noKey: false, error: null };
-    } catch {
+    } catch (err: unknown) {
       return {
         items: [],
         fromCache: false,
-        noKey: false,
-        error: 'Không kết nối được máy chủ tìm video.',
+        noKey: err instanceof YoutubeApiError && err.noKey,
+        error: err instanceof Error ? err.message : 'Không tìm được video YouTube.',
       };
     }
   };
@@ -501,20 +482,8 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
       // Pull full YouTube snippet if video is attached & metadata not yet loaded
       if (activeVideoId && !videoDescription) {
         try {
-          const infoRes = await fetch('/api/youtube/video-info', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              videoId: activeVideoId,
-              youtubeApiKey: (config.youtubeApiKey || '').trim(),
-            }),
-          });
-          if (infoRes.ok) {
-            const info = (await infoRes.json()) as {
-              title?: string;
-              channelTitle?: string;
-              description?: string;
-            };
+          const info = await fetchYoutubeVideoInfo(activeVideoId, config.youtubeApiKey || '');
+          if (info) {
             videoTitle = info.title || videoTitle;
             channelTitle = info.channelTitle || channelTitle;
             videoDescription = info.description || videoDescription;
@@ -1248,7 +1217,7 @@ export const MicroVideoWorkspace: React.FC<MicroVideoWorkspaceProps> = ({
                   )}
 
                   {ytErrorMsg && (
-                    <div role="alert" className="p-3 rounded-lg bg-warn-soft border border-warn text-xs text-warn-ink">
+                    <div role="alert" className="break-words p-3 rounded-lg bg-warn-soft border border-warn text-xs text-warn-ink">
                       {ytErrorMsg}
                     </div>
                   )}
