@@ -54,6 +54,7 @@ import {
   pushErrorLogsToAppsScript,
   readSyncedApiKeys,
 } from './utils/appsScript';
+import { onGeminiRetry } from './utils/geminiClient';
 import { hasCloudSyncAccount, useCloudSync } from './utils/useCloudSync';
 import { SYNC_STATUS_VIEW, SyncStatusControl } from './components/SyncStatusControl';
 import {
@@ -399,6 +400,8 @@ export default function App() {
     const timer = window.setTimeout(() => setToastMsg(null), 3200);
     return () => window.clearTimeout(timer);
   }, [toastMsg]);
+
+  useEffect(() => onGeminiRetry(showToast), [showToast]);
 
   // Focus Timer 45:00 interval
   useEffect(() => {

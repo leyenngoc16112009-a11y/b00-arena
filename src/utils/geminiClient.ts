@@ -7,19 +7,19 @@ import { parseLooseJson } from './examImport';
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-/**
- * Thử lần lượt từ trên xuống. Google đã khai tử 2.0-flash (06/2026) và chuyển hướng
- * 2.5-flash (12/2026), nên phải có hai model đang phục vụ đứng sau làm lưới đỡ.
- */
+/** Thử lần lượt từ trên xuống; model đã bị Google khai tử (404) thì tự bỏ qua. */
 export const GEMINI_MODEL_CHAIN = [
   'gemini-2.5-flash',
-  'gemini-2.0-flash',
+  'gemini-2.5-flash-lite',
   'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
+  'gemini-2.5-pro',
 ] as const;
 
 const TIMEOUT_MS = 180_000;
 const KEY_COOLDOWN_MS = 60_000;
+/** Thời gian nghỉ trước mỗi lần thử lại cùng một model khi gặp 503/429. */
+const RETRY_DELAYS_MS = [1_500, 3_500];
 
 export type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } };
 
@@ -81,6 +81,36 @@ function orderKeys(keys: string[], model: string): string[] {
   const rotated = keys.map((_, i) => keys[(cursor + i) % keys.length]);
   const cooling = (k: string) => (cooldownUntil.get(`${model}|${k}`) ?? 0) > Date.now();
   return [...rotated.filter((k) => !cooling(k)), ...rotated.filter(cooling)];
+}
+
+type RetryListener = (message: string) => void;
+const retryListeners = new Set<RetryListener>();
+
+/** Nhận thông báo mỗi khi sắp tự thử lại; trả về hàm hủy đăng ký. */
+export function onGeminiRetry(listener: RetryListener): () => void {
+  retryListeners.add(listener);
+  return () => {
+    retryListeners.delete(listener);
+  };
+}
+
+/** Nghỉ `ms`, dừng ngay nếu người dùng bấm Hủy. */
+function waitBeforeRetry(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 type Attempt =
@@ -153,7 +183,11 @@ async function callModel(model: string, key: string, req: GeminiRequest): Promis
   return { ok: false, code: res.status, reason: `không trả về nội dung (${why})`, badKey: false };
 }
 
-/** Thử lần lượt model rồi key; hết cách thì ném lỗi kèm nguyên văn thông báo của Google. */
+/**
+ * Với mỗi model: xoay hết các key, gặp 503/429 thì nghỉ rồi thử lại tối đa
+ * `RETRY_DELAYS_MS.length` lần, sau đó mới sang model kế tiếp. Hết cách thì ném lỗi
+ * kèm nguyên văn thông báo của Google.
+ */
 export async function runGemini(
   req: GeminiRequest,
   keys: string[] = readSavedKeys()
@@ -164,24 +198,38 @@ export async function runGemini(
   cursor += 1;
   const alive = GEMINI_MODEL_CHAIN.filter((m) => !missingModels.has(m));
   const failures: string[] = [];
+  const badKeys = new Set<string>();
 
   for (const model of alive.length > 0 ? alive : GEMINI_MODEL_CHAIN) {
     let failure = '';
     let allKeysBad = true;
-    for (const key of orderKeys(keys, model)) {
-      const attempt = await callModel(model, key, req);
-      if (attempt.ok) return { text: attempt.text, model };
-      if (!attempt.badKey || !failure) failure = attempt.reason;
-      if (attempt.badKey) continue;
-      allKeysBad = false;
-      if (attempt.code === 429) {
-        cooldownUntil.set(`${model}|${key}`, Date.now() + KEY_COOLDOWN_MS);
-        continue;
+    for (let retry = 0; ; retry += 1) {
+      let transient = false;
+      for (const key of orderKeys(keys, model)) {
+        if (badKeys.has(`${model}|${key}`)) continue;
+        const attempt = await callModel(model, key, req);
+        if (attempt.ok) return { text: attempt.text, model };
+        if (!attempt.badKey || !failure) failure = attempt.reason;
+        if (attempt.badKey) {
+          badKeys.add(`${model}|${key}`);
+          continue;
+        }
+        allKeysBad = false;
+        transient = attempt.code === 503 || attempt.code === 429;
+        if (attempt.code === 429) {
+          cooldownUntil.set(`${model}|${key}`, Date.now() + KEY_COOLDOWN_MS);
+          continue;
+        }
+        if (attempt.code === 404) missingModels.add(model);
+        // Yêu cầu sai cú pháp thì model nào cũng từ chối
+        if (attempt.code === 400) throw new Error(`Gemini API báo lỗi. ${model}: ${failure}`);
+        break;
       }
-      if (attempt.code === 404) missingModels.add(model);
-      // Yêu cầu sai cú pháp thì model nào cũng từ chối
-      if (attempt.code === 400) throw new Error(`Gemini API báo lỗi. ${model}: ${failure}`);
-      break;
+      if (!transient || retry >= RETRY_DELAYS_MS.length) break;
+      const delay = RETRY_DELAYS_MS[retry];
+      const message = `Máy chủ Gemini đang bận, tự thử lại sau ${Math.ceil(delay / 1000)} giây... (lần ${retry + 1}/${RETRY_DELAYS_MS.length})`;
+      retryListeners.forEach((notify) => notify(message));
+      await waitBeforeRetry(delay, req.signal);
     }
     failures.push(`${model}: ${failure}`);
     if (allKeysBad) break;
