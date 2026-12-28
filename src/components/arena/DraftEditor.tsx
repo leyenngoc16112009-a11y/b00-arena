@@ -38,7 +38,7 @@ export const DraftEditor: React.FC<DraftEditorProps> = ({ index, draft, onChange
             <SubjectBadge subject={q.subject} />
             <span>{FORMAT_LABELS[q.format]}</span>
             <span>{q.topic}</span>
-            {isImagePending(draft) && <strong className="text-warn-ink">Chưa ghép hình</strong>}
+            {isImagePending(draft.question) && <strong className="text-warn-ink">Chưa ghép hình</strong>}
             {issues.length > 0 ? (
               <strong className="text-danger-ink">Cần sửa: {issues.join(' ')}</strong>
             ) : (

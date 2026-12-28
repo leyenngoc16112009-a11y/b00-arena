@@ -4,6 +4,7 @@
  * Kết quả là object thô, đi tiếp qua normalizeExamItems giống đề nhập JSON.
  */
 import type { ArenaQuestionFormat } from '../types/b00';
+import { normalizeSearchText } from './textHelpers';
 
 export type ExamLine =
   | { kind: 'text'; text: string }
@@ -567,27 +568,119 @@ export function parseExamLines(lines: ExamLine[]): ParsedExamText {
   };
 }
 
-/** Ảnh nằm trong từng câu của tài liệu, theo số thứ tự in trong đề. */
-export interface QuestionFigureSource {
+/** Một câu trong tài liệu, theo thứ tự xuất hiện. */
+export interface DocumentQuestion {
   no: number;
   /** Chữ của câu, để đối chiếu khi các phần của đề đánh số lại từ 1. */
   text: string;
-  images: string[];
-  passageImages: string[];
 }
 
-export function readQuestionFigures(lines: ExamLine[]): QuestionFigureSource[] {
-  return new ExamTextParser().parse(lines).map((b) => {
-    const item = toRawItem(b, 'VSAT');
-    return {
-      no: b.num,
-      text: extractImages(
-        [...b.stem, ...b.options, ...b.statements.map((s) => s.text), ...b.lefts, ...b.rights].join(' ')
-      ).text,
-      images: item.images as string[],
-      passageImages: (item.passage_images as string[] | undefined) ?? [],
-    };
-  });
+export interface DocumentImage {
+  /** Nguồn trong token ảnh: `img:N`, hoặc `unsupported`. */
+  src: string;
+  /** Vị trí trong `questions` của mốc "Câu X" / "Bài X" gần nhất phía trước. */
+  question?: number;
+  /** Ảnh thuộc ngữ liệu chung của các câu `from`–`to`, tìm từ vị trí `next` trong `questions`. */
+  range?: { from: number; to: number; next: number };
+  /** Ảnh thuộc ngữ liệu có khóa này trong `passages`. */
+  passageKey?: string;
+  /** Ảnh nằm trong phần đáp án hoặc lời giải. */
+  inSolution: boolean;
+}
+
+function toPlainKey(text: string): string {
+  return normalizeSearchText(text).replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/** Dòng ngắn hơn mức này dễ trùng ngẫu nhiên với ngữ liệu. */
+const MIN_PASSAGE_LINE = 40;
+
+/**
+ * Quét tài liệu từ trên xuống, ghi lại mọi ảnh kèm mốc câu gần nhất phía trước.
+ * `passages` là ngữ liệu đã biết của đề, để nhận ra đoạn không ghi "từ câu X đến câu Y".
+ */
+export function scanDocumentImages(
+  lines: ExamLine[],
+  passages: ReadonlyMap<string, string> = new Map()
+): { questions: DocumentQuestion[]; images: DocumentImage[] } {
+  const questions: DocumentQuestion[] = [];
+  const images: DocumentImage[] = [];
+  const passageKeys = Array.from(passages, ([key, text]) => ({ key, text: toPlainKey(text) }));
+  const seen = new Set<string>();
+  const seenPassages = new Set<string>();
+  let part = 0;
+  let inKey = false;
+  let keyHasParts = false;
+  let place: Omit<DocumentImage, 'src'> = { inSolution: false };
+
+  /** Lời giải có thể nằm ngay dưới từng câu: số kế tiếp chưa gặp nghĩa là đề còn tiếp tục. */
+  const isNextNo = (no: number) =>
+    no === (questions.at(-1)?.no ?? 0) + 1 && !seen.has(`${part}:${no}`);
+
+  const openQuestion = (no: number) => {
+    const id = `${part}:${no}`;
+    const solved =
+      inKey && !isNextNo(no) && (keyHasParts ? seen.has(id) : questions.some((q) => q.no === no));
+    if (solved) {
+      place = { question: questions.map((q) => q.no).lastIndexOf(no), inSolution: true };
+      return;
+    }
+    inKey = false;
+    seen.add(id);
+    questions.push({ no, text: '' });
+    place = { question: questions.length - 1, inSolution: false };
+  };
+
+  const readText = (plain: string) => {
+    const partMark = plain.length < 220 ? plain.match(PART_RE) : null;
+    if (partMark) {
+      const roman = partMark[1].toLowerCase();
+      part = { i: 1, ii: 2, iii: 3, iv: 4 }[roman] ?? Number(roman);
+      if (inKey) keyHasParts = true;
+      place = { inSolution: inKey };
+      return;
+    }
+    if (questions.length > 0 && KEY_HEADER_RE.test(plain)) {
+      inKey = true;
+      keyHasParts = false;
+      place = { ...place, inSolution: true };
+      return;
+    }
+    const range = plain.match(RANGE_RE);
+    const [from, to] = [Number(range?.[1]), Number(range?.[2])];
+    if (range && RANGE_INTRO_RE.test(plain) && to > from && (!inKey || isNextNo(from))) {
+      place = { range: { from, to, next: questions.length }, inSolution: false };
+      return;
+    }
+    const question = plain.match(QUESTION_RE);
+    if (question) openQuestion(Number(question[1]));
+    const key = toPlainKey(question ? question[2] : plain);
+    if (!question && key.length >= MIN_PASSAGE_LINE && !place.range) {
+      const passage = passageKeys.find((p) => p.text.includes(key));
+      // Lời giải có thể chép lại ngữ liệu, nên trong đó chỉ tính lần gặp đầu tiên
+      if (passage && !(inKey && seenPassages.has(passage.key))) {
+        seenPassages.add(passage.key);
+        place = { passageKey: passage.key, inSolution: false };
+        return;
+      }
+    }
+    if (FIELD_MARKERS.some(([field, re]) => field !== 'topic' && re.test(plain))) {
+      place = { ...place, inSolution: true };
+    }
+    if (place.question !== undefined && !place.inSolution) {
+      questions[place.question].text += ` ${question ? question[2] : plain}`;
+    }
+  };
+
+  lines
+    .flatMap((l) => (l.kind === 'text' ? [l.text] : l.cells.flatMap((c) => c.split('\n'))))
+    .forEach((line) => {
+      // Hình neo ở đầu đoạn "Câu 3." vẫn thuộc câu 3, nên đọc chữ của dòng trước rồi mới gán ảnh
+      const plain = stripMarks(cleanLine(line.replace(IMAGE_TOKEN, ' ').replace(/[ \t]{2,}/g, ' ')));
+      if (plain) readText(plain);
+      for (const m of line.matchAll(IMAGE_TOKEN)) images.push({ src: m[1], ...place });
+    });
+  return { questions, images };
 }
 
 /** Bản chữ của tài liệu để gửi AI chuẩn hóa; giữ token ảnh để gắn lại đúng câu. */

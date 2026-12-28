@@ -12,10 +12,6 @@ export interface ExamDraft {
   answerByAi: boolean;
   /** Nguồn ảnh chưa lưu: data URL, link, hoặc `img:N` trỏ vào tài liệu đang đọc. */
   pendingImages?: { question: string[]; passage: string[] };
-  /** Số thứ tự câu trong đề gốc, để ghép ảnh từ file Word. */
-  sourceNo?: number;
-  /** JSON đánh dấu câu có hình (hasImage). */
-  needsImage?: boolean;
   /** Nguồn của bảng Knowledge Pack: mảng knowledge_pack, hoặc trích từ các tầng của chính câu này. */
   knowledge?: 'pack' | 'extract';
 }
@@ -405,13 +401,12 @@ function toDraft(
     question: toStringList(pick(it, 'images', 'image', 'hinh_anh')),
     passage: toStringList(pick(it, 'passage_images', 'passageImages')),
   };
-  const needsImage = parseBool(pick(it, 'hasImage', 'has_image', 'co_hinh')) === true;
+  if (parseBool(pick(it, 'hasImage', 'has_image', 'co_hinh')) === true) question.hasImage = true;
+  question.sourceNo =
+    Number(pickText(it, 'number', 'no', 'num', 'stt', 'so_cau').match(/\d+/)?.[0]) || idx + 1;
   return {
     question,
     answerMissing,
-    sourceNo:
-      Number(pickText(it, 'number', 'no', 'num', 'stt', 'so_cau').match(/\d+/)?.[0]) || idx + 1,
-    ...(needsImage ? { needsImage } : {}),
     answerByAi: pick(it, 'answer_from_source', 'answerFromSource') === false,
     ...(pendingImages.question.length + pendingImages.passage.length > 0 ? { pendingImages } : {}),
   };
@@ -468,8 +463,8 @@ export function normalizeExamItems(parsed: unknown, fallbackSubject: B00Subject)
 }
 
 /** Câu có hình theo đề gốc nhưng chưa gắn ảnh nào. */
-export function isImagePending({ question: q, needsImage }: ExamDraft): boolean {
-  return Boolean(needsImage && !q.imageIds?.length && !q.passageImageIds?.length);
+export function isImagePending(q: ArenaQuestion): boolean {
+  return Boolean(q.hasImage && !q.imageIds?.length && !q.passageImageIds?.length);
 }
 
 /** Lý do câu chưa thể lưu vào ngân hàng; mảng rỗng nghĩa là hợp lệ. */

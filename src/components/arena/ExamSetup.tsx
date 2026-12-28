@@ -16,11 +16,15 @@ import type { HistoryRow } from '../../utils/examAttempts';
 import { VSAT_PARTS, formatPoints } from '../../utils/vsatScoring';
 import { SubjectBadge } from '../SubjectBadge';
 import type { ExamSet } from './AddExamPanel';
+import { DocxImageMatcher } from './DocxImageMatcher';
 
 const MAX_MINUTES = 240;
 const RECENT_ATTEMPTS = 5;
 /** Giá trị của ô chọn đề khi thi lại đúng bộ câu của một lượt cũ. */
 const RETAKE_SOURCE = '__retake__';
+
+/** Gắn ảnh tách từ file Word vào các câu của một đề đã lưu. */
+export type AttachImages = (title: string, apply: (q: ArenaQuestion) => ArenaQuestion) => void;
 
 interface ExamSetupProps {
   preset?: ArenaPreset;
@@ -28,6 +32,7 @@ interface ExamSetupProps {
   examSets: ExamSet[];
   history: HistoryRow[];
   onDeleteExam: (title: string) => void;
+  onAttachImages: AttachImages;
   onReview: (id: string) => void;
   onOpenHistory: () => void;
   /** Bài làm dở, bản lưu gần nhất đứng đầu. */
@@ -73,6 +78,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
   examSets,
   history,
   onDeleteExam,
+  onAttachImages,
   onReview,
   onOpenHistory,
   drafts,
@@ -211,6 +217,11 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
               <option value="">Rút ngẫu nhiên từ ngân hàng ({questions.length} câu)</option>
             </select>
           </label>
+          <DocxImageMatcher
+            key={deletable?.title ?? ''}
+            questions={deletable ? source : []}
+            onApply={(apply) => deletable && onAttachImages(deletable.title, apply)}
+          />
           <button
             type="button"
             disabled={!deletable}

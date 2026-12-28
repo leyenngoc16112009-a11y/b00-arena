@@ -31,7 +31,7 @@ import { scoreVsatQuestion } from '../../utils/vsatScoring';
 import type { ExamSet } from './AddExamPanel';
 import { ExamReport, type DebriefActions } from './ExamReport';
 import { ExamRunner } from './ExamRunner';
-import { ExamSetup } from './ExamSetup';
+import { ExamSetup, type AttachImages } from './ExamSetup';
 import type { QuestionActions } from './ExplanationCard';
 
 interface ExamModeProps extends QuestionActions, DebriefActions {
@@ -42,6 +42,7 @@ interface ExamModeProps extends QuestionActions, DebriefActions {
   /** Lịch sử làm bài, lượt mới nhất đứng đầu. */
   history: HistoryRow[];
   onDeleteExam: (title: string) => void;
+  onAttachImages: AttachImages;
   onSaveAttempt: (attempt: ExamAttempt) => void;
   onOpenHistory: () => void;
   onRequestSync: () => void;
@@ -66,6 +67,7 @@ export const ExamMode: React.FC<ExamModeProps> = ({
   journal,
   history,
   onDeleteExam,
+  onAttachImages,
   onSaveAttempt,
   onOpenHistory,
   onRequestSync,
@@ -219,6 +221,7 @@ export const ExamMode: React.FC<ExamModeProps> = ({
       examSets={examSets}
       history={history}
       onDeleteExam={onDeleteExam}
+      onAttachImages={onAttachImages}
       onReview={setReviewId}
       onOpenHistory={onOpenHistory}
       drafts={drafts}

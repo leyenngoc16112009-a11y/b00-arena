@@ -431,6 +431,10 @@ export interface ArenaQuestion {
   /** Id ảnh trong IndexedDB (utils/examImages). */
   imageIds?: string[];
   passageImageIds?: string[];
+  /** Đề gốc có hình ở câu này, để ghép ảnh từ file Word. */
+  hasImage?: boolean;
+  /** Số thứ tự câu in trong đề gốc. */
+  sourceNo?: number;
   /** Dạng ghép nối: phương án nhiễu ở Cột II, đánh số tiếp sau `pairs`. */
   extraRights?: string[];
   /** Thứ tự a–f của Cột II trong đề gốc; không có thì xáo theo id câu. */

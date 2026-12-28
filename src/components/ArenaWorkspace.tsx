@@ -12,7 +12,8 @@ import type {
 import type { ArenaPreset } from '../data/arenaPresets';
 import { buildErrorLogInput } from '../utils/arenaGrading';
 import { buildHistoryRows } from '../utils/examAttempts';
-import { sortByImportOrder } from '../utils/examImportFiles';
+import { deleteExamImages } from '../utils/examImages';
+import { collectImageIds, sortByImportOrder } from '../utils/examImportFiles';
 import { loadExamSession, loadReviewSpot } from '../utils/examSession';
 import type { PlannerLink } from '../utils/studyPlanner';
 import { getDefaultVsatMinutes } from '../utils/vsatScoring';
@@ -21,6 +22,7 @@ import type { QuestionActions } from './arena/ExplanationCard';
 import { ExamHistory } from './arena/ExamHistory';
 import { ExamMode } from './arena/ExamMode';
 import type { DebriefActions } from './arena/ExamReport';
+import type { AttachImages } from './arena/ExamSetup';
 import { StudyMode } from './arena/StudyMode';
 
 type ArenaView = 'practice' | 'exam' | 'add';
@@ -146,6 +148,20 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
     onSectionChange('arena');
   };
 
+  /** Lưu lại trọn đề với ảnh mới gắn, nhờ vậy Cloud Sync nhận ra đề vừa đổi. */
+  const attachExamImages: AttachImages = (title, apply) => {
+    const set = examSets.find((s) => s.title === title);
+    if (!set) return;
+    const { count: _count, ...meta } = set;
+    const before = questions.filter((q) => q.examTitle === title);
+    const after = before.map(apply);
+    const inUse = collectImageIds([...questions.filter((q) => q.examTitle !== title), ...after]);
+    const dropped = [...collectImageIds(before)].filter((id) => !inUse.has(id));
+    void deleteExamImages(dropped).catch(() => undefined);
+    onSaveExam(after, meta);
+    onNotify(`Đã gắn ảnh vào "${title}". Ảnh sẽ lên Cloud ở lượt đồng bộ kế tiếp.`);
+  };
+
   const actions: QuestionActions = {
     loggedIds,
     onNotify,
@@ -241,6 +257,7 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
           journal={journal}
           history={history}
           onDeleteExam={onDeleteExam}
+          onAttachImages={attachExamImages}
           onSaveAttempt={onSaveAttempt}
           onOpenHistory={() => onSectionChange('history')}
           onRequestSync={onRequestSync}

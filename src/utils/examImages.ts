@@ -34,9 +34,12 @@ const MAX_IMAGE_BYTES = (300 * 1024 * 3) / 4;
 const MAX_IMAGE_WIDTH = 1000;
 const JPEG_QUALITY = 0.75;
 
-/** Thu nhỏ ảnh quá nặng thành JPEG; ảnh nhẹ hoặc trình duyệt không vẽ được thì giữ nguyên. */
-export async function compressExamImage(blob: Blob): Promise<Blob> {
-  if (blob.size <= MAX_IMAGE_BYTES) return blob;
+/**
+ * Thu nhỏ ảnh quá nặng thành JPEG; ảnh nhẹ hoặc trình duyệt không vẽ được thì giữ nguyên.
+ * `always`: nén cả ảnh nhẹ, chỉ giữ bản gốc khi nó vừa khổ và còn nhẹ hơn bản JPEG.
+ */
+export async function compressExamImage(blob: Blob, always = false): Promise<Blob> {
+  if (!always && blob.size <= MAX_IMAGE_BYTES) return blob;
   const url = URL.createObjectURL(blob);
   try {
     const img = new Image();
@@ -55,7 +58,8 @@ export async function compressExamImage(blob: Blob): Promise<Blob> {
     const small = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY)
     );
-    return small && small.size < blob.size ? small : blob;
+    const oversized = always && scale < 1;
+    return small && (oversized || small.size < blob.size) ? small : blob;
   } catch {
     return blob;
   } finally {
@@ -76,8 +80,12 @@ export async function putExamImage(id: string, blob: Blob): Promise<void> {
   storedListeners.forEach((listener) => listener(id));
 }
 
+export function createExamImageId(): string {
+  return `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export async function saveExamImage(blob: Blob): Promise<string> {
-  const id = `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const id = createExamImageId();
   const compact = await compressExamImage(blob);
   await withStore('readwrite', (store) => void store.put(compact, id));
   return id;

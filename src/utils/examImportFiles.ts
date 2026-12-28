@@ -1,9 +1,9 @@
 /** Phần nhập đề chỉ chạy trên trình duyệt: gắn ảnh vào câu, đoán môn. */
 import type { ArenaQuestion, B00Subject } from '../types/b00';
 import { loadExamImage, saveExamImageFromSource } from './examImages';
-import { isImagePending, type ExamDraft } from './examImport';
+import type { ExamDraft } from './examImport';
 import { normalizeSearchText } from './textHelpers';
-import { extractImages, type QuestionFigureSource } from './vsatTextParser';
+import { extractImages } from './vsatTextParser';
 
 const SUBJECT_IN_NAME: [B00Subject, RegExp][] = [
   ['Toán học', /\btoan\b|math/],
@@ -97,56 +97,6 @@ export async function attachDraftImages(
     });
   }
   return { drafts: out, failed: failed.size };
-}
-
-function getWords(text: string): Set<string> {
-  return new Set(normalizeSearchText(text).match(/[a-z0-9]{2,}/g) ?? []);
-}
-
-function getDraftWords({ question: q }: ExamDraft): Set<string> {
-  return getWords(
-    [
-      q.question,
-      ...(q.options ?? []),
-      ...(q.statements ?? []).map((s) => s.text),
-      ...(q.pairs ?? []).flatMap((p) => [p.left, p.right]),
-    ].join(' ')
-  );
-}
-
-/**
- * Tìm câu trong file Word ứng với từng câu đang thiếu ảnh. Khớp theo số thứ tự; đề đánh số lại
- * ở mỗi phần thì có nhiều câu cùng số, khi đó chọn câu giống nội dung nhất. Bản xem trước có
- * nhiều đề thì chỉ ghép cho đề giống file Word nhất.
- */
-export function matchDocumentFigures(
-  drafts: ExamDraft[],
-  figures: QuestionFigureSource[]
-): Map<string, QuestionFigureSource> {
-  const sources = figures.map((figure) => ({ figure, words: getWords(figure.text) }));
-  const batches = new Map<string, { score: number; hits: [string, QuestionFigureSource][] }>();
-  drafts.filter(isImagePending).forEach((d) => {
-    const no = d.sourceNo ?? 0;
-    const sameNo = sources.filter((s) => s.figure.no === no);
-    const candidates = sameNo.length > 0 ? sameNo : sources.slice(no - 1, no);
-    const words = getDraftWords(d);
-    const best = candidates
-      .map((s) => ({
-        figure: s.figure,
-        score: [...words].filter((w) => s.words.has(w)).length / Math.max(1, words.size),
-      }))
-      .sort((a, b) => b.score - a.score)[0];
-    if (!best) return;
-    const key = d.question.id.replace(/_\d+$/, '');
-    const batch = batches.get(key) ?? { score: 0, hits: [] };
-    batch.score += best.score;
-    batch.hits.push([d.question.id, best.figure]);
-    batches.set(key, batch);
-  });
-  const [closest] = [...batches.values()].sort(
-    (a, b) => b.score / b.hits.length - a.score / a.hits.length
-  );
-  return new Map(closest?.hits ?? []);
 }
 
 export function collectImageIds(questions: ArenaQuestion[]): Set<string> {

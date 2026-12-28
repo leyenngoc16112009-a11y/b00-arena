@@ -52,13 +52,13 @@ import {
   attachDraftImages,
   collectImageIds,
   guessExamSubject,
-  matchDocumentFigures,
 } from '../../utils/examImportFiles';
 import type { GeminiPart } from '../../utils/geminiClient';
 import { copyTextSafe } from '../../utils/textHelpers';
 import { getDefaultVsatMinutes } from '../../utils/vsatScoring';
-import { examLinesToText, parseExamLines, readQuestionFigures } from '../../utils/vsatTextParser';
+import { examLinesToText, parseExamLines } from '../../utils/vsatTextParser';
 import { SubjectBadge } from '../SubjectBadge';
+import { DocxImageMatcher } from './DocxImageMatcher';
 import { DraftEditor } from './DraftEditor';
 import { KnowledgePackPanel, type HubTarget } from './KnowledgePackPanel';
 
@@ -243,8 +243,6 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
   const [jsonText, setJsonText] = useState('');
   const [rawText, setRawText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState('');
-  const [matching, setMatching] = useState(false);
-  const [matchNote, setMatchNote] = useState('');
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -273,7 +271,6 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
     const { key } = draftState;
     setDraftStore((prev) => ({ active: '', list: prev.list.filter((d) => d.key !== key) }));
     dropSource(key);
-    setMatchNote('');
   };
 
   /** Bỏ ghi chú của các file không tách được câu nào ở lần nạp trước. */
@@ -537,7 +534,6 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
 
   const importJson = async (files: { name: string; text: string }[]) => {
     setError('');
-    setMatchNote('');
     try {
       const packs = parseExamPacks(files, pickSubject);
       if (packs.every((p) => p.drafts.length === 0 && p.knowledge.length === 0)) {
@@ -605,74 +601,15 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
     );
   };
 
-  /** Lấy ảnh trong file Word gốc gắn vào các câu JSON đánh dấu hasImage, theo số thứ tự câu. */
-  const attachDocxImages = async (file: File) => {
-    setMatching(true);
-    setMatchNote('');
-    try {
-      const doc = await readDocx(file);
-      const figures = readQuestionFigures(doc.lines);
-      const matches = matchDocumentFigures(drafts, figures);
-      const { drafts: withImages, failed } = await attachDraftImages(
-        drafts.flatMap((d) => {
-          const figure = matches.get(d.question.id);
-          return figure && figure.images.length + figure.passageImages.length > 0
-            ? [{ ...d, pendingImages: { question: figure.images, passage: figure.passageImages } }]
-            : [];
-        }),
-        doc.images,
-        new Map()
-      );
-      const found = new Map(withImages.map((d) => [d.question.id, d.question]));
-      const passages = new Map(
-        withImages.flatMap(({ question: q }) =>
-          q.passageGroup && q.passageImageIds ? [[q.passageGroup, q.passageImageIds] as const] : []
-        )
-      );
-      const fill = (d: ExamDraft): ExamDraft => {
-        const got = found.get(d.question.id);
-        const passageImageIds =
-          got?.passageImageIds ??
-          d.question.passageImageIds ??
-          passages.get(d.question.passageGroup ?? '');
-        if (!got && passageImageIds === d.question.passageImageIds) return d;
-        return {
-          ...d,
-          question: {
-            ...d.question,
-            ...(got?.imageIds ? { imageIds: got.imageIds } : {}),
-            ...(passageImageIds ? { passageImageIds } : {}),
-          },
-        };
-      };
-      const next = drafts.map(fill);
-      setDraft((prev) => ({ ...prev, drafts: prev.drafts.map(fill) }));
-
-      const used = new Set(matches.values());
-      const extra = figures.filter((f) => f.images.length > 0 && !used.has(f)).map((f) => f.no);
-      const left = next.flatMap((d, i) => (isImagePending(d) ? [i + 1] : []));
-      const done = drafts.filter(isImagePending).length - left.length;
-      setMatchNote(
-        [
-          figures.length === 0
-            ? `Không tìm thấy "Câu 1", "Câu 2"... trong "${file.name}".`
-            : `Đã ghép ảnh cho ${done} câu từ "${file.name}".`,
-          left.length > 0 && `Chưa có ảnh: câu ${left.join(', ')}. Mở câu đó để gắn hình bằng tay.`,
-          extra.length > 0 &&
-            matches.size > 0 &&
-            `File Word còn ảnh ở câu ${extra.join(', ')} mà JSON không đánh dấu có hình.`,
-          doc.unsupportedImages > 0 &&
-            `${doc.unsupportedImages} hình WMF/EMF không hiển thị được trên web, hãy chụp lại rồi gắn tay.`,
-          failed > 0 && `${failed} ảnh không lưu được, bộ nhớ trình duyệt có thể đã đầy.`,
-        ]
-          .filter(Boolean)
-          .join(' ')
-      );
-    } catch (err: unknown) {
-      setMatchNote(err instanceof Error ? err.message : 'Không đọc được file Word.');
-    } finally {
-      setMatching(false);
-    }
+  /** Gắn ảnh tách từ file Word gốc vào đề đang xem trước. */
+  const attachDocxImages = (apply: (q: ArenaQuestion) => ArenaQuestion) => {
+    const next = drafts.map((d) => ({ ...d, question: apply(d.question) }));
+    discardImages(drafts, next);
+    setDraft((prev) => ({
+      ...prev,
+      drafts: prev.drafts.map((d) => ({ ...d, question: apply(d.question) })),
+    }));
+    onNotify('Đã gắn ảnh vào bản xem trước. Bấm Lưu để lưu đề và đồng bộ.');
   };
 
   /** Tên chung cho nội dung dán không ghi tên đề; đánh số để không đè lên đề đã lưu. */
@@ -751,7 +688,7 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
   const chosen = knowledge.filter(
     (it) => !duplicates.has(it.id) && (picks[it.id] ?? !(it.questionId && it.kind === 'theory'))
   );
-  const pendingImageNos = drafts.flatMap((d, i) => (isImagePending(d) ? [i + 1] : []));
+  const pendingImageNos = drafts.flatMap((d, i) => (isImagePending(d.question) ? [i + 1] : []));
 
   const saveKnowledge = (): string => {
     if (chosen.length === 0) return '';
@@ -804,7 +741,6 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
         packItems: [],
       }));
       dropSource(draftState.key);
-      setMatchNote('');
     } else closeDraft();
     onNotify(
       `Đã lưu ${valid.length} câu vào "${name}".${added}${rest.length > 0 ? ` Còn ${rest.length} câu cần sửa.` : ''}`
@@ -822,7 +758,7 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
         setDraft((prev) => ({ ...prev, targets: { ...prev.targets, [id]: target } }))
       }
       saveLabel={drafts.length > 0 ? 'Lưu Đề & Nạp Kiến Thức Đã Chọn' : 'Nạp Kiến Thức Đã Chọn'}
-      canSave={drafts.length > 0 ? valid.length > 0 && !overflow && !matching : chosen.length > 0}
+      canSave={drafts.length > 0 ? valid.length > 0 && !overflow : chosen.length > 0}
       onSave={save}
       onDiscard={drafts.length > 0 ? undefined : closeDraft}
     />
@@ -1085,11 +1021,7 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
                 key={d.key}
                 type="button"
                 aria-pressed={d.key === draftState.key}
-                disabled={matching}
-                onClick={() => {
-                  setDraftStore((prev) => ({ ...prev, active: d.key }));
-                  setMatchNote('');
-                }}
+                onClick={() => setDraftStore((prev) => ({ ...prev, active: d.key }))}
                 className={`nb-btn px-4 text-sm ${
                   d.key === draftState.key ? 'nb-btn-yellow' : 'nb-btn-soft'
                 }`}
@@ -1192,42 +1124,24 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
                 Ngân hàng chỉ còn chỗ cho {slots} câu. Hãy xóa bớt đề cũ hoặc bỏ bớt câu.
               </p>
             )}
-            {pendingImageNos.length > 0 && (
-              <div className="flex flex-wrap items-center gap-3">
-                <label
-                  className={`nb-btn nb-btn-soft px-3 text-sm min-h-[44px] focus-within:outline-2 focus-within:outline-primary-ink ${
-                    matching ? 'opacity-60' : ''
-                  }`}
-                >
-                  {matching && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-                  📎 Ghép ảnh từ file .docx gốc
-                  <input
-                    type="file"
-                    accept=".docx"
-                    disabled={matching}
-                    className="sr-only"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (file) void attachDocxImages(file);
-                    }}
-                  />
-                </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <DocxImageMatcher
+                key={draftState.key}
+                questions={drafts.map((d) => d.question)}
+                note="Đề này chưa lưu: ảnh được gắn ngay, còn đồng bộ chạy khi bạn bấm Lưu đề."
+                onApply={attachDocxImages}
+              />
+              {pendingImageNos.length > 0 && (
                 <span className="text-sm text-ink-muted">
                   {pendingImageNos.length} câu có hình chưa ghép ảnh: câu {pendingImageNos.join(', ')}.
                 </span>
-              </div>
-            )}
-            {matchNote && (
-              <p role="status" className="text-sm">
-                {matchNote}
-              </p>
-            )}
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               {knowledge.length === 0 && (
                 <button
                   type="button"
-                  disabled={valid.length === 0 || overflow || matching}
+                  disabled={valid.length === 0 || overflow}
                   onClick={save}
                   className="nb-btn nb-btn-primary px-5 text-sm disabled:opacity-50"
                 >
