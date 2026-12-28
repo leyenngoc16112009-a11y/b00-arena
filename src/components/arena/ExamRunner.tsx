@@ -1,10 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Clock, Eye, EyeOff, Flag } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock, Eye, EyeOff, Flag, Pause, Play } from 'lucide-react';
 import type { ArenaAnswer, ArenaQuestion, ExamSession } from '../../types/b00';
 import { getSubjectCardTone } from '../../data/arenaPresets';
-import { countAnsweredParts, countRequiredParts } from '../../utils/arenaGrading';
+import {
+  countAnsweredParts,
+  countRequiredParts,
+  getIncompleteNotice,
+  gradeQuestion,
+} from '../../utils/arenaGrading';
 import { buildPartGroups, formatTimer, getPassageRange } from '../../utils/arenaHelpers';
+import { resumeClock } from '../../utils/examDrafts';
+import { VSAT_POINTS_PER_QUESTION, formatPoints, scoreVsatQuestion } from '../../utils/vsatScoring';
 import { SubjectBadge } from '../SubjectBadge';
+import { ExplanationCard, type QuestionActions } from './ExplanationCard';
 import { PassageBlock, QuestionAnswerForm } from './QuestionAnswerForm';
 import { QuestionPalette, type PaletteStatus } from './QuestionPalette';
 
@@ -17,6 +25,9 @@ interface ExamRunnerProps {
   byId: Map<string, ArenaQuestion>;
   onChange: React.Dispatch<React.SetStateAction<ExamSession | null>>;
   onFinish: (final: ExamSession) => void;
+  /** Dừng đồng hồ, lưu nháp và thoát về màn chọn đề. */
+  onPause: (current: ExamSession) => void;
+  actions: QuestionActions;
 }
 
 function addSeconds(s: ExamSession, id: string, seconds: number): ExamSession {
@@ -25,10 +36,18 @@ function addSeconds(s: ExamSession, id: string, seconds: number): ExamSession {
 }
 
 /** Phòng thi: câu hỏi bên trái, bảng câu hỏi bên phải, đồng hồ và nút nộp cố định phía trên. */
-export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange, onFinish }) => {
+export const ExamRunner: React.FC<ExamRunnerProps> = ({
+  session,
+  byId,
+  onChange,
+  onFinish,
+  onPause,
+  actions,
+}) => {
   const [now, setNow] = useState(Date.now);
   const enteredAtRef = useRef(Date.now());
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const articleRef = useRef<HTMLElement | null>(null);
 
   const timed = session.timed !== false;
   const total = session.questionIds.length;
@@ -43,7 +62,8 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange,
   const passageRange = getPassageRange(list, idx);
   const hasPassage = Boolean(question?.passage || question?.passageImageIds?.length);
 
-  const remaining = Math.max(0, Math.ceil((session.deadline - now) / 1000));
+  const { pausedAt } = session;
+  const remaining = Math.max(0, Math.ceil((session.deadline - (pausedAt ?? now)) / 1000));
   const spent =
     Object.values(session.secondsById).reduce((sum, s) => sum + s, 0) +
     Math.max(0, Math.floor((now - enteredAtRef.current) / 1000));
@@ -55,11 +75,11 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange,
 
   /** Số giây trọn vẹn đã ở câu hiện tại kể từ lần ghi trước; phần lẻ giữ cho lần sau. */
   const takeElapsed = useCallback(() => {
-    const at = Math.min(Date.now(), session.deadline);
+    const at = Math.min(pausedAt ?? Date.now(), session.deadline);
     const seconds = Math.max(0, Math.floor((at - enteredAtRef.current) / 1000));
     enteredAtRef.current += seconds * 1000;
     return seconds;
-  }, [session.deadline]);
+  }, [session.deadline, pausedAt]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -73,18 +93,67 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange,
     if (timed && remaining === 0) onFinish(session);
   }, [timed, remaining, session, onFinish]);
 
-  const goTo = (next: number) =>
-    onChange({ ...addSeconds(session, id, takeElapsed()), currentIdx: next });
+  /** Bài đang làm với thời gian đã chốt tới lúc này. */
+  const settle = () => addSeconds(session, id, takeElapsed());
+
+  /** Như `settle`, đồng thời cho đồng hồ chạy lại nếu đang tạm dừng để đọc lời giải. */
+  const settleRunning = () => {
+    const settled = settle();
+    if (!pausedAt) return settled;
+    enteredAtRef.current = Date.now();
+    setNow(Date.now());
+    return resumeClock(settled);
+  };
+
+  const goTo = (next: number) => {
+    onChange({ ...settleRunning(), currentIdx: next });
+    // Vừa đọc xong lời giải dài thì trang đang cuộn sâu, đưa về đầu câu mới
+    if (checked && (articleRef.current?.getBoundingClientRect().top ?? 0) < 0) {
+      articleRef.current?.scrollIntoView({ block: 'start' });
+    }
+  };
+
+  const answer = session.answers[id];
+  const checked = session.checked?.includes(id) ?? false;
+  const result = useMemo(
+    () => (checked && question ? gradeQuestion(question, answer) : null),
+    [checked, question, answer]
+  );
+  // Đồng hồ nhảy mỗi nửa giây; giữ nguyên phần lời giải để không dựng lại công thức
+  const explanation = useMemo(
+    () =>
+      result &&
+      question && (
+        <ExplanationCard question={question} detail={result.detail} inExam {...actions} />
+      ),
+    [result, question, actions]
+  );
+
+  const checkCurrent = () => {
+    if (!question || checked) return;
+    const notice = getIncompleteNotice(question, answer);
+    if (notice) {
+      actions.onNotify(notice);
+      return;
+    }
+    onChange({ ...session, checked: [...(session.checked ?? []), id] });
+  };
+
+  const toggleClock = () =>
+    onChange(pausedAt ? settleRunning() : { ...settle(), pausedAt: Date.now() });
 
   const statuses = list.map((q, i): PaletteStatus => {
     if (!q) return 'blank';
+    if (session.checked?.includes(q.id)) {
+      return gradeQuestion(q, session.answers[q.id]).correct ? 'correct' : 'wrong';
+    }
     const parts = countAnsweredParts(q, session.answers[session.questionIds[i]]);
     return parts === 0 ? 'todo' : parts < countRequiredParts(q) ? 'partial' : 'answered';
   });
   const countOf = (status: PaletteStatus) => statuses.filter((s) => s === status).length;
   const todo = countOf('todo');
   const partial = countOf('partial');
-  const answered = countOf('answered');
+  const answered = countOf('answered') + countOf('correct') + countOf('wrong');
   const firstOpen = statuses.findIndex((s) => s === 'todo' || s === 'partial');
   const flagged = session.flagged.includes(id);
   const urgent = timed && remaining <= URGENT_SEC;
@@ -121,7 +190,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange,
             <div className="h-full bg-success" style={{ width: `${(answered / total) * 100}%` }} />
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {timed ? (
             <span
               role="timer"
@@ -132,7 +201,11 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange,
             >
               <Clock className="w-4 h-4" aria-hidden="true" />
               {formatTimer(remaining)}
-              {urgent && <span className="max-sm:sr-only font-sans text-xs">sắp hết giờ</span>}
+              {pausedAt ? (
+                <span className="font-sans text-xs">tạm dừng</span>
+              ) : (
+                urgent && <span className="max-sm:sr-only font-sans text-xs">sắp hết giờ</span>
+              )}
             </span>
           ) : (
             <button
@@ -151,6 +224,14 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange,
           )}
           <button
             type="button"
+            onClick={() => onPause(settle())}
+            className="nb-btn nb-btn-soft px-3 text-sm"
+          >
+            <span aria-hidden="true">⏸️</span>
+            Dừng &amp; Lưu bài
+          </button>
+          <button
+            type="button"
             onClick={() => dialogRef.current?.showModal()}
             className="nb-btn nb-btn-primary px-4 sm:px-5 text-sm"
           >
@@ -161,7 +242,8 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange,
 
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_196px] lg:grid-cols-[minmax(0,1fr)_272px] gap-4 lg:gap-5 items-start">
         <article
-          className={`nb-card ${question ? getSubjectCardTone(question.subject) : ''} p-4 sm:p-6 space-y-5`}
+          ref={articleRef}
+          className={`scroll-mt-[150px] nb-card ${question ? getSubjectCardTone(question.subject) : ''} p-4 sm:p-6 space-y-5`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line">
             <h1 className="text-base font-bold">
@@ -214,7 +296,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange,
                 onChange={(answer: ArenaAnswer) =>
                   onChange({ ...session, answers: { ...session.answers, [id]: answer } })
                 }
-                revealed={false}
+                revealed={checked}
                 hidePassage
                 scoring="vsat"
               />
@@ -223,7 +305,36 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange,
             <p className="text-sm text-ink-muted">Câu này đã bị xóa khỏi ngân hàng đề.</p>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-[auto_1fr_auto] gap-2 pt-4 border-t border-line">
+          {question && result && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <CheckResult
+                  correct={result.correct}
+                  points={scoreVsatQuestion(question, answer)}
+                  detail={result.detail}
+                  note={
+                    question.format === 'match' && question.pairs?.length
+                      ? `mỗi cặp đúng ${formatPoints(VSAT_POINTS_PER_QUESTION / question.pairs.length)}đ`
+                      : ''
+                  }
+                />
+                {timed && (
+                  <button
+                    type="button"
+                    aria-pressed={pausedAt !== undefined}
+                    onClick={toggleClock}
+                    className="nb-btn nb-btn-soft px-3 text-sm"
+                  >
+                    {pausedAt ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+                    {pausedAt ? 'Chạy tiếp đồng hồ' : 'Tạm dừng đồng hồ để đọc'}
+                  </button>
+                )}
+              </div>
+              {explanation}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 lg:grid-cols-[auto_1fr_auto] gap-2 pt-4 border-t border-line">
             <button
               type="button"
               disabled={idx === 0}
@@ -233,24 +344,36 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange,
               <ArrowLeft className="w-4 h-4" />
               Câu trước
             </button>
-            <button
-              type="button"
-              aria-pressed={flagged}
-              onClick={() =>
-                onChange({
-                  ...session,
-                  flagged: flagged
-                    ? session.flagged.filter((f) => f !== id)
-                    : [...session.flagged, id],
-                })
-              }
-              className={`nb-btn px-3 text-sm justify-self-center max-sm:order-last max-sm:col-span-2 max-sm:w-full ${
-                flagged ? '!bg-warn-soft !border-warn !text-warn-ink' : 'nb-btn-soft'
-              }`}
-            >
-              <Flag className="w-4 h-4" />
-              {flagged ? 'Đã cắm cờ, bấm để gỡ' : 'Cắm cờ xem lại'}
-            </button>
+            <div className="flex flex-wrap justify-center gap-2 max-lg:order-last max-lg:col-span-2 max-lg:[&>button]:flex-1 [&>button]:whitespace-nowrap">
+              {session.allowCheck && question && !checked && (
+                <button
+                  type="button"
+                  onClick={checkCurrent}
+                  className="nb-btn nb-btn-yellow px-3 text-sm"
+                >
+                  <span aria-hidden="true">✅</span>
+                  Kiểm tra câu này
+                </button>
+              )}
+              <button
+                type="button"
+                aria-pressed={flagged}
+                onClick={() =>
+                  onChange({
+                    ...session,
+                    flagged: flagged
+                      ? session.flagged.filter((f) => f !== id)
+                      : [...session.flagged, id],
+                  })
+                }
+                className={`nb-btn px-3 text-sm ${
+                  flagged ? '!bg-warn-soft !border-warn !text-warn-ink' : 'nb-btn-soft'
+                }`}
+              >
+                <Flag className="w-4 h-4" />
+                {flagged ? 'Đã cắm cờ, bấm để gỡ' : 'Cắm cờ xem lại'}
+              </button>
+            </div>
             <button
               type="button"
               disabled={idx === total - 1}
@@ -337,7 +460,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange,
           </button>
           <button
             type="button"
-            onClick={() => onFinish(addSeconds(session, id, takeElapsed()))}
+            onClick={() => onFinish(settleRunning())}
             className="nb-btn nb-btn-primary px-4 text-sm"
           >
             Nộp bài
@@ -347,3 +470,28 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({ session, byId, onChange,
     </div>
   );
 };
+
+const CheckResult: React.FC<{
+  correct: boolean;
+  points: number;
+  detail: string;
+  note: string;
+}> = ({ correct, points, detail, note }) => (
+  <p
+    role="status"
+    className={`flex-1 basis-60 px-4 py-3 rounded-lg border text-base font-bold ${
+      correct
+        ? 'bg-success-soft border-success text-success-ink'
+        : 'bg-danger-soft border-danger text-danger-ink'
+    }`}
+  >
+    {correct ? '✓ Chính xác' : '✕ Chưa trọn điểm'}:{' '}
+    <span className="font-mono tabular-nums">
+      {formatPoints(points)}/{VSAT_POINTS_PER_QUESTION}đ
+    </span>
+    <span className="block text-sm font-normal">
+      {detail}
+      {note && ` (${note})`}. Đáp án câu này đã khóa.
+    </span>
+  </p>
+);

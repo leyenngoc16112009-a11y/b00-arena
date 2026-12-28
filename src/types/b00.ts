@@ -464,6 +464,40 @@ export interface ExamSession {
   /** false: tự luyện, không đếm ngược và không tự nộp. Bài cũ không có trường này là có bấm giờ. */
   timed?: boolean;
   hideClock?: boolean;
+  /** Khóa bản nháp của đề; bài mở từ bản cũ không có. */
+  examId?: string;
+  /** Cho xem đáp án ngay từng câu. */
+  allowCheck?: boolean;
+  /** Câu đã xem đáp án, không sửa được nữa. */
+  checked?: string[];
+  /** Đồng hồ đếm ngược đang tạm dừng từ mốc này để đọc lời giải. */
+  pausedAt?: number;
+}
+
+/** Bài làm dở đã lưu, đủ để làm tiếp ở máy này hoặc máy khác. */
+export interface ExamDraft {
+  examId: string;
+  title: string;
+  mode: 'timed' | 'untimed';
+  /** null khi không bấm giờ. */
+  remainingSeconds: number | null;
+  elapsedSeconds: number;
+  questionIds: string[];
+  userAnswers: Record<string, ArenaAnswer>;
+  flaggedIds: string[];
+  checkedQuestionIds: string[];
+  currentQuestionIndex: number;
+  secondsById: Record<string, number>;
+  allowCheck: boolean;
+  /** ISO 8601 theo giờ UTC+7. */
+  updatedAt: string;
+}
+
+export interface ExamDraftState {
+  /** Mỗi đề một bản, bản lưu gần nhất đứng đầu. */
+  items: ExamDraft[];
+  /** examId -> thời điểm nộp bài hoặc xóa nháp. */
+  removed: Record<string, number>;
 }
 
 /** Một bộ đề đã nạp. Câu hỏi nằm trong ngân hàng, nối qua `ArenaQuestion.examTitle`. */

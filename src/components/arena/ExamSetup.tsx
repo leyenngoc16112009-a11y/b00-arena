@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { History, Hourglass, Play, Timer } from 'lucide-react';
-import type { ArenaQuestion } from '../../types/b00';
+import type { ArenaQuestion, ExamDraft } from '../../types/b00';
 import {
   FORMAT_FILTERS,
   FORMAT_LABELS,
@@ -11,6 +11,7 @@ import {
 } from '../../data/arenaPresets';
 import { formatTimer } from '../../utils/arenaHelpers';
 import { formatVnDateTime } from '../../utils/dateFormat';
+import { BANK_EXAM_ID, countDraftAnswered } from '../../utils/examDrafts';
 import type { HistoryRow } from '../../utils/examAttempts';
 import { VSAT_PARTS, formatPoints } from '../../utils/vsatScoring';
 import { SubjectBadge } from '../SubjectBadge';
@@ -29,8 +30,32 @@ interface ExamSetupProps {
   onDeleteExam: (title: string) => void;
   onReview: (id: string) => void;
   onOpenHistory: () => void;
-  /** minutes = null: tự luyện, không bấm giờ. */
-  onStart: (picked: ArenaQuestion[], title: string, minutes: number | null) => void;
+  /** Bài làm dở, bản lưu gần nhất đứng đầu. */
+  drafts: ExamDraft[];
+  /** Mở sẵn đề của bản nháp này. */
+  focusDraftId?: string;
+  onResume: (draft: ExamDraft) => void;
+  /** Bản nháp cũ của cùng đề bị thay thế. */
+  onStart: (exam: ExamStart) => void;
+}
+
+export interface ExamStart {
+  examId: string;
+  picked: ArenaQuestion[];
+  title: string;
+  /** null: tự luyện, không bấm giờ. */
+  minutes: number | null;
+  allowCheck: boolean;
+}
+
+function getSetId(set: ExamSet): string {
+  return set.id ?? `title:${set.title}`;
+}
+
+function describeDraftClock(draft: ExamDraft): string {
+  return draft.remainingSeconds === null
+    ? `Đã làm ${formatTimer(draft.elapsedSeconds)}`
+    : `Còn ${formatTimer(draft.remainingSeconds)}`;
 }
 
 function shuffle<T>(list: T[]): T[] {
@@ -50,16 +75,19 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
   onDeleteExam,
   onReview,
   onOpenHistory,
+  drafts,
+  focusDraftId,
+  onResume,
   onStart,
 }) => {
   // Vào từ checklist có sẵn môn/dạng thì rút từ ngân hàng, còn lại mở đề mới nạp nhất
-  const [pickedTitle, setExamTitle] = useState(
-    preset?.retake
-      ? RETAKE_SOURCE
-      : preset
-        ? (preset.examTitle ?? '')
-        : (examSets[0]?.title ?? '')
-  );
+  const [pickedTitle, setExamTitle] = useState(() => {
+    const focused = examSets.find((s) => getSetId(s) === focusDraftId);
+    if (focused) return focused.title;
+    if (focusDraftId === BANK_EXAM_ID) return '';
+    if (preset?.retake) return RETAKE_SOURCE;
+    return preset ? (preset.examTitle ?? '') : (examSets[0]?.title ?? '');
+  });
   // Đề đang chọn có thể vừa bị xóa, ở đây hoặc trên máy khác
   const examTitle =
     !pickedTitle ||
@@ -68,16 +96,26 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
       ? pickedTitle
       : (examSets[0]?.title ?? '');
   const deleteDialogRef = useRef<HTMLDialogElement>(null);
+  const restartDialogRef = useRef<HTMLDialogElement>(null);
   const [subject, setSubject] = useState<SubjectFilter>(preset?.subject ?? 'Tất cả');
   const [format, setFormat] = useState<FormatFilter>(preset?.format ?? 'Tất cả');
   const [countInput, setCountInput] = useState('');
-  const [timed, setTimed] = useState(true);
+  // Đề đang làm dở thì mở sẵn chế độ của bài đó, để làm lại từ đầu không bị đổi chế độ
+  const focusDraft = drafts.find((d) => d.examId === focusDraftId);
+  const [timed, setTimed] = useState(focusDraft?.mode !== 'untimed');
   const [minutesInput, setMinutesInput] = useState('');
+  const [checkWhenTimed, setCheckWhenTimed] = useState(
+    focusDraft?.mode === 'timed' && focusDraft.allowCheck
+  );
+  const [checkWhenUntimed, setCheckWhenUntimed] = useState(
+    focusDraft?.mode !== 'untimed' || focusDraft.allowCheck
+  );
+  const allowCheck = timed ? checkWhenTimed : checkWhenUntimed;
 
+  const byId = useMemo(() => new Map(questions.map((q) => [q.id, q])), [questions]);
   const retakeQuestions = useMemo(() => {
-    const byId = new Map(questions.map((q) => [q.id, q]));
     return (preset?.retake?.questionIds ?? []).flatMap((id) => byId.get(id) ?? []);
-  }, [preset, questions]);
+  }, [preset, byId]);
   const retake = examTitle === RETAKE_SOURCE ? preset?.retake : undefined;
   const sourceTitle = retake ? retake.title : examTitle;
   const source = retake
@@ -91,6 +129,15 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
         (s.count === source.length && source.every((q) => q.examTitle === sourceTitle)))
   );
   const deletable = retake ? undefined : examSet;
+  const examId = examSet
+    ? getSetId(examSet)
+    : retake
+      ? `retake:${retake.title}`
+      : BANK_EXAM_ID;
+  // Đề của bản nháp có thể chưa tải về máy này hoặc đã bị xóa
+  const usableDrafts = drafts.filter((d) => d.questionIds.some((id) => byId.has(id)));
+  const draft = usableDrafts.find((d) => d.examId === examId);
+  const otherDrafts = usableDrafts.filter((d) => d !== draft);
   const fixedOrder = Boolean(retake || examSet);
   const pool = source.filter(
     (q) =>
@@ -111,13 +158,13 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
     const keepOrder = fixedOrder && count === pool.length;
     const picked = keepOrder ? pool : shuffle(pool).slice(0, count);
     const partOrder = (q: ArenaQuestion) => VSAT_PARTS.findIndex((p) => p.format === q.format);
-    onStart(
-      keepOrder
-        ? picked
-        : [...picked].sort((a, b) => partOrder(a) - partOrder(b)),
-      sourceTitle || (subject === 'Tất cả' ? 'Đề tổng hợp B00' : `Đề ${subject}`),
-      timed ? minutes : null
-    );
+    onStart({
+      examId,
+      picked: keepOrder ? picked : [...picked].sort((a, b) => partOrder(a) - partOrder(b)),
+      title: sourceTitle || (subject === 'Tất cả' ? 'Đề tổng hợp B00' : `Đề ${subject}`),
+      minutes: timed ? minutes : null,
+      allowCheck,
+    });
   };
 
   const pickSource = (title: string) => {
@@ -126,6 +173,12 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
     setFormat('Tất cả');
     setCountInput('');
     setMinutesInput('');
+    const set = examSets.find((s) => s.title === title);
+    const saved = drafts.find((d) => d.examId === (set ? getSetId(set) : title || BANK_EXAM_ID));
+    if (saved) {
+      setTimed(saved.mode === 'timed');
+      (saved.mode === 'timed' ? setCheckWhenTimed : setCheckWhenUntimed)(saved.allowCheck);
+    }
   };
 
   const deleteSelected = () => {
@@ -198,6 +251,77 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
               className="nb-btn !bg-danger !border-danger !text-white px-4 text-sm"
             >
               Xóa đề
+            </button>
+          </div>
+        </dialog>
+
+        {draft && (
+          <section
+            aria-label="Bài đang làm dở"
+            className="rounded-lg border-2 border-warn bg-warn-soft p-4 space-y-3"
+          >
+            <div>
+              <p className="text-base font-bold text-warn-ink">
+                Đang làm dở:{' '}
+                <span className="font-mono tabular-nums">
+                  {countDraftAnswered(draft, byId)}/{draft.questionIds.length}
+                </span>{' '}
+                câu · <span className="tabular-nums">{describeDraftClock(draft)}</span>
+              </p>
+              <p className="mt-1 text-sm text-ink">
+                {examId === BANK_EXAM_ID && `${draft.title}. `}
+                Đang ở câu {draft.currentQuestionIndex + 1}, lưu lúc{' '}
+                {formatVnDateTime(Date.parse(draft.updatedAt))}.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onResume(draft)}
+                className="nb-btn nb-btn-primary px-4 text-sm"
+              >
+                <span aria-hidden="true">▶️</span>
+                Tiếp tục làm bài
+              </button>
+              <button
+                type="button"
+                disabled={pool.length === 0}
+                onClick={() => restartDialogRef.current?.showModal()}
+                className="nb-btn nb-btn-soft px-4 text-sm disabled:opacity-50"
+              >
+                <span aria-hidden="true">🔄</span>
+                Xóa nháp &amp; Làm lại từ đầu
+              </button>
+            </div>
+          </section>
+        )}
+        <dialog
+          ref={restartDialogRef}
+          aria-labelledby="restart-exam-title"
+          className="m-auto w-[min(92vw,480px)] rounded-lg border border-line bg-surface text-ink p-5 backdrop:bg-scrim"
+        >
+          <h2 id="restart-exam-title" className="text-lg font-bold">
+            Xóa bài làm dở và làm lại?
+          </h2>
+          <p className="mt-2 text-sm">
+            Đáp án đã chọn trong bài làm dở sẽ mất, không hoàn tác được. Bài mới có {count} câu,{' '}
+            {timed ? `${minutes} phút` : 'không bấm giờ'}.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              autoFocus
+              onClick={() => restartDialogRef.current?.close()}
+              className="nb-btn nb-btn-soft px-4 text-sm"
+            >
+              Giữ bài làm dở
+            </button>
+            <button
+              type="button"
+              onClick={start}
+              className="nb-btn !bg-danger !border-danger !text-white px-4 text-sm"
+            >
+              Xóa nháp &amp; Làm lại
             </button>
           </div>
         </dialog>
@@ -288,7 +412,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
               onSelect={() => setTimed(true)}
               icon={<Timer />}
               title="Bấm giờ thi thật"
-              note="Đếm ngược, hết giờ tự nộp bài. Đồng hồ vẫn chạy khi chuyển tab."
+              note="Đếm ngược, hết giờ tự nộp bài. Đồng hồ vẫn chạy khi chuyển tab; muốn nghỉ thì bấm Dừng & Lưu bài."
             />
             <TimingOption
               checked={!timed}
@@ -317,10 +441,35 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
           )}
         </fieldset>
 
+        <label className="flex items-center gap-3 min-h-[44px] p-4 rounded-lg border border-line cursor-pointer">
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-semibold">Cho phép xem đáp án ngay từng câu</span>
+            <span className="block text-xs text-ink-muted mt-0.5">
+              Mỗi câu có nút Kiểm tra: chấm và mở lời giải ngay, sau đó câu bị khóa.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={allowCheck}
+            onChange={(e) =>
+              (timed ? setCheckWhenTimed : setCheckWhenUntimed)(e.target.checked)
+            }
+            className="peer sr-only"
+          />
+          <span
+            aria-hidden="true"
+            className="relative w-12 h-7 shrink-0 rounded-full border border-line-strong bg-sunken transition-colors peer-checked:bg-primary peer-checked:border-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary-ink peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface after:absolute after:top-0.5 after:left-0.5 after:w-[22px] after:h-[22px] after:rounded-full after:border after:border-line-strong after:bg-surface after:transition-transform peer-checked:after:translate-x-5"
+          />
+          <span aria-hidden="true" className="w-8 text-sm font-semibold">
+            {allowCheck ? 'Bật' : 'Tắt'}
+          </span>
+        </label>
+
         <button
           type="button"
           disabled={pool.length === 0}
-          onClick={start}
+          onClick={() => (draft ? restartDialogRef.current?.showModal() : start())}
           className="nb-btn nb-btn-primary w-full px-5 text-base disabled:opacity-50"
         >
           <Play className="w-4 h-4" />
@@ -331,11 +480,39 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
               : `Tự luyện ${count} câu, không bấm giờ`}
         </button>
         <p className="text-sm text-ink-muted">
-          Điểm và lời giải chỉ hiện sau khi nộp. Tra công thức bị khóa tới lúc đó.
+          {allowCheck
+            ? 'Điểm cả bài hiện sau khi nộp. Tra công thức bị khóa tới lúc đó.'
+            : 'Điểm và lời giải chỉ hiện sau khi nộp. Tra công thức bị khóa tới lúc đó.'}
         </p>
       </section>
 
       <section className="lg:col-span-5 nb-card p-4 sm:p-6 space-y-3">
+        {otherDrafts.length > 0 && (
+          <div className="pb-3 border-b border-line">
+            <h2 className="text-base font-bold">Bài làm dở khác</h2>
+            <ul className="divide-y divide-line">
+              {otherDrafts.map((d) => (
+                <li key={d.examId} className="py-3 flex items-center justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold">{d.title}</span>
+                    <span className="block text-xs text-ink-muted">
+                      {countDraftAnswered(d, byId)}/{d.questionIds.length} câu ·{' '}
+                      {describeDraftClock(d)}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Tiếp tục làm bài ${d.title}`}
+                    onClick={() => onResume(d)}
+                    className="nb-btn nb-btn-soft px-3 text-sm shrink-0"
+                  >
+                    Tiếp tục
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <h2 className="text-base font-bold flex items-center gap-2">
           <History className="w-4 h-4" aria-hidden="true" />
           Bài đã làm

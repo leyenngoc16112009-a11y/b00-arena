@@ -23,6 +23,8 @@ interface ExplanationCardProps extends QuestionActions {
   question: ArenaQuestion;
   /** Kết quả chấm, ghi kèm khi lưu vào Error Log. */
   detail: string;
+  /** Đang trong phòng thi: ẩn các lối rời sang khu vực khác. */
+  inExam?: boolean;
 }
 
 export const ExplanationCard: React.FC<ExplanationCardProps> = (props) => (
@@ -33,6 +35,7 @@ export const ExplanationCard: React.FC<ExplanationCardProps> = (props) => (
 const ExplanationCardBody: React.FC<ExplanationCardProps> = ({
   question,
   detail,
+  inExam = false,
   loggedIds,
   onLogQuestion,
   onNotify,
@@ -91,7 +94,7 @@ const ExplanationCardBody: React.FC<ExplanationCardProps> = ({
         {trapAlert ? <MathText text={trapAlert} /> : emptyNote}
       </Layer>
 
-      <StudyLinks question={question} onOpen={onOpenStudyLink} />
+      {!inExam && <StudyLinks question={question} onOpen={onOpenStudyLink} />}
 
       <div className="px-4 py-3 flex flex-wrap items-center gap-2 bg-canvas">
         {missing && (

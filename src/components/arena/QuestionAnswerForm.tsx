@@ -2,7 +2,7 @@ import React, { useId, useMemo, useState } from 'react';
 import { CheckCircle2, XCircle } from 'lucide-react';
 import type { ArenaAnswer, ArenaQuestion } from '../../types/b00';
 import { MATCH_PAIR_STYLES } from '../../data/arenaPresets';
-import { getMatchRights, isMatchRight } from '../../utils/arenaGrading';
+import { countRightParts, getMatchRights, isMatchRight } from '../../utils/arenaGrading';
 import { getDeterministicShuffleOrder } from '../../utils/arenaHelpers';
 import { MathText } from '../MathText';
 import { QuestionFigures } from './QuestionFigures';
@@ -174,7 +174,15 @@ const TrueFalseField: React.FC<QuestionAnswerFormProps> = ({
                 {[true, false].map((value) => (
                   <td
                     key={String(value)}
-                    className={`border border-line p-0 ${cur === value ? 'bg-selected' : ''}`}
+                    className={`border border-line p-0 ${
+                      revealed && value === st.answer
+                        ? 'bg-success-soft'
+                        : cur !== value
+                          ? ''
+                          : revealed
+                            ? 'bg-danger-soft'
+                            : 'bg-selected'
+                    }`}
                   >
                     <label
                       className={`flex items-center justify-center min-h-[56px] ${
@@ -374,25 +382,42 @@ const ShortField: React.FC<QuestionAnswerFormProps> = ({
   onChange,
   revealed,
   onEnter,
-}) => (
-  <div className="space-y-2 nb-reading-zone">
-    <label className="block space-y-1.5">
-      <span className="text-sm font-semibold">Đáp số</span>
-      <input
-        type="text"
-        autoComplete="off"
-        disabled={revealed}
-        value={answer.short ?? ''}
-        onChange={(e) => onChange({ short: e.target.value })}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') onEnter?.();
-        }}
-        className="block w-full sm:max-w-[380px] min-h-[52px] px-4 rounded-lg bg-surface border border-line-strong font-mono text-lg font-bold text-ink"
-      />
-    </label>
-    <p className="text-xs text-ink-muted">
-      Dùng dấu phẩy hay dấu chấm thập phân đều được. Kiểm tra yêu cầu làm tròn và đơn vị.
-    </p>
-    {revealed && <Verdict ok>Đáp án chuẩn: {question.answer}</Verdict>}
-  </div>
-);
+}) => {
+  const right = countRightParts(question, answer) > 0;
+  const tone = !revealed
+    ? 'bg-surface border-line-strong'
+    : right
+      ? 'bg-success-soft border-success'
+      : 'bg-danger-soft border-danger';
+  return (
+    <div className="space-y-2 nb-reading-zone">
+      <label className="block space-y-1.5">
+        <span className="text-sm font-semibold">Đáp số</span>
+        <input
+          type="text"
+          autoComplete="off"
+          disabled={revealed}
+          value={answer.short ?? ''}
+          onChange={(e) => onChange({ short: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') onEnter?.();
+          }}
+          className={`block w-full sm:max-w-[380px] min-h-[52px] px-4 rounded-lg border font-mono text-lg font-bold text-ink ${tone}`}
+        />
+      </label>
+      <p className="text-xs text-ink-muted">
+        Dùng dấu phẩy hay dấu chấm thập phân đều được. Kiểm tra yêu cầu làm tròn và đơn vị.
+      </p>
+      {revealed && (
+        <p className="flex flex-wrap gap-x-4 gap-y-1">
+          {!right && (
+            <Verdict ok={false}>
+              {answer.short?.trim() ? `Bạn nhập: ${answer.short.trim()}` : 'Bỏ trống'}
+            </Verdict>
+          )}
+          <Verdict ok>Đáp án chuẩn: {question.answer}</Verdict>
+        </p>
+      )}
+    </div>
+  );
+};

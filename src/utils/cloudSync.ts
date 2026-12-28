@@ -14,6 +14,7 @@ import {
   normalizeAttemptState,
   omitRemovedEntries,
 } from './examAttempts';
+import { mergeDraftStates, normalizeDraftState } from './examDrafts';
 import { buildJournalSyncPayload, mergeExamJournals, normalizeExamJournal } from './examDebrief';
 
 type SyncPayload = Record<string, unknown>;
@@ -88,6 +89,13 @@ export function mergeCloudPayload(
   );
   if (isPlainObject(remote.examAttempts)) {
     patch.examAttempts = buildAttemptSyncPayload(attempts);
+  }
+
+  if (isPlainObject(remote.examDrafts)) {
+    patch.examDrafts = mergeDraftStates(
+      normalizeDraftState(local.examDrafts),
+      normalizeDraftState(remote.examDrafts)
+    );
   }
 
   if (isPlainObject(remote.examJournal)) {

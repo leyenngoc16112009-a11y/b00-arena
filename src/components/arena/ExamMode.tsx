@@ -14,6 +14,14 @@ import { formatVnDateTime } from '../../utils/dateFormat';
 import { describeDelta, withScoreSummary, type HistoryRow } from '../../utils/examAttempts';
 import { buildJournalEntry, buildOfflineTakeaways } from '../../utils/examDebrief';
 import {
+  autosaveDraft,
+  draftToSession,
+  getSessionExamId,
+  removeDraft,
+  saveDraft,
+  useExamDrafts,
+} from '../../utils/examDrafts';
+import {
   loadExamSession,
   loadReviewSpot,
   saveExamSession,
@@ -36,6 +44,7 @@ interface ExamModeProps extends QuestionActions, DebriefActions {
   onDeleteExam: (title: string) => void;
   onSaveAttempt: (attempt: ExamAttempt) => void;
   onOpenHistory: () => void;
+  onRequestSync: () => void;
   onExamLockChange: (locked: boolean) => void;
   onStartSolving?: () => void;
   /** Ghi nhận từng câu đã trả lời khi nộp bài. */
@@ -59,6 +68,7 @@ export const ExamMode: React.FC<ExamModeProps> = ({
   onDeleteExam,
   onSaveAttempt,
   onOpenHistory,
+  onRequestSync,
   onExamLockChange,
   onStartSolving,
   onAnswerRecorded,
@@ -72,14 +82,37 @@ export const ExamMode: React.FC<ExamModeProps> = ({
   });
   const byId = useMemo(() => new Map(questions.map((q) => [q.id, q])), [questions]);
   const finishedRef = useRef<string | null>(null);
+  const drafts = useExamDrafts();
+  /** Đề vừa dừng, để màn chọn đề mở đúng thẻ làm dở của nó. */
+  const [pausedExamId, setPausedExamId] = useState<string | null>(null);
 
-  useEffect(() => saveExamSession(session), [session]);
+  // Mọi thay đổi (đáp án, cờ, chuyển câu) đều ghi ngay, F5 hay đóng tab không mất bài
+  useEffect(() => {
+    saveExamSession(session);
+    if (session) autosaveDraft(session);
+  }, [session]);
 
   // Không mở khóa khi unmount: chuyển tab giữa giờ thi thì vẫn chưa được tra công thức
   const running = session !== null;
   useEffect(() => onExamLockChange(running), [running, onExamLockChange]);
 
-  const { onUpdateJournal } = actions;
+  const { onUpdateJournal, onNotify } = actions;
+  const pause = useCallback(
+    (current: ExamSession) => {
+      const saved = saveDraft(current);
+      setPausedExamId(getSessionExamId(current));
+      setSession(null);
+      onRequestSync();
+      onNotify(
+        saved
+          ? 'Đã dừng đồng hồ và lưu bài làm dở.'
+          : 'Bộ nhớ trình duyệt đã đầy: bài làm dở sẽ mất nếu tải lại trang. Hãy xóa bớt đề cũ.'
+      );
+      window.scrollTo({ top: 0 });
+    },
+    [onNotify, onRequestSync]
+  );
+
   const finish = useCallback(
     (final: ExamSession) => {
       if (finishedRef.current === final.id) return;
@@ -131,6 +164,7 @@ export const ExamMode: React.FC<ExamModeProps> = ({
       if (mistakes.length > 0) onRecordErrorLogs(mistakes);
       onSaveAttempt(withScoreSummary(attempt, entry, byId));
       saveReviewSpot({ attemptId: attempt.id, tab: 'summary', filter: 'all', questionId: '' });
+      removeDraft(getSessionExamId(final));
       setSession(null);
       setReviewId(attempt.id);
       window.scrollTo({ top: 0 });
@@ -154,6 +188,8 @@ export const ExamMode: React.FC<ExamModeProps> = ({
         byId={byId}
         onChange={setSession}
         onFinish={finish}
+        onPause={pause}
+        actions={actions}
       />
     );
   }
@@ -185,10 +221,25 @@ export const ExamMode: React.FC<ExamModeProps> = ({
       onDeleteExam={onDeleteExam}
       onReview={setReviewId}
       onOpenHistory={onOpenHistory}
-      onStart={(picked, title, minutes) => {
+      drafts={drafts}
+      // Vào từ danh sách đề thì theo đề đã chọn, còn lại ưu tiên bài làm dở gần nhất
+      focusDraftId={pausedExamId ?? (preset ? undefined : drafts[0]?.examId)}
+      onResume={(draft) => {
+        setSession(draftToSession(draft));
+        onStartSolving?.();
+        window.scrollTo({ top: 0 });
+      }}
+      onStart={({ examId, picked, title, minutes, allowCheck }) => {
         const now = Date.now();
+        if (drafts.some((d) => d.examId === examId)) {
+          removeDraft(examId);
+          onRequestSync();
+        }
         setSession({
           id: `exam_${now}`,
+          examId,
+          allowCheck,
+          checked: [],
           title,
           questionIds: picked.map((q) => q.id),
           answers: {},

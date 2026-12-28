@@ -71,6 +71,11 @@ export function formatIsoDateVi(iso: string): string {
 /** Giờ nộp bài luôn hiện theo UTC+7, kể cả khi máy đặt múi giờ khác. */
 const VN_TIME_ZONE = 'Asia/Ho_Chi_Minh';
 
+/** 2026-12-28T14:05:00.000+07:00 */
+export function toVnIsoString(ms: number): string {
+  return new Date(ms + 7 * 3_600_000).toISOString().replace('Z', '+07:00');
+}
+
 /** 28/12 */
 export function formatVnDay(ms: number): string {
   return new Date(ms)

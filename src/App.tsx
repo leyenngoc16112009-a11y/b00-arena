@@ -112,6 +112,7 @@ import {
   type HackState,
 } from './utils/hackSync';
 import { collectImageIds } from './utils/examImportFiles';
+import { applyIncomingDrafts, getDraftState, removeDraft } from './utils/examDrafts';
 import { loadExamSession } from './utils/examSession';
 import { useTodayIso } from './utils/useTodayIso';
 import {
@@ -980,6 +981,7 @@ export default function App() {
       plannerProgress,
       examJournal: buildJournalSyncPayload(examJournal),
       examAttempts: buildAttemptSyncPayload(examAttempts),
+      examDrafts: getDraftState(),
     }),
     [
       persistentConfig,
@@ -1107,11 +1109,13 @@ export default function App() {
       const incomingAttempts = normalizeAttemptState(parsed.examAttempts);
       setExamAttempts((prev) => mergeAttemptStates(prev, incomingAttempts));
     }
+    if (parsed.examDrafts) applyIncomingDrafts(parsed.examDrafts);
   }, []);
 
-  const latestSyncPayloadRef = useRef(buildSyncPayload());
+  // Giữ hàm thay vì kết quả: bản nháp bài thi nằm ngoài state nên phải đọc đúng lúc đồng bộ
+  const buildSyncPayloadRef = useRef(buildSyncPayload);
   useEffect(() => {
-    latestSyncPayloadRef.current = buildSyncPayload();
+    buildSyncPayloadRef.current = buildSyncPayload;
   }, [buildSyncPayload]);
 
   const markSynced = useCallback(() => {
@@ -1142,7 +1146,7 @@ export default function App() {
     pullAll,
   } = useCloudSync({
     config: persistentConfig,
-    getPayload: () => latestSyncPayloadRef.current,
+    getPayload: () => buildSyncPayloadRef.current(),
     applyPayload: applySyncPayload,
     getExamLibrary: () => latestExamLibraryRef.current,
     mergeExams,
@@ -1204,11 +1208,13 @@ export default function App() {
         customArenaQuestions.filter((q) => q.examTitle === title),
         customArenaQuestions.filter((q) => q.examTitle !== title)
       );
+      const draftId = examMetas[title]?.id;
+      if (draftId) removeDraft(draftId);
       setExamLibrary((prev) => removeExam(prev, title));
       triggerBackgroundCloudSync();
       showToast(`Đã xóa đề "${title}".`);
     },
-    [cleanUpQuestions, customArenaQuestions, showToast, triggerBackgroundCloudSync]
+    [cleanUpQuestions, customArenaQuestions, examMetas, showToast, triggerBackgroundCloudSync]
   );
 
   const handleSaveSettings = useCallback(
@@ -2076,6 +2082,7 @@ export default function App() {
             onSaveKnowledge={handleSaveKnowledge}
             onDeleteExam={handleDeleteExam}
             syncStatus={examSyncStatus}
+            onRequestSync={triggerBackgroundCloudSync}
             onOpenFormulaForSubject={handleOpenFormulaForSubject}
             onExamLockChange={setArenaExamLocked}
             onStartSolving={handleArenaStartSolving}
