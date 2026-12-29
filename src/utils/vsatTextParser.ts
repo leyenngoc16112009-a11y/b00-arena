@@ -578,13 +578,31 @@ export interface DocumentQuestion {
 export interface DocumentImage {
   /** Nguồn trong token ảnh: `img:N`, hoặc `unsupported`. */
   src: string;
-  /** Vị trí trong `questions` của mốc "Câu X" / "Bài X" gần nhất phía trước. */
+  /** Vị trí trong `questions` của mốc "Câu X" / "Bài X" gần nhất phía trên. */
   question?: number;
-  /** Ảnh thuộc ngữ liệu chung của các câu `from`–`to`, tìm từ vị trí `next` trong `questions`. */
-  range?: { from: number; to: number; next: number };
+  /** Ảnh dùng chung cho các câu số `nos`, tìm từ vị trí `next` trong `questions`. */
+  range?: { nos: number[]; next: number };
   /** Ảnh thuộc ngữ liệu có khóa này trong `passages`. */
   passageKey?: string;
   /** Ảnh nằm trong phần đáp án hoặc lời giải. */
+  inSolution: boolean;
+  /** Đoạn chữ gần nhất phía trên ảnh, để người dùng đối chiếu. */
+  above: string;
+}
+
+type LineMark =
+  | { kind: 'question'; at: number }
+  | { kind: 'range'; nos: number[]; next: number }
+  | { kind: 'passage'; key: string }
+  /** Tiêu đề phần: ảnh phía dưới không thuộc câu của phần trước. */
+  | { kind: 'part' };
+
+interface ScannedLine {
+  text: string;
+  /** Các dòng trong cùng một hàng của bảng tính là một khối. */
+  block: number;
+  images: string[];
+  mark?: LineMark;
   inSolution: boolean;
 }
 
@@ -594,93 +612,204 @@ function toPlainKey(text: string): string {
 
 /** Dòng ngắn hơn mức này dễ trùng ngẫu nhiên với ngữ liệu. */
 const MIN_PASSAGE_LINE = 40;
+/** Số khối chữ tối đa dò ngược từ một ảnh. */
+const MAX_SCAN_BLOCKS = 15;
+/** Khoảng dài hơn là lời dặn của cả phần ("từ câu 1 đến câu 18"), không phải cụm chung ngữ liệu. */
+const MAX_GROUP_SIZE = 12;
 
-/**
- * Quét tài liệu từ trên xuống, ghi lại mọi ảnh kèm mốc câu gần nhất phía trước.
- * `passages` là ngữ liệu đã biết của đề, để nhận ra đoạn không ghi "từ câu X đến câu Y".
- */
-export function scanDocumentImages(
-  lines: ExamLine[],
-  passages: ReadonlyMap<string, string> = new Map()
-): { questions: DocumentQuestion[]; images: DocumentImage[] } {
+const GROUP_RE = /c[âa]u(?:\s+h[ỏo]i)?\s*:?\s*(?:số\s*|từ\s*)?(\d{1,3}(?:\s*(?:đến|tới|và|[,;–—-])\s*(?:c[âa]u\s*)?\d{1,3})+)(?!\d|[.,]\d)/iu;
+/** Chữ đứng ngay trước danh sách "câu 10, 11" cho biết đây là cụm câu chứ không phải nhắc lại câu cũ. */
+const GROUP_LEAD_RE = /(?:[([]|(?:^|\s)(?:từ|các|cho|trả lời|làm|nhóm|cụm|chùm)(?:\s+các)?(?:\s+c[âa]u\s+h[ỏo]i)?(?:\s+từ)?)\s*$/iu;
+const PART_NOTE_RE = /^thí sinh (?:trả lời|làm)/iu;
+
+/** "10, 11 và 12" hoặc "10 đến 12" -> [10, 11, 12]; null nếu số không tăng dần. */
+function expandNumbers(list: string): number[] | null {
+  const nos: number[] = [];
+  for (const m of list.matchAll(/(đến|tới|[–—-])?\s*(?:c[âa]u\s*)?(\d{1,3})/giu)) {
+    const no = Number(m[2]);
+    const last = nos.at(-1);
+    if (last !== undefined && no <= last) return null;
+    for (let n = m[1] && last !== undefined ? last + 1 : no; n <= no; n++) nos.push(n);
+  }
+  return nos.length > 1 ? nos : null;
+}
+
+/** Cụm câu ghi trong dòng; `nextNo` là số của mốc "Câu X" kế tiếp phía dưới. */
+function readGroup(plain: string, nextNo: number | undefined): number[] | null {
+  const m = GROUP_RE.exec(plain);
+  const nos = m && expandNumbers(m[1]);
+  if (!m || !nos) return null;
+  const before = plain.slice(0, m.index);
+  if (/^[[(\s]*$/.test(before)) {
+    // "Câu 10 - 12 g sắt..." là đề của câu 10: khi đó mốc kế tiếp là câu 11, không phải câu 10
+    return nextNo === undefined || nextNo === nos[0] || nextNo > nos[nos.length - 1] ? nos : null;
+  }
+  if (QUESTION_RE.test(plain)) return null;
+  const spans = /đến|tới|[–—-]/iu.test(m[1]);
+  return spans || GROUP_LEAD_RE.test(before) || RANGE_INTRO_RE.test(plain) ? nos : null;
+}
+
+/** Đánh dấu mốc câu, cụm câu, ngữ liệu và phần lời giải trên từng dòng của tài liệu. */
+function markLines(
+  source: ExamLine[],
+  passages: ReadonlyMap<string, string>
+): { lines: ScannedLine[]; questions: DocumentQuestion[] } {
+  const lines = source.flatMap((l, block) =>
+    (l.kind === 'text' ? [l.text] : l.cells.flatMap((c) => c.split('\n'))).map(
+      (raw): ScannedLine => ({
+        text: stripMarks(
+          cleanLine(raw.normalize('NFC').replace(IMAGE_TOKEN, ' ').replace(/[ \t]{2,}/g, ' '))
+        ),
+        block,
+        images: Array.from(raw.matchAll(IMAGE_TOKEN), (m) => m[1]),
+        inSolution: false,
+      })
+    )
+  );
+  const nextNos: (number | undefined)[] = [];
+  for (let i = lines.length - 1, next: number | undefined; i >= 0; i--) {
+    nextNos[i] = next;
+    const hit = lines[i].text.match(QUESTION_RE);
+    if (hit) next = Number(hit[1]);
+  }
+
   const questions: DocumentQuestion[] = [];
-  const images: DocumentImage[] = [];
   const passageKeys = Array.from(passages, ([key, text]) => ({ key, text: toPlainKey(text) }));
   const seen = new Set<string>();
   const seenPassages = new Set<string>();
   let part = 0;
   let inKey = false;
   let keyHasParts = false;
-  let place: Omit<DocumentImage, 'src'> = { inSolution: false };
+  let inSolution = false;
+  let current: DocumentQuestion | undefined;
 
   /** Lời giải có thể nằm ngay dưới từng câu: số kế tiếp chưa gặp nghĩa là đề còn tiếp tục. */
   const isNextNo = (no: number) =>
     no === (questions.at(-1)?.no ?? 0) + 1 && !seen.has(`${part}:${no}`);
 
-  const openQuestion = (no: number) => {
+  const openQuestion = (no: number): LineMark => {
     const id = `${part}:${no}`;
     const solved =
       inKey && !isNextNo(no) && (keyHasParts ? seen.has(id) : questions.some((q) => q.no === no));
+    inSolution = solved;
     if (solved) {
-      place = { question: questions.map((q) => q.no).lastIndexOf(no), inSolution: true };
-      return;
+      current = undefined;
+      return { kind: 'question', at: questions.map((q) => q.no).lastIndexOf(no) };
     }
     inKey = false;
     seen.add(id);
-    questions.push({ no, text: '' });
-    place = { question: questions.length - 1, inSolution: false };
+    current = { no, text: '' };
+    return { kind: 'question', at: questions.push(current) - 1 };
   };
 
-  const readText = (plain: string) => {
+  const readLine = (plain: string, nextNo: number | undefined): LineMark | undefined => {
     const partMark = plain.length < 220 ? plain.match(PART_RE) : null;
     if (partMark) {
       const roman = partMark[1].toLowerCase();
       part = { i: 1, ii: 2, iii: 3, iv: 4 }[roman] ?? Number(roman);
       if (inKey) keyHasParts = true;
-      place = { inSolution: inKey };
-      return;
+      inSolution = inKey;
+      current = undefined;
+      return { kind: 'part' };
     }
     if (questions.length > 0 && KEY_HEADER_RE.test(plain)) {
       inKey = true;
       keyHasParts = false;
-      place = { ...place, inSolution: true };
-      return;
+      inSolution = true;
+      return undefined;
     }
-    const range = plain.match(RANGE_RE);
-    const [from, to] = [Number(range?.[1]), Number(range?.[2])];
-    if (range && RANGE_INTRO_RE.test(plain) && to > from && (!inKey || isNextNo(from))) {
-      place = { range: { from, to, next: questions.length }, inSolution: false };
-      return;
+    const nos = readGroup(plain, nextNo);
+    const isNew = (from: number) =>
+      inKey ? isNextNo(from) : !inSolution || from > (questions.at(-1)?.no ?? 0);
+    if (nos && isNew(nos[0])) {
+      inSolution = false;
+      current = undefined;
+      return PART_NOTE_RE.test(plain) || nos.length > MAX_GROUP_SIZE
+        ? { kind: 'part' }
+        : { kind: 'range', nos, next: questions.length };
     }
     const question = plain.match(QUESTION_RE);
-    if (question) openQuestion(Number(question[1]));
-    const key = toPlainKey(question ? question[2] : plain);
-    if (!question && key.length >= MIN_PASSAGE_LINE && !place.range) {
-      const passage = passageKeys.find((p) => p.text.includes(key));
+    let mark: LineMark | undefined;
+    if (question) mark = openQuestion(Number(question[1]));
+    else {
+      const key = toPlainKey(plain);
+      const passage =
+        key.length >= MIN_PASSAGE_LINE ? passageKeys.find((p) => p.text.includes(key)) : undefined;
       // Lời giải có thể chép lại ngữ liệu, nên trong đó chỉ tính lần gặp đầu tiên
       if (passage && !(inKey && seenPassages.has(passage.key))) {
         seenPassages.add(passage.key);
-        place = { passageKey: passage.key, inSolution: false };
-        return;
+        inSolution = false;
+        current = undefined;
+        return { kind: 'passage', key: passage.key };
       }
     }
-    if (FIELD_MARKERS.some(([field, re]) => field !== 'topic' && re.test(plain))) {
-      place = { ...place, inSolution: true };
-    }
-    if (place.question !== undefined && !place.inSolution) {
-      questions[place.question].text += ` ${question ? question[2] : plain}`;
-    }
+    if (FIELD_MARKERS.some(([field, re]) => field !== 'topic' && re.test(plain))) inSolution = true;
+    if (current && !inSolution) current.text += ` ${question ? question[2] : plain}`;
+    return mark;
   };
 
-  lines
-    .flatMap((l) => (l.kind === 'text' ? [l.text] : l.cells.flatMap((c) => c.split('\n'))))
-    .forEach((line) => {
-      // Hình neo ở đầu đoạn "Câu 3." vẫn thuộc câu 3, nên đọc chữ của dòng trước rồi mới gán ảnh
-      const plain = stripMarks(cleanLine(line.replace(IMAGE_TOKEN, ' ').replace(/[ \t]{2,}/g, ' ')));
-      if (plain) readText(plain);
-      for (const m of line.matchAll(IMAGE_TOKEN)) images.push({ src: m[1], ...place });
-    });
-  return { questions, images };
+  lines.forEach((line, i) => {
+    if (line.text) line.mark = readLine(line.text, nextNos[i]);
+    line.inSolution = inSolution;
+  });
+  return { lines, questions };
+}
+
+/** Dò ngược từ dòng chứa ảnh lên trên, dừng ở mốc câu hoặc cụm câu đầu tiên gặp phải. */
+function scanUpwards(lines: ScannedLine[], at: number): Omit<DocumentImage, 'src'> {
+  const { block, inSolution } = lines[at];
+  let above = '';
+  let passageKey: string | undefined;
+  let blocks = 0;
+  let lastBlock = block;
+  for (let i = at; i >= 0; i--) {
+    const line = lines[i];
+    if (line.block !== block && lines[i + 1]?.block === block && passageKey === undefined) {
+      // Bảng dàn trang đặt hình ở ô trái, "Câu X" ở ô phải của cùng một hàng
+      for (let k = at + 1; lines[k]?.block === block; k++) {
+        const { mark, text } = lines[k];
+        if (mark?.kind === 'question') {
+          return { question: mark.at, inSolution: lines[k].inSolution, above: text };
+        }
+      }
+    }
+    if (!line.text) continue;
+    if (line.block !== lastBlock) {
+      lastBlock = line.block;
+      blocks += 1;
+      if (blocks > MAX_SCAN_BLOCKS) break;
+    }
+    above ||= line.text;
+    const { mark } = line;
+    if (mark?.kind === 'range') {
+      return { range: { nos: mark.nos, next: mark.next }, inSolution, above };
+    }
+    if (mark?.kind === 'passage') passageKey ??= mark.key;
+    else if (mark?.kind === 'part') break;
+    else if (mark && passageKey === undefined) return { question: mark.at, inSolution, above };
+    else if (mark) break;
+  }
+  return { passageKey, inSolution, above };
+}
+
+/**
+ * Tìm câu cho từng ảnh trong tài liệu bằng cách dò ngược từ ảnh lên trên. `lines` là danh sách
+ * phẳng của HTML do mammoth xuất ra, ảnh nằm trong dòng dưới dạng token `![](img:N)`.
+ * `passages` là ngữ liệu đã biết của đề, để nhận ra đoạn không ghi "từ câu X đến câu Y".
+ */
+export function scanDocumentImages(
+  source: ExamLine[],
+  passages: ReadonlyMap<string, string> = new Map()
+): { questions: DocumentQuestion[]; images: DocumentImage[] } {
+  const { lines, questions } = markLines(source, passages);
+  return {
+    questions,
+    images: lines.flatMap((line, i) => {
+      if (line.images.length === 0) return [];
+      const place = scanUpwards(lines, i);
+      return line.images.map((src) => ({ src, ...place }));
+    }),
+  };
 }
 
 /** Bản chữ của tài liệu để gửi AI chuẩn hóa; giữ token ảnh để gắn lại đúng câu. */

@@ -1168,14 +1168,17 @@ export const AddExamPanel: React.FC<AddExamPanelProps> = ({
                 key={d.question.id}
                 index={i}
                 draft={d}
-                onChange={(next) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    drafts: prev.drafts.map((x) =>
+                onChange={(next) => {
+                  const update = (list: ExamDraft[]) =>
+                    list.map((x) =>
                       x.question.id === d.question.id ? next : syncPassage(x, d, next)
-                    ),
-                  }))
-                }
+                    );
+                  // Một ảnh có thể dùng chung cho nhiều câu, nên chỉ xóa khi không còn câu nào giữ
+                  if (next.question.imageIds !== d.question.imageIds) {
+                    discardImages([d], update(drafts));
+                  }
+                  setDraft((prev) => ({ ...prev, drafts: update(prev.drafts) }));
+                }}
                 onRemove={() => {
                   const kept = drafts.filter((x) => x.question.id !== d.question.id);
                   discardImages([d], kept);

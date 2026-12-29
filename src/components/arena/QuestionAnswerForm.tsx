@@ -16,6 +16,8 @@ interface QuestionAnswerFormProps {
   onEnter?: () => void;
   /** Phòng thi tự hiện ngữ liệu chung ở khung riêng. */
   hidePassage?: boolean;
+  /** Phòng thi hiện hình của câu ở cột bên cạnh. */
+  hideFigures?: boolean;
   /** Thang điểm ghi trên câu Đúng/Sai; mặc định theo kỳ thi của câu. */
   scoring?: 'vsat' | 'thpt';
 }
@@ -43,7 +45,9 @@ export const QuestionAnswerForm: React.FC<QuestionAnswerFormProps> = (props) => 
         <h2 className="font-semibold text-[17px] sm:text-[19px] leading-[1.55] text-ink whitespace-pre-line">
           <MathText text={question.question} />
         </h2>
-        <QuestionFigures ids={question.imageIds} label="Hình của câu hỏi" />
+        {!props.hideFigures && (
+          <QuestionFigures ids={question.imageIds} label="Hình của câu hỏi" />
+        )}
       </div>
       {question.format === 'mcq4' && <McqField {...props} />}
       {question.format === 'tf4' && <TrueFalseField {...props} />}
@@ -248,13 +252,13 @@ const MatchField: React.FC<QuestionAnswerFormProps> = ({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="@container space-y-3">
       {!revealed && (
         <p className="text-xs text-ink-muted">
           Chọn chữ cái ngay ở mỗi mục Cột I, hoặc chạm mục Cột I rồi chạm mục tương ứng ở Cột II.
         </p>
       )}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 @lg:grid-cols-2 gap-4">
         <div className="space-y-2">
           <h3 className="text-xs font-semibold text-ink-muted">Cột I</h3>
           {pairs.map((pair, i) => {

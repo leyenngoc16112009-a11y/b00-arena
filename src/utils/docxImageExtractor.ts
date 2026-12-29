@@ -5,28 +5,32 @@ import { compressExamImage } from './examImages';
 import { normalizeSearchText } from './textHelpers';
 import { scanDocumentImages, type DocumentImage, type DocumentQuestion } from './vsatTextParser';
 
-/** Nơi gắn ảnh: `q:<id câu>`, `p:<passageGroup>`, hoặc rỗng là bỏ qua. */
+/** Nơi gắn ảnh: `q:<id câu>` hoặc `p:<passageGroup>`. */
 export type ImageTarget = string;
 
 export interface DocxImage {
   /** Ảnh đã nén. */
   blob: Blob;
-  /** Nơi dò được theo số câu; rỗng khi không có. */
-  target: ImageTarget;
-  /** Số câu đọc được trong file Word. */
-  no?: number;
+  /** Nơi dò được theo số câu; nhiều phần tử khi ảnh dùng chung cho một cụm câu. */
+  targets: ImageTarget[];
+  /** Các số câu đọc được trong file Word. */
+  nos: number[];
   inSolution: boolean;
+  /** Đoạn chữ ngay phía trên ảnh trong file Word. */
+  above: string;
 }
 
 export interface DocxImages {
   images: DocxImage[];
+  /** Số icon quá nhỏ đã bỏ qua. */
+  icons: number;
   /** Số hình WMF/EMF không hiển thị được trên web, và các câu chứa chúng. */
   unsupported: number;
   unsupportedNos: number[];
 }
 
 export interface ImageProposal {
-  target: ImageTarget;
+  targets: ImageTarget[];
   /** Vì sao chọn hoặc bỏ qua, hiện cạnh ảnh để người dùng kiểm tra. */
   reason: string;
 }
@@ -82,25 +86,53 @@ function getPassages(questions: ArenaQuestion[]): Map<string, string> {
   );
 }
 
-function resolveTarget(
+function resolveTargets(
   image: DocumentImage,
   links: (ArenaQuestion | undefined)[],
-  sources: DocumentQuestion[]
-): ImageTarget {
-  if (image.passageKey) return passageTarget(image.passageKey);
+  sources: DocumentQuestion[],
+  questions: ArenaQuestion[]
+): ImageTarget[] {
   if (image.range) {
-    // Đề đánh số lại ở mỗi phần: chỉ xét các câu đứng sau ngữ liệu
-    const { from, to, next } = image.range;
-    const inRange = links.filter(
-      (_, i) => i >= next && sources[i].no >= from && sources[i].no <= to
-    );
-    const linked = inRange.filter((q) => q !== undefined);
-    const group = linked.find((q) => q.passageGroup)?.passageGroup;
-    if (group) return passageTarget(group);
-    return linked[0] ? questionTarget(linked[0]) : '';
+    const { nos, next } = image.range;
+    const linked = nos.flatMap((no) => {
+      // Đề đánh số lại ở mỗi phần: lấy câu đầu tiên mang số này sau ngữ liệu
+      const at = sources.findIndex((s, i) => i >= next && s.no === no);
+      if (at >= 0) return links[at] ?? [];
+      const sameNo = questions.filter((q, i) => (q.sourceNo ?? i + 1) === no);
+      return sameNo.length === 1 ? sameNo : [];
+    });
+    const found = [...new Set(linked)];
+    const group = found[0]?.passageGroup;
+    // Chỉ dùng ngữ liệu chung khi nhóm của đề đúng bằng cụm câu ghi trong file Word
+    const sameGroup =
+      group !== undefined &&
+      found.every((q) => q.passageGroup === group) &&
+      questions.filter((q) => q.passageGroup === group).length === found.length;
+    return sameGroup ? [passageTarget(group)] : found.map(questionTarget);
   }
+  if (image.passageKey) return [passageTarget(image.passageKey)];
   const question = image.question === undefined ? undefined : links[image.question];
-  return question ? questionTarget(question) : '';
+  return question ? [questionTarget(question)] : [];
+}
+
+/** Ảnh có cả hai cạnh nhỏ hơn mức này là icon trang trí. */
+const MIN_IMAGE_SIDE = 35;
+
+async function isTinyIcon(src: string): Promise<boolean> {
+  const img = new Image();
+  img.src = src;
+  try {
+    await img.decode();
+  } catch {
+    return false;
+  }
+  // SVG không khai báo kích thước thì có thể báo 0
+  return (
+    img.naturalWidth > 0 &&
+    img.naturalHeight > 0 &&
+    img.naturalWidth < MIN_IMAGE_SIDE &&
+    img.naturalHeight < MIN_IMAGE_SIDE
+  );
 }
 
 export async function readDocxImages(file: File, questions: ArenaQuestion[]): Promise<DocxImages> {
@@ -109,27 +141,33 @@ export async function readDocxImages(file: File, questions: ArenaQuestion[]): Pr
   const links = linkQuestions(scan.questions, questions);
   const images: DocxImage[] = [];
   const unsupportedNos = new Set<number>();
-  const compress = async (src: string) =>
-    compressExamImage(await (await fetch(src)).blob(), true);
+  let icons = 0;
+  const add = async (src: string, place: Omit<DocxImage, 'blob'>) => {
+    if (await isTinyIcon(src)) icons += 1;
+    else {
+      const blob = await compressExamImage(await (await fetch(src)).blob(), true);
+      images.push({ blob, ...place });
+    }
+  };
   for (const found of scan.images) {
-    const no =
-      found.range?.from ??
-      (found.question === undefined ? undefined : scan.questions[found.question].no);
+    const nos =
+      found.range?.nos ??
+      (found.question === undefined ? [] : [scan.questions[found.question].no]);
     if (!found.src.startsWith('img:')) {
-      if (no !== undefined && !found.inSolution) unsupportedNos.add(no);
+      if (!found.inSolution) nos.forEach((no) => unsupportedNos.add(no));
       continue;
     }
-    images.push({
-      blob: await compress(doc.images[Number(found.src.slice(4))]),
-      target: resolveTarget(found, links, scan.questions),
-      no,
+    await add(doc.images[Number(found.src.slice(4))], {
+      targets: resolveTargets(found, links, scan.questions, questions),
+      nos,
       inSolution: found.inSolution,
+      above: found.above,
     });
   }
   for (const src of doc.looseImages ?? []) {
-    images.push({ blob: await compress(src), target: '', inSolution: false });
+    await add(src, { targets: [], nos: [], inSolution: false, above: '' });
   }
-  return { images, unsupported: doc.unsupportedImages, unsupportedNos: [...unsupportedNos] };
+  return { images, icons, unsupported: doc.unsupportedImages, unsupportedNos: [...unsupportedNos] };
 }
 
 function isOccupied(target: ImageTarget, questions: ArenaQuestion[]): boolean {
@@ -141,17 +179,19 @@ function isOccupied(target: ImageTarget, questions: ArenaQuestion[]): boolean {
 }
 
 /**
- * Tầng 1: theo số câu dò được. Tầng 2: ảnh không dò được số câu thì ghép lần lượt vào các câu
- * `hasImage` còn thiếu ảnh. `replace` nghĩa là ảnh đang có sẽ bị gỡ, nên coi như đề chưa có ảnh.
+ * Tầng 1: theo mốc câu dò được phía trên ảnh. Tầng 2: ảnh không dò được mốc nào thì ghép lần lượt
+ * vào các câu `hasImage` còn thiếu ảnh. `replace` nghĩa là ảnh đang có sẽ bị gỡ, nên coi như đề
+ * chưa có ảnh.
  */
 export function proposeTargets(
   images: DocxImage[],
   questions: ArenaQuestion[],
   replace: boolean
 ): ImageProposal[] {
-  const usable = (img: DocxImage) =>
-    img.target !== '' && !img.inSolution && (replace || !isOccupied(img.target, questions));
-  const taken = new Set(images.filter(usable).map((img) => img.target));
+  const usable = images.map((img) =>
+    img.inSolution ? [] : img.targets.filter((t) => replace || !isOccupied(t, questions))
+  );
+  const taken = new Set(usable.flat());
   const waiting = questions.filter(
     (q) =>
       q.hasImage &&
@@ -159,21 +199,32 @@ export function proposeTargets(
       !(q.passageGroup && taken.has(passageTarget(q.passageGroup))) &&
       (replace || (!q.imageIds?.length && !q.passageImageIds?.length))
   );
-  return images.map((img): ImageProposal => {
-    const where = img.no === undefined ? '' : ` câu ${img.no}`;
+  return images.map((img, i): ImageProposal => {
+    const where = img.nos.length === 0 ? '' : ` câu ${img.nos.join(', ')}`;
     if (img.inSolution) {
-      return { target: '', reason: `Nằm trong đáp án, lời giải${where} nên không gắn vào đề bài.` };
+      return { targets: [], reason: `Nằm trong đáp án, lời giải${where} nên không gắn vào đề bài.` };
     }
-    if (usable(img) && img.target.startsWith('p:')) {
-      return { target: img.target, reason: 'Nằm trong ngữ liệu chung, hiện cho cả cụm câu.' };
+    const targets = usable[i];
+    if (targets.length > 0) {
+      if (img.nos.length > 1) return { targets, reason: `Dùng chung cho cụm${where} trong file Word.` };
+      return {
+        targets,
+        reason: where
+          ? `Dò ngược lên gặp mốc${where} trong file Word.`
+          : 'Nằm trong ngữ liệu chung, hiện cho cả cụm câu.',
+      };
     }
-    if (usable(img)) return { target: img.target, reason: `Theo số câu trong file Word:${where}.` };
-    if (img.target) return { target: '', reason: 'Nơi này đã có ảnh nên bỏ qua để không gắn trùng.' };
-    if (img.no !== undefined) return { target: '', reason: `Đề không có${where} của file Word.` };
+    if (img.targets.length > 0) {
+      return { targets, reason: 'Nơi này đã có ảnh nên bỏ qua để không gắn trùng.' };
+    }
+    if (where) return { targets, reason: `Đề không có${where} của file Word.` };
     const next = waiting.shift();
     return next
-      ? { target: questionTarget(next), reason: 'Không rõ số câu, ghép theo thứ tự câu còn thiếu ảnh.' }
-      : { target: '', reason: 'Không rõ số câu và không còn câu nào chờ ảnh.' };
+      ? {
+          targets: [questionTarget(next)],
+          reason: 'Không rõ số câu, ghép theo thứ tự câu còn thiếu ảnh. Hãy kiểm tra lại.',
+        }
+      : { targets, reason: 'Không rõ số câu và không còn câu nào chờ ảnh.' };
   });
 }
 
@@ -184,10 +235,14 @@ export function applyImages(
   replace: boolean
 ): ArenaQuestion {
   const { imageIds = [], passageImageIds = [], ...rest } = question;
-  const own = [...(replace ? [] : imageIds), ...(assigned.get(questionTarget(question)) ?? [])];
   const shared = [
     ...(replace ? [] : passageImageIds),
     ...((question.passageGroup && assigned.get(passageTarget(question.passageGroup))) || []),
+  ];
+  // Ảnh đã hiện cùng ngữ liệu chung thì không lặp lại ở câu
+  const own = [
+    ...(replace ? [] : imageIds),
+    ...(assigned.get(questionTarget(question)) ?? []).filter((id) => !shared.includes(id)),
   ];
   return {
     ...rest,

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import type { ArenaQuestion, B00Subject } from '../../types/b00';
 import { FORMAT_LABELS } from '../../data/arenaPresets';
-import { deleteExamImages, saveExamImage } from '../../utils/examImages';
+import { saveExamImage } from '../../utils/examImages';
 import { buildAcceptedShortAnswers, getDraftIssues, isImagePending, type ExamDraft } from '../../utils/examImport';
 import { MathText } from '../MathText';
 import { SubjectBadge } from '../SubjectBadge';
@@ -307,10 +307,7 @@ const ImageField: React.FC<{ ids: string[]; onChange: (ids: string[]) => void }>
         {ids.length > 0 && (
           <button
             type="button"
-            onClick={() => {
-              void deleteExamImages(ids.slice(-1)).catch(() => undefined);
-              onChange(ids.slice(0, -1));
-            }}
+            onClick={() => onChange(ids.slice(0, -1))}
             className="nb-btn nb-btn-soft px-3 text-sm"
           >
             Gỡ hình cuối

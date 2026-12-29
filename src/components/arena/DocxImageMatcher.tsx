@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import type { ArenaQuestion } from '../../types/b00';
 import {
@@ -9,6 +9,7 @@ import {
   type DocxImage,
   type DocxImages,
   type ImageTarget,
+  type TargetOption,
 } from '../../utils/docxImageExtractor';
 import { createExamImageId, deleteExamImages, putExamImage } from '../../utils/examImages';
 import { collectImageIds } from '../../utils/examImportFiles';
@@ -48,7 +49,7 @@ export const DocxImageMatcher: React.FC<DocxImageMatcherProps> = ({ questions, n
         setError(
           result.unsupported > 0
             ? `"${file.name}" chỉ có ${result.unsupported} hình WMF/EMF, trình duyệt không hiển thị được. Hãy chụp lại rồi gắn tay.`
-            : `Không tìm thấy ảnh nào trong "${file.name}".`
+            : `Không tìm thấy hình nào dùng được trong "${file.name}".`
         );
       }
     } catch (err: unknown) {
@@ -109,11 +110,11 @@ const MatchDialog: React.FC<{
   onClose: () => void;
   onApply: DocxImageMatcherProps['onApply'];
 }> = ({ found, questions, note, onClose, onApply }) => {
-  const { images, unsupported, unsupportedNos } = found;
+  const { images, icons, unsupported, unsupportedNos } = found;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [replace, setReplace] = useState(false);
   /** Lựa chọn của người dùng, theo vị trí ảnh. */
-  const [picks, setPicks] = useState<Record<number, ImageTarget>>({});
+  const [picks, setPicks] = useState<Record<number, ImageTarget[]>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -124,13 +125,9 @@ const MatchDialog: React.FC<{
     [images, questions, replace]
   );
   const options = useMemo(() => listTargets(questions), [questions]);
-  const byTarget = useMemo(
-    () => new Map([...options.questions, ...options.passages].map((o) => [o.target, o])),
-    [options]
-  );
   const existing = useMemo(() => collectImageIds(questions).size, [questions]);
-  const targets = proposals.map((p, i) => picks[i] ?? p.target);
-  const count = targets.filter(Boolean).length;
+  const targets = proposals.map((p, i) => picks[i] ?? p.targets);
+  const count = targets.filter((t) => t.length > 0).length;
 
   const confirm = async () => {
     setSaving(true);
@@ -138,12 +135,12 @@ const MatchDialog: React.FC<{
     const saved: string[] = [];
     const assigned = new Map<ImageTarget, string[]>();
     try {
-      for (const [i, target] of targets.entries()) {
-        if (!target) continue;
+      for (const [i, chosen] of targets.entries()) {
+        if (chosen.length === 0) continue;
         const id = createExamImageId();
         await putExamImage(id, images[i].blob);
         saved.push(id);
-        assigned.set(target, [...(assigned.get(target) ?? []), id]);
+        chosen.forEach((t) => assigned.set(t, [...(assigned.get(t) ?? []), id]));
       }
     } catch {
       void deleteExamImages(saved).catch(() => undefined);
@@ -169,11 +166,13 @@ const MatchDialog: React.FC<{
             Đã tách {images.length} ảnh từ file Word
           </h2>
           <p className="text-sm text-ink-muted">
-            Kiểm tra từng ảnh, đổi lại câu nếu bị lệch rồi xác nhận.{note && ` ${note}`}
+            Kiểm tra từng ảnh, sửa số câu nếu bị lệch rồi xác nhận. Một ảnh có thể gắn cho nhiều câu.
+            {icons > 0 && ` Đã bỏ qua ${icons} icon nhỏ.`}
+            {note && ` ${note}`}
           </p>
         </header>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5">
+        <div className="relative flex-1 min-h-0 overflow-y-auto px-4 sm:px-5">
           {unsupported > 0 && (
             <p className="mt-3 rounded-lg border border-warn bg-warn-soft p-3 text-sm flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
@@ -200,53 +199,35 @@ const MatchDialog: React.FC<{
             </label>
           )}
           <ol className="divide-y divide-line">
-            {images.map((img, i) => {
-              const picked = byTarget.get(targets[i]);
-              return (
-                <li key={i} className="py-3 flex items-start gap-3">
-                  <Thumbnail image={img} no={i + 1} />
-                  <div className="flex-1 min-w-0 space-y-1.5">
-                    <label className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="font-semibold">
-                        Ảnh {i + 1} <span aria-hidden="true">→</span>
-                      </span>
-                      <select
-                        value={targets[i]}
-                        disabled={saving}
-                        onChange={(e) => setPicks((prev) => ({ ...prev, [i]: e.target.value }))}
-                        className="flex-1 min-w-[10rem] min-h-[44px] px-3 rounded-md border border-line bg-surface text-sm"
-                      >
-                        <option value="">Bỏ qua ảnh này</option>
-                        <optgroup label="Câu hỏi">
-                          {options.questions.map((o) => (
-                            <option key={o.target} value={o.target}>
-                              {o.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                        {options.passages.length > 0 && (
-                          <optgroup label="Ngữ liệu chung">
-                            {options.passages.map((o) => (
-                              <option key={o.target} value={o.target}>
-                                {o.label}
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                      </select>
-                    </label>
-                    {picked && (
-                      <div className="text-sm line-clamp-2">
-                        <MathText text={picked.text} />
+            {images.map((img, i) => (
+              <li key={i} className="py-3 flex items-start gap-3">
+                <Thumbnail image={img} no={i + 1} />
+                <div className="flex-1 min-w-0 space-y-2">
+                  <p className="text-sm font-semibold">Ảnh {i + 1}</p>
+                  {img.above && (
+                    <div className="text-sm border-l-2 border-line-strong pl-2">
+                      <span className="block text-xs text-ink-muted">Chữ ngay phía trên ảnh</span>
+                      <div className="line-clamp-2 [overflow-wrap:anywhere]">
+                        <MathText text={img.above} />
                       </div>
-                    )}
-                    <p className="text-xs text-ink-muted">
-                      {picks[i] === undefined ? proposals[i].reason : 'Bạn đã chọn lại.'}
-                    </p>
-                  </div>
-                </li>
-              );
-            })}
+                    </div>
+                  )}
+                  <TargetPicker
+                    // Đổi chế độ gỡ ảnh cũ thì gợi ý thay đổi, nên dựng lại ô nhập
+                    key={String(replace)}
+                    imageNo={i + 1}
+                    targets={targets[i]}
+                    questions={options.questions}
+                    passages={options.passages}
+                    disabled={saving}
+                    onChange={(next) => setPicks((prev) => ({ ...prev, [i]: next }))}
+                  />
+                  <p className="text-xs text-ink-muted">
+                    {picks[i] === undefined ? proposals[i].reason : 'Bạn đã chọn lại.'}
+                  </p>
+                </div>
+              </li>
+            ))}
           </ol>
         </div>
 
@@ -285,6 +266,100 @@ const MatchDialog: React.FC<{
         </footer>
       </div>
     </dialog>
+  );
+};
+
+/** "10-12, 15" -> [10, 11, 12, 15]; `invalid` là phần không đọc được hoặc đề không có. */
+function parseNumbers(text: string, total: number): { nos: number[]; invalid: string[] } {
+  const nos = new Set<number>();
+  const invalid: string[] = [];
+  const tokens = text.replace(/\s*[-–—]\s*/g, '-').split(/[\s,;]+/).filter(Boolean);
+  for (const token of tokens) {
+    const m = /^(\d{1,3})(?:-(\d{1,3}))?$/.exec(token);
+    const from = Number(m?.[1]);
+    const to = Number(m?.[2] ?? m?.[1]);
+    if (!m || from < 1 || to > total || to < from) invalid.push(token);
+    else for (let n = from; n <= to; n++) nos.add(n);
+  }
+  return { nos: [...nos].sort((a, b) => a - b), invalid };
+}
+
+/** Ô nhập số câu (một hoặc nhiều) và chọn ngữ liệu chung cho một ảnh. */
+const TargetPicker: React.FC<{
+  imageNo: number;
+  targets: ImageTarget[];
+  questions: TargetOption[];
+  passages: TargetOption[];
+  disabled: boolean;
+  onChange: (next: ImageTarget[]) => void;
+}> = ({ imageNo, targets, questions, passages, disabled, onChange }) => {
+  const errorId = useId();
+  const [text, setText] = useState(() =>
+    questions.flatMap((o, i) => (targets.includes(o.target) ? [i + 1] : [])).join(', ')
+  );
+  const { nos, invalid } = parseNumbers(text, questions.length);
+  const passage = passages.find((o) => targets.includes(o.target));
+  const picked = [...(passage ? [passage] : []), ...nos.map((no) => questions[no - 1])];
+  const commit = (nextText: string, nextPassage: ImageTarget | undefined) =>
+    onChange([
+      ...(nextPassage ? [nextPassage] : []),
+      ...parseNumbers(nextText, questions.length).nos.map((no) => questions[no - 1].target),
+    ]);
+  const field = 'min-h-[44px] px-3 rounded-md border border-line-strong bg-surface text-sm';
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex-1 min-w-[11rem] flex items-center gap-2 text-sm">
+          <span className="shrink-0">Gắn vào câu</span>
+          <input
+            type="text"
+            value={text}
+            disabled={disabled}
+            placeholder="VD: 10-12, 15"
+            aria-label={`Ảnh ${imageNo}: gắn vào các câu số`}
+            aria-invalid={invalid.length > 0}
+            aria-describedby={invalid.length > 0 ? errorId : undefined}
+            onChange={(e) => {
+              setText(e.target.value);
+              commit(e.target.value, passage?.target);
+            }}
+            className={`${field} flex-1 min-w-0 w-full font-mono`}
+          />
+        </label>
+        {passages.length > 0 && (
+          <select
+            aria-label={`Ảnh ${imageNo}: ngữ liệu chung`}
+            value={passage?.target ?? ''}
+            disabled={disabled}
+            onChange={(e) => commit(text, e.target.value || undefined)}
+            className={`${field} flex-1 min-w-[11rem]`}
+          >
+            <option value="">Không gắn vào ngữ liệu chung</option>
+            {passages.map((o) => (
+              <option key={o.target} value={o.target}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {invalid.length > 0 && (
+        <p id={errorId} role="alert" className="text-xs text-danger-ink">
+          Bỏ qua &quot;{invalid.join(', ')}&quot;: chỉ nhận số câu từ 1 đến {questions.length}.
+        </p>
+      )}
+      {picked.length === 0 ? (
+        <p className="text-sm font-semibold text-ink-muted">Chưa gắn vào câu nào, ảnh sẽ bị bỏ qua.</p>
+      ) : (
+        <ul className="text-sm space-y-0.5">
+          {picked.map((o) => (
+            <li key={o.target} className="line-clamp-1 [overflow-wrap:anywhere]">
+              <span className="font-semibold">{o.label}:</span> <MathText text={o.text} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 };
 

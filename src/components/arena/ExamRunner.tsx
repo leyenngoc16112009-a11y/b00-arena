@@ -14,6 +14,7 @@ import { VSAT_POINTS_PER_QUESTION, formatPoints, scoreVsatQuestion } from '../..
 import { SubjectBadge } from '../SubjectBadge';
 import { ExplanationCard, type QuestionActions } from './ExplanationCard';
 import { PassageBlock, QuestionAnswerForm } from './QuestionAnswerForm';
+import { QuestionFigures } from './QuestionFigures';
 import { QuestionPalette, type PaletteStatus } from './QuestionPalette';
 
 const URGENT_SEC = 5 * 60;
@@ -61,6 +62,7 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   const groups = useMemo(() => buildPartGroups(list), [list]);
   const passageRange = getPassageRange(list, idx);
   const hasPassage = Boolean(question?.passage || question?.passageImageIds?.length);
+  const hasAside = hasPassage || Boolean(question?.imageIds?.length);
 
   const { pausedAt } = session;
   const remaining = Math.max(0, Math.ceil((session.deadline - (pausedAt ?? now)) / 1000));
@@ -283,29 +285,41 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
           </div>
 
           {question ? (
-            <div className={hasPassage ? 'grid grid-cols-1 xl:grid-cols-2 gap-5 items-start' : ''}>
-              {hasPassage && (
-                // key theo nhóm: đổi câu trong cùng ngữ liệu thì giữ nguyên chỗ đang cuộn
-                <section
-                  key={`passage-${question.passageGroup ?? question.id}`}
-                  aria-label="Ngữ liệu"
-                  tabIndex={0}
-                  className="max-h-[42dvh] xl:max-h-[calc(100dvh-260px)] overflow-y-auto xl:sticky xl:top-[150px]"
-                >
-                  <PassageBlock question={question} />
-                </section>
-              )}
-              <QuestionAnswerForm
-                key={question.id}
-                question={question}
-                answer={session.answers[id] ?? {}}
-                onChange={(answer: ArenaAnswer) =>
-                  onChange({ ...session, answers: { ...session.answers, [id]: answer } })
-                }
-                revealed={checked}
-                hidePassage
-                scoring="vsat"
-              />
+            // Chia cột theo bề rộng thật của thẻ câu hỏi, vì bảng câu hỏi đã chiếm một phần màn hình
+            <div className="@container">
+              <div className={hasAside ? 'grid grid-cols-1 @xl:grid-cols-2 gap-5 items-start' : ''}>
+                {hasAside && (
+                  // key theo nhóm: đổi câu trong cùng ngữ liệu thì giữ nguyên chỗ đang cuộn
+                  <section
+                    key={`aside-${question.passageGroup ?? question.id}`}
+                    aria-label={hasPassage ? 'Ngữ liệu và hình' : 'Hình của câu hỏi'}
+                    tabIndex={0}
+                    className="min-w-0 space-y-3 @xl:sticky @xl:top-[150px] @xl:max-h-[calc(100dvh-260px)] @xl:overflow-y-auto"
+                  >
+                    {hasPassage && (
+                      <div className="max-h-[42dvh] overflow-y-auto @xl:max-h-none @xl:overflow-visible">
+                        <PassageBlock question={question} />
+                      </div>
+                    )}
+                    {/* Khi xếp dọc, câu nhiều hình không được đẩy đề bài xuống quá xa */}
+                    <div className="max-h-[42dvh] overflow-y-auto @xl:max-h-none @xl:overflow-visible">
+                      <QuestionFigures ids={question.imageIds} label="Hình của câu hỏi" />
+                    </div>
+                  </section>
+                )}
+                <QuestionAnswerForm
+                  key={question.id}
+                  question={question}
+                  answer={session.answers[id] ?? {}}
+                  onChange={(answer: ArenaAnswer) =>
+                    onChange({ ...session, answers: { ...session.answers, [id]: answer } })
+                  }
+                  revealed={checked}
+                  hidePassage
+                  hideFigures
+                  scoring="vsat"
+                />
+              </div>
             </div>
           ) : (
             <p className="text-sm text-ink-muted">Câu này đã bị xóa khỏi ngân hàng đề.</p>
