@@ -109,6 +109,8 @@ export async function readDocxImages(file: File, questions: ArenaQuestion[]): Pr
   const links = linkQuestions(scan.questions, questions);
   const images: DocxImage[] = [];
   const unsupportedNos = new Set<number>();
+  const compress = async (src: string) =>
+    compressExamImage(await (await fetch(src)).blob(), true);
   for (const found of scan.images) {
     const no =
       found.range?.from ??
@@ -117,13 +119,15 @@ export async function readDocxImages(file: File, questions: ArenaQuestion[]): Pr
       if (no !== undefined && !found.inSolution) unsupportedNos.add(no);
       continue;
     }
-    const source = await (await fetch(doc.images[Number(found.src.slice(4))])).blob();
     images.push({
-      blob: await compressExamImage(source, true),
+      blob: await compress(doc.images[Number(found.src.slice(4))]),
       target: resolveTarget(found, links, scan.questions),
       no,
       inSolution: found.inSolution,
     });
+  }
+  for (const src of doc.looseImages ?? []) {
+    images.push({ blob: await compress(src), target: '', inSolution: false });
   }
   return { images, unsupported: doc.unsupportedImages, unsupportedNos: [...unsupportedNos] };
 }

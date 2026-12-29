@@ -32,7 +32,7 @@ async function withStore<T>(
 /** 300KB tính trên chuỗi base64, dạng ảnh được gửi lên Cloud. */
 const MAX_IMAGE_BYTES = (300 * 1024 * 3) / 4;
 const MAX_IMAGE_WIDTH = 1000;
-const JPEG_QUALITY = 0.75;
+const JPEG_QUALITY = 0.78;
 
 /**
  * Thu nhỏ ảnh quá nặng thành JPEG; ảnh nhẹ hoặc trình duyệt không vẽ được thì giữ nguyên.

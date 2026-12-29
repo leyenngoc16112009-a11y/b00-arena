@@ -1,11 +1,9 @@
 /** Đọc .docx và .md thành danh sách dòng chung cho bộ tách đề (vsatTextParser). */
+import { detectWebImage, rescueMissedImages } from './docxMedia';
 import { replaceOmmlWithLatex } from './ommlToLatex';
 import type { ExamLine } from './vsatTextParser';
 
 const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-
-/** Định dạng ảnh mà trình duyệt hiển thị được. WMF/EMF (MathType, hình vẽ Word cũ) thì không. */
-const WEB_IMAGE = /^image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml)$/i;
 
 export interface ExamDocument {
   lines: ExamLine[];
@@ -13,6 +11,8 @@ export interface ExamDocument {
   images: string[];
   /** Số ảnh/công thức không hiển thị được trên web. */
   unsupportedImages: number;
+  /** Ảnh có trong file Word nhưng không rõ nằm ở đâu trong văn bản. */
+  looseImages?: string[];
 }
 
 const SUP: Record<string, string> = {
@@ -191,25 +191,48 @@ export async function readDocx(file: Blob): Promise<ExamDocument> {
   replaceOmmlWithLatex(doc, WORD_NS);
   const numbering = await readXml('word/numbering.xml');
   if (numbering) materializeNumbering(doc, numbering);
-  zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
 
-  const images: string[] = [];
-  let unsupportedImages = 0;
-  const { value } = await mammoth.convertToHtml(
-    { arrayBuffer: await zip.generateAsync({ type: 'arraybuffer' }) },
-    {
-      styleMap: ['u => u'],
-      convertImage: mammoth.images.imgElement(async (image) => {
-        if (!WEB_IMAGE.test(image.contentType)) {
-          unsupportedImages += 1;
-          return { src: 'unsupported' };
-        }
-        images.push(`data:${image.contentType};base64,${await image.readAsBase64String()}`);
-        return { src: `img:${images.length - 1}` };
-      }),
-    }
+  const convert = async () => {
+    zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
+    const images: string[] = [];
+    const known = new Set<string>();
+    let unsupportedImages = 0;
+    const { value } = await mammoth.convertToHtml(
+      { arrayBuffer: await zip.generateAsync({ type: 'arraybuffer' }) },
+      {
+        styleMap: ['u => u'],
+        convertImage: mammoth.images.imgElement(async (image) => {
+          const base64 = await image.readAsBase64String();
+          const type = detectWebImage(base64, image.contentType);
+          if (!type) {
+            unsupportedImages += 1;
+            return { src: 'unsupported' };
+          }
+          known.add(base64);
+          images.push(`data:${type};base64,${base64}`);
+          return { src: `img:${images.length - 1}` };
+        }),
+      }
+    );
+    return { html: value, images, known, unsupportedImages };
+  };
+
+  let result = await convert();
+  const { placed, loose } = await rescueMissedImages(
+    zip,
+    doc,
+    WORD_NS,
+    result.known,
+    result.images.length
   );
-  return { lines: htmlToLines(value), images, unsupportedImages };
+  // Ảnh bị sót đã có token trong văn bản: đọc lại để chúng nằm đúng câu
+  if (placed.length > 0) result = await convert();
+  return {
+    lines: htmlToLines(result.html),
+    images: [...result.images, ...placed],
+    unsupportedImages: result.unsupportedImages,
+    looseImages: loose,
+  };
 }
 
 /* ---------- Markdown ---------- */

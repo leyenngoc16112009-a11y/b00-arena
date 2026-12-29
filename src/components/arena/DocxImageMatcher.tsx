@@ -9,7 +9,7 @@ import {
   type DocxImage,
   type DocxImages,
   type ImageTarget,
-} from '../../utils/docxImages';
+} from '../../utils/docxImageExtractor';
 import { createExamImageId, deleteExamImages, putExamImage } from '../../utils/examImages';
 import { collectImageIds } from '../../utils/examImportFiles';
 import { MathText } from '../MathText';
@@ -71,7 +71,7 @@ export const DocxImageMatcher: React.FC<DocxImageMatcherProps> = ({ questions, n
         ) : (
           <span aria-hidden="true">📎</span>
         )}
-        {loading ? 'Đang tách ảnh...' : 'Ghép ảnh tự động từ file .docx'}
+        {loading ? 'Đang tách ảnh...' : 'Tách ảnh từ .docx (Offline)'}
         <input
           type="file"
           accept=".docx"
@@ -277,9 +277,9 @@ const MatchDialog: React.FC<{
               {saving ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
               ) : (
-                <span aria-hidden="true">✅</span>
+                <span aria-hidden="true">💾</span>
               )}
-              Xác nhận gắn ảnh &amp; Đồng bộ
+              Lưu ảnh &amp; Đồng bộ
             </button>
           </div>
         </footer>
