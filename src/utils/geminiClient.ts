@@ -8,18 +8,14 @@ import { parseLooseJson } from './examImport';
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 /** Thử lần lượt từ trên xuống; model đã bị Google khai tử (404) thì tự bỏ qua. */
-export const GEMINI_MODEL_CHAIN = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-2.5-pro',
-] as const;
+export const GEMINI_MODEL_CHAIN = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'] as const;
 
 const TIMEOUT_MS = 180_000;
 const KEY_COOLDOWN_MS = 60_000;
 /** Thời gian nghỉ trước mỗi lần thử lại cùng một model khi gặp 503/429. */
-const RETRY_DELAYS_MS = [1_500, 3_500];
+const RETRY_DELAYS_MS = [2_000, 4_000, 8_000];
+const OVERLOADED_MESSAGE =
+  'Máy chủ Gemini đang quá tải tạm thời (503). Vui lòng đợi 1 phút rồi thử lại hoặc dùng tab Nhập JSON Offline.';
 
 export type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } };
 
@@ -185,8 +181,8 @@ async function callModel(model: string, key: string, req: GeminiRequest): Promis
 
 /**
  * Với mỗi model: xoay hết các key, gặp 503/429 thì nghỉ rồi thử lại tối đa
- * `RETRY_DELAYS_MS.length` lần, sau đó mới sang model kế tiếp. Hết cách thì ném lỗi
- * kèm nguyên văn thông báo của Google.
+ * `RETRY_DELAYS_MS.length` lần, sau đó mới sang model kế tiếp. Hết cách mà có model quá tải
+ * (503) thì báo ngắn gọn, lỗi khác thì kèm nguyên văn thông báo của Google.
  */
 export async function runGemini(
   req: GeminiRequest,
@@ -198,11 +194,13 @@ export async function runGemini(
   cursor += 1;
   const alive = GEMINI_MODEL_CHAIN.filter((m) => !missingModels.has(m));
   const failures: string[] = [];
+  let overloaded = false;
   const badKeys = new Set<string>();
 
   for (const model of alive.length > 0 ? alive : GEMINI_MODEL_CHAIN) {
     let failure = '';
     let allKeysBad = true;
+    let lastCode = 0;
     for (let retry = 0; ; retry += 1) {
       let transient = false;
       for (const key of orderKeys(keys, model)) {
@@ -215,6 +213,7 @@ export async function runGemini(
           continue;
         }
         allKeysBad = false;
+        lastCode = attempt.code;
         transient = attempt.code === 503 || attempt.code === 429;
         if (attempt.code === 429) {
           cooldownUntil.set(`${model}|${key}`, Date.now() + KEY_COOLDOWN_MS);
@@ -232,9 +231,12 @@ export async function runGemini(
       await waitBeforeRetry(delay, req.signal);
     }
     failures.push(`${model}: ${failure}`);
+    overloaded ||= lastCode === 503;
     if (allKeysBad) break;
   }
-  throw new Error(`Gemini API báo lỗi. ${failures.join(' | ')}`);
+  const detail = failures.join(' | ');
+  if (overloaded) throw new Error(OVERLOADED_MESSAGE, { cause: detail });
+  throw new Error(`Gemini API báo lỗi. ${detail}`);
 }
 
 /** Như `runGemini` nhưng đọc sẵn JSON theo `schema`. */
