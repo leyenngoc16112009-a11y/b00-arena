@@ -124,9 +124,15 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     () =>
       result &&
       question && (
-        <ExplanationCard question={question} detail={result.detail} inExam {...actions} />
+        <ExplanationCard
+          question={question}
+          detail={result.detail}
+          answer={answer ?? {}}
+          inExam
+          {...actions}
+        />
       ),
-    [result, question, actions]
+    [result, question, answer, actions]
   );
 
   const checkCurrent = () => {

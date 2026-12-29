@@ -935,17 +935,15 @@ export default function App() {
       );
 
       if (persistentConfig.appsScriptUrl) {
-        const ids = new Set(created.map((e) => e.id));
-        void pushErrorLogsToAppsScript(persistentConfig, created).then((ok) => {
-          if (ok) {
-            setErrorLogs((prev) =>
-              prev.map((item) => (ids.has(item.id) ? { ...item, synced: true } : item))
-            );
-          }
-        });
+        void pushErrorLogsToAppsScript(persistentConfig, created, allArenaQuestions, (sentIds) => {
+          const ids = new Set(sentIds);
+          setErrorLogs((prev) =>
+            prev.map((item) => (ids.has(item.id) ? { ...item, synced: true } : item))
+          );
+        }).catch(() => undefined); // Dòng chưa gửi vẫn ở sổ lỗi, đẩy lại được từ tab Sổ Lỗi
       }
     },
-    [persistentConfig]
+    [persistentConfig, allArenaQuestions]
   );
 
   const handleRecordErrorLog = useCallback(

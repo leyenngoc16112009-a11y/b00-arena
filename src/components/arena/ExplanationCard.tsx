@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { BookOpen, BookmarkPlus, Brain, Check, Clapperboard, Download, Lightbulb, Loader2, PenLine, Sparkles } from 'lucide-react';
-import type { ArenaQuestion, QuestionLayers } from '../../types/b00';
+import type { ArenaAnswer, ArenaQuestion, QuestionLayers } from '../../types/b00';
 import { findQuestionTopic } from '../../data/cheatSheet';
 import { loadCachedQuestionLayers } from '../../utils/aiCache';
 import { NO_EXPLANATION } from '../../utils/examImport';
@@ -13,7 +13,7 @@ import { MathText } from '../MathText';
 export interface QuestionActions {
   /** Câu đang có dòng chưa khắc phục trong Error Log. */
   loggedIds: ReadonlySet<string>;
-  onLogQuestion: (question: ArenaQuestion, detail: string) => void;
+  onLogQuestion: (question: ArenaQuestion, detail: string, answer: ArenaAnswer) => void;
   onNotify: (msg: string) => void;
   /** Mở lý thuyết, video hoặc Feynman đúng chuyên đề của câu. */
   onOpenStudyLink: (link: PlannerLink) => void;
@@ -23,6 +23,8 @@ interface ExplanationCardProps extends QuestionActions {
   question: ArenaQuestion;
   /** Kết quả chấm, ghi kèm khi lưu vào Error Log. */
   detail: string;
+  /** Bài làm ứng với `detail`. */
+  answer: ArenaAnswer;
   /** Đang trong phòng thi: ẩn các lối rời sang khu vực khác. */
   inExam?: boolean;
 }
@@ -35,6 +37,7 @@ export const ExplanationCard: React.FC<ExplanationCardProps> = (props) => (
 const ExplanationCardBody: React.FC<ExplanationCardProps> = ({
   question,
   detail,
+  answer,
   inExam = false,
   loggedIds,
   onLogQuestion,
@@ -111,7 +114,7 @@ const ExplanationCardBody: React.FC<ExplanationCardProps> = ({
         <button
           type="button"
           disabled={logged}
-          onClick={() => onLogQuestion(question, detail)}
+          onClick={() => onLogQuestion(question, detail, answer)}
           className="nb-btn nb-btn-soft px-3 text-sm"
         >
           {logged ? <Check className="w-4 h-4" /> : <BookmarkPlus className="w-4 h-4" />}

@@ -67,7 +67,7 @@ export const QuestionRedo: React.FC<QuestionRedoProps> = ({
       {result && (
         <>
           <ResultLine result={result} />
-          <ExplanationCard question={question} detail={result.detail} {...actions} />
+          <ExplanationCard question={question} detail={result.detail} answer={answer} {...actions} />
         </>
       )}
       <div className="flex flex-wrap justify-end gap-2">

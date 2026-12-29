@@ -129,6 +129,9 @@ export const DetectiveCaseWorkspace: React.FC<DetectiveCaseWorkspaceProps> = ({
         rootCause: `${activeCase.title} — ${step.q} (Chọn nhầm: "${step.options[optionIndex]}")`,
         confidence: 'Med',
         action: step.trap || step.explain,
+        question: `${activeCase.title} — ${step.q}`,
+        userAnswer: step.options[optionIndex],
+        correctAnswer: step.options[step.answer],
       });
       onNotify('Sai bước suy luận — Đã tự động ghi vào Error_Log để ôn lại.');
     }

@@ -26,7 +26,7 @@ import type {
   PersistentConfig,
   RetestScheduleItem,
 } from '../types/b00';
-import { callB00AppsScript, isValidAppsScriptUrl } from '../utils/appsScript';
+import { isValidAppsScriptUrl, pushErrorLogsToAppsScript } from '../utils/appsScript';
 import {
   SPACED_REVIEW_DAYS,
   getTodayIsoDate,
@@ -159,8 +159,8 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
     loggedIds,
     onNotify,
     onOpenStudyLink,
-    onLogQuestion: (question, detail) => {
-      onAddManualError(buildErrorLogInput(question, detail));
+    onLogQuestion: (question, detail, answer) => {
+      onAddManualError(buildErrorLogInput(question, detail, answer));
       onNotify('Đã lưu câu vào Error Log, hẹn ôn lại theo lịch 1–3–7 ngày.');
     },
   };
@@ -256,22 +256,13 @@ export const RetestErrorLogWorkspace: React.FC<RetestErrorLogWorkspaceProps> = (
     }
     setPushingLogs(true);
     try {
-      await callB00AppsScript(config.appsScriptUrl, 'logError', {
-        sheetName: 'Error_Log',
-        rows: errorLogs.map((e) => ({
-          date: e.date,
-          source: e.source,
-          subject: e.subject,
-          topic: e.topic,
-          errorType: e.errorType,
-          rootCause: e.rootCause,
-          confidence: e.confidence,
-          action: e.action,
-          nextReviewDate: e.nextReviewDate || '',
-        })),
-      });
-      onMarkErrorsSynced(errorLogs.map((e) => e.id));
-      onNotify(`Đã đẩy ${errorLogs.length} dòng lên Google Sheet Error_Log.`);
+      const sent = await pushErrorLogsToAppsScript(config, errorLogs, questions, onMarkErrorsSynced);
+      const skipped = errorLogs.length - sent;
+      onNotify(
+        `Đã đẩy ${sent} dòng lên Google Sheet Error_Log.${
+          skipped > 0 ? ` Bỏ qua ${skipped} dòng không có nội dung câu hỏi.` : ''
+        }`
+      );
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Lỗi đẩy Error_Log lên Apps Script.');
     } finally {

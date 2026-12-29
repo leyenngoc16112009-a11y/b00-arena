@@ -1,11 +1,13 @@
 import type {
   ApiKeyStamps,
+  ArenaQuestion,
   B00Subject,
   CalendarEventItem,
   DriveFileItem,
   ErrorLogEntry,
   PersistentConfig,
 } from '../types/b00';
+import { buildErrorLogSheetRow } from './errorLogSheet';
 import { buildExamJsonExtractPrompt } from './examImport';
 
 export const PERSISTENT_CONFIG_KEY = 'b00_persistent_config_v1';
@@ -296,31 +298,36 @@ export function normalizeDriveFilesResponse(rawFiles: unknown[]): DriveFileItem[
     });
 }
 
+/** Mỗi lượt gửi đủ nhỏ để Apps Script ghi xong trước khi hết giờ chờ. */
+const ERROR_LOG_BATCH = 40;
+
+/**
+ * Ghi Error Log lên Sheet, mỗi dòng đủ 9 trường phẳng ứng với cột A -> I.
+ * Dòng không có nội dung câu hỏi bị bỏ qua. Trả về số dòng đã gửi; `onSent` được gọi sau
+ * từng lượt để lượt sau có lỗi thì các dòng đã ghi vẫn được đánh dấu.
+ */
 export async function pushErrorLogsToAppsScript(
   config: PersistentConfig,
-  entries: ErrorLogEntry[]
-): Promise<boolean> {
-  if (!config.appsScriptUrl || !isValidAppsScriptUrl(config.appsScriptUrl)) {
-    return false;
-  }
-  try {
+  entries: ErrorLogEntry[],
+  questions: ArenaQuestion[],
+  onSent: (ids: string[]) => void
+): Promise<number> {
+  const byId = new Map(questions.map((q) => [q.id, q]));
+  const ready = entries.flatMap((entry) => {
+    const row = buildErrorLogSheetRow(entry, byId.get(entry.questionId ?? ''));
+    return row ? [{ id: entry.id, row }] : [];
+  });
+  for (let i = 0; i < ready.length; i += ERROR_LOG_BATCH) {
+    const batch = ready.slice(i, i + ERROR_LOG_BATCH);
     await callB00AppsScript(config.appsScriptUrl, 'logError', {
       sheetName: 'Error_Log',
-      rows: entries.map((entry) => ({
-        date: entry.date,
-        source: entry.source,
-        subject: entry.subject,
-        topic: entry.topic,
-        errorType: entry.errorType,
-        rootCause: entry.rootCause,
-        confidence: entry.confidence,
-        action: entry.action,
-      })),
+      // Script chỉ đọc trường ở cấp ngoài cùng vẫn ghi được khi gửi một dòng
+      ...(batch.length === 1 ? batch[0].row : {}),
+      rows: batch.map((item) => item.row),
     });
-    return true;
-  } catch {
-    return false;
+    onSent(batch.map((item) => item.id));
   }
+  return ready.length;
 }
 
 export function sanitizeCalendarEventUrl(rawUrl: unknown): string | undefined {
@@ -495,6 +502,86 @@ function handleB00Chunk_(e) {
   }
 }`;
 
+/**
+ * Xử lý action logError. Là hàm riêng chứ không phải doPost mới, vì hai hàm doPost trong
+ * cùng một dự án sẽ đè nhau và làm hỏng các action khác của script đang chạy.
+ */
+export const APPS_SCRIPT_ERROR_LOG_SNIPPET = `// ===== GHI SỔ LỖI VÀO SHEET Error_Log (9 cột A -> I) =====
+// Bước 1: dán toàn bộ đoạn này vào cuối file Apps Script đang dùng.
+// Bước 2: trong hàm doPost(e) có sẵn, thêm 2 dòng sau làm 2 dòng ĐẦU TIÊN:
+//     var b00ErrorLog = handleB00ErrorLog_(e);
+//     if (b00ErrorLog) return b00ErrorLog;
+// Bước 3: Deploy > Manage deployments > Edit > Version: New version > Deploy (URL /exec giữ nguyên).
+// Script không gắn với Google Sheet nào thì điền ID của Sheet vào dòng dưới.
+var B00_ERROR_LOG_SPREADSHEET_ID = '';
+
+function handleB00ErrorLog_(e) {
+  var body;
+  try { body = JSON.parse(e.postData.contents); } catch (err) { return null; }
+  if (!body || body.action !== 'logError') return null;
+
+  var reply = function(data) {
+    return ContentService.createTextOutput(JSON.stringify(data))
+      .setMimeType(ContentService.MimeType.JSON);
+  };
+  var items = Array.isArray(body.rows) ? body.rows : [body.data || body.entry || body];
+  var rows = items.map(b00ErrorLogRow_).filter(function(row) { return row !== null; });
+  if (!rows.length) return reply({ status: 'ok', appended: 0, skipped: items.length });
+
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+    var book = B00_ERROR_LOG_SPREADSHEET_ID
+      ? SpreadsheetApp.openById(B00_ERROR_LOG_SPREADSHEET_ID)
+      : SpreadsheetApp.getActiveSpreadsheet();
+    if (!book) return reply({ status: 'error', message: 'Chưa điền B00_ERROR_LOG_SPREADSHEET_ID.' });
+    var sheet = book.getSheetByName('Error_Log');
+    if (!sheet) {
+      sheet = book.insertSheet('Error_Log');
+      sheet.appendRow(['Timestamp', 'Kỳ thi', 'Môn học', 'Chuyên đề', 'Dạng câu', 'Nội dung câu hỏi',
+        'Đáp án đã chọn', 'Đáp án đúng', 'Nguyên nhân / Bẫy đề thi']);
+    }
+    rows.forEach(function(row) { sheet.appendRow(row); });
+    return reply({ status: 'ok', appended: rows.length, skipped: items.length - rows.length });
+  } catch (err) {
+    return reply({ status: 'error', message: String((err && err.message) || err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Đọc cả tên trường mới lẫn tên cũ; trả về null nếu không có nội dung câu hỏi.
+function b00ErrorLogRow_(data) {
+  if (!data || typeof data !== 'object') return null;
+  var pick = function(names) {
+    for (var i = 0; i < names.length; i++) {
+      var value = data[names[i]];
+      if (value === undefined || value === null) continue;
+      var text = (typeof value === 'object' ? JSON.stringify(value) : String(value)).trim();
+      // Ở cấp ngoài cùng, "action" là tên lệnh chứ không phải nội dung
+      if (text && !(names[i] === 'action' && text === 'logError')) return text.slice(0, 45000);
+    }
+    return '';
+  };
+  // Dấu nháy đơn giữ nguyên dạng chữ, để "=5", "1/2" hay "-3" không bị đổi thành công thức hoặc ngày
+  var asText = function(text) { return text ? "'" + text : ''; };
+
+  var question = pick(['question', 'content', 'questionText', 'rootCause']);
+  if (!question) return null;
+  return [
+    pick(['timestamp', 'date', 'createdAt']) ||
+      Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd HH:mm'),    // A: Timestamp
+    asText(pick(['examType', 'exam', 'source'])),                                  // B: Kỳ thi
+    asText(pick(['subject', 'mon'])),                                              // C: Môn học
+    asText(pick(['topic', 'chapter'])),                                            // D: Chuyên đề
+    asText(pick(['questionType', 'format', 'type', 'errorType'])),                 // E: Dạng câu
+    asText(question),                                                              // F: Nội dung câu hỏi
+    asText(pick(['userAnswer', 'selectedAnswer', 'chosenAnswer'])),                // G: Đáp án đã chọn
+    asText(pick(['correctAnswer', 'answer', 'rightAnswer'])),                      // H: Đáp án đúng
+    asText(pick(['reason', 'trap', 'trapAlert', 'cause', 'action']))               // I: Nguyên nhân / Bẫy đề thi
+  ];
+}`;
+
 export const APPS_SCRIPT_SNIPPET = `// Hỗ trợ 6 action chuẩn: saveSyncData, getSyncData, logError, listDriveFiles, getCalendarEvents, getDriveFileBase64
 function listDriveFilesByFolders_(folderIds) {
   var ids = Array.isArray(folderIds) ? folderIds : [];
@@ -552,4 +639,6 @@ function getUpcomingCalendarEvents_(daysAhead) {
       location: ev.getLocation() || ''
     };
   });
-}`;
+}
+
+${APPS_SCRIPT_ERROR_LOG_SNIPPET}`;

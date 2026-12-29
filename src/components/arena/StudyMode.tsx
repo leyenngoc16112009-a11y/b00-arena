@@ -52,7 +52,12 @@ interface StudyModeProps extends QuestionActions {
   onStartSolving?: () => void;
   onAddQuestions: (items: ArenaQuestion[]) => void;
   /** Chấm xong một câu; câu sai được App xếp lịch ôn và ghi Error Log. */
-  onGraded: (question: ArenaQuestion, result: GradeResult, confidence: Confidence) => void;
+  onGraded: (
+    question: ArenaQuestion,
+    result: GradeResult,
+    answer: ArenaAnswer,
+    confidence: Confidence
+  ) => void;
 }
 
 /** Luyện tập sâu: làm tới đâu mở giải thích tới đó, không khóa tra công thức. */
@@ -126,7 +131,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
     }
     const result = gradeQuestion(question, record.answer);
     patch(question.id, (prev) => ({ ...prev, result }));
-    onGraded(question, result, confidence);
+    onGraded(question, result, record.answer, confidence);
   };
 
   const generateVariant = async () => {
@@ -208,7 +213,12 @@ export const StudyMode: React.FC<StudyModeProps> = ({
             {record.result && (
               <>
                 <ResultLine result={record.result} />
-                <ExplanationCard question={question} detail={record.result.detail} {...actions} />
+                <ExplanationCard
+                  question={question}
+                  detail={record.result.detail}
+                  answer={record.answer}
+                  {...actions}
+                />
               </>
             )}
 

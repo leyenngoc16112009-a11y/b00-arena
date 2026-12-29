@@ -33,3 +33,9 @@ Bộ đề đã nạp (kèm ảnh), lịch sử làm bài và Knowledge Pack đi
      if (b00Chunk) return b00Chunk;
      ```
   3. **Deploy > Manage deployments > Edit > New version > Deploy**. URL `/exec` giữ nguyên.
+
+## Ghi sổ lỗi vào sheet Error_Log
+
+App gửi action `logError` với 9 trường ứng với cột A đến I: `timestamp`, `examType`, `subject`, `topic`, `questionType`, `question`, `userAnswer`, `correctAnswer`, `reason`.
+
+Nếu sheet chỉ có cột Timestamp, vào **Cài đặt**, bấm **Copy mã ghi Error_Log** (nguồn: `APPS_SCRIPT_ERROR_LOG_SNIPPET` trong `src/utils/appsScript.ts`) rồi làm theo 3 bước ở đầu đoạn mã.

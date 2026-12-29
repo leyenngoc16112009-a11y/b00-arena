@@ -395,7 +395,7 @@ const QuestionReview: React.FC<
           <button
             type="button"
             onClick={() => {
-              unlogged.forEach((r) => actions.onLogQuestion(r.question, r.result.detail));
+              unlogged.forEach((r) => actions.onLogQuestion(r.question, r.result.detail, r.answer ?? {}));
               actions.onNotify(`Đã lưu ${unlogged.length} câu vào Error Log.`);
             }}
             className="nb-btn nb-btn-soft px-3 text-sm"
@@ -499,6 +499,7 @@ const QuestionReview: React.FC<
                   key={`${row.id}-${layersVersion}`}
                   question={row.question}
                   detail={row.result.detail}
+                  answer={row.answer ?? {}}
                   {...actions}
                 />
               </>

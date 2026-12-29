@@ -15,7 +15,11 @@ import {
 } from 'lucide-react';
 import type { PersistentConfig } from '../types/b00';
 import type { AppModuleId } from './HubDashboardWorkspace';
-import { APPS_SCRIPT_CHUNK_SNIPPET, isValidAppsScriptUrl } from '../utils/appsScript';
+import {
+  APPS_SCRIPT_CHUNK_SNIPPET,
+  APPS_SCRIPT_ERROR_LOG_SNIPPET,
+  isValidAppsScriptUrl,
+} from '../utils/appsScript';
 import { NAV_AREAS } from '../data/navigation';
 import {
   buildConfigShareUrl,
@@ -536,6 +540,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
               <p className="text-2xs text-ink-muted leading-relaxed">
                 Chỉ cần nâng cấp khi dòng trạng thái báo Apps Script chưa lưu được đề thi.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold">Ghi sổ lỗi vào sheet Error_Log</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  void copyTextSafe(APPS_SCRIPT_ERROR_LOG_SNIPPET);
+                  onNotify('Đã copy mã Error_Log. Dán vào Apps Script và làm theo 3 bước ở đầu đoạn mã.');
+                }}
+                className="nb-btn nb-btn-soft min-h-[44px] px-3"
+              >
+                <Copy className="w-4 h-4" aria-hidden="true" />
+                <span>Copy mã ghi Error_Log</span>
+              </button>
+              <p className="text-2xs text-ink-muted leading-relaxed">
+                Cần cài khi sheet Error_Log chỉ có cột Timestamp, các cột còn lại trống.
               </p>
             </div>
 

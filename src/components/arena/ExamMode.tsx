@@ -132,7 +132,7 @@ export const ExamMode: React.FC<ExamModeProps> = ({
         onAnswerRecorded(id, result.correct);
         if (!result.correct) {
           mistakes.push({
-            ...buildErrorLogInput(q, `${result.detail}, ${scoreVsatQuestion(q, answer)}/6đ`),
+            ...buildErrorLogInput(q, `${result.detail}, ${scoreVsatQuestion(q, answer)}/6đ`, answer),
             examTitle: final.title,
           });
         }

@@ -114,9 +114,54 @@ export function gradeQuestion(q: ArenaQuestion, a: ArenaAnswer | undefined): Gra
   };
 }
 
+/** Đủ để đọc lại trên Sheet mà không làm phình payload đồng bộ. */
+const MAX_USER_ANSWER_CHARS = 500;
+
+function formatOption(q: ArenaQuestion, index: number): string {
+  const text = (q.options?.[index] ?? '').replace(/^\s*[A-D][.)]\s*/, '');
+  return `${'ABCD'[index] ?? index + 1}. ${text}`.trim();
+}
+
+const formatTruth = (value: boolean | undefined) =>
+  value === undefined ? 'Bỏ trống' : value ? 'Đúng' : 'Sai';
+
+/** Đáp án đã chọn dạng chữ. */
+export function formatUserAnswer(q: ArenaQuestion, a: ArenaAnswer): string {
+  if (countAnsweredParts(q, a) === 0) return 'Bỏ trống';
+  if (q.format === 'mcq4') return formatOption(q, a.mcq ?? 0);
+  if (q.format === 'tf4') {
+    return (q.statements ?? [])
+      .map((_, i) => `${'abcd'[i] ?? i + 1}) ${formatTruth(a.tf?.[i])}`)
+      .join('; ');
+  }
+  if (q.format === 'match') {
+    const rights = getMatchRights(q);
+    return (q.pairs ?? [])
+      .map((p, i) => {
+        const chosen = a.match?.[i];
+        return `${p.left} → ${chosen === undefined ? 'Bỏ trống' : rights[chosen] ?? 'Bỏ trống'}`;
+      })
+      .join('; ');
+  }
+  return a.short?.trim() ?? '';
+}
+
+/** Đáp án đúng dạng chữ; rỗng khi câu thiếu đáp án. */
+export function formatCorrectAnswer(q: ArenaQuestion): string {
+  if (q.format === 'mcq4') return q.correctIndex === undefined ? '' : formatOption(q, q.correctIndex);
+  if (q.format === 'tf4') {
+    return (q.statements ?? [])
+      .map((st, i) => `${'abcd'[i] ?? i + 1}) ${formatTruth(st.answer)}`)
+      .join('; ');
+  }
+  if (q.format === 'match') return (q.pairs ?? []).map((p) => `${p.left} → ${p.right}`).join('; ');
+  return q.answer?.trim() || q.acceptedAnswers?.[0]?.trim() || '';
+}
+
 export function buildErrorLogInput(
   q: ArenaQuestion,
   detail: string,
+  answer: ArenaAnswer,
   confidence: ErrorLogEntry['confidence'] = 'Med'
 ): Omit<ErrorLogEntry, 'id' | 'date' | 'synced'> {
   return {
@@ -129,6 +174,8 @@ export function buildErrorLogInput(
     action: q.explanation,
     questionId: q.id,
     format: q.format,
+    examType: q.exam,
+    userAnswer: formatUserAnswer(q, answer).slice(0, MAX_USER_ANSWER_CHARS),
     ...(q.examTitle ? { examTitle: q.examTitle } : {}),
   };
 }

@@ -378,6 +378,14 @@ export interface ErrorLogEntry {
   examTitle?: string;
   /** Nguyên nhân tự gắn ở màn Đúc kết sau đề. */
   cause?: LossCause;
+  /** Kỳ thi của câu; không có thì lấy theo `source`. */
+  examType?: ArenaQuestion['exam'];
+  /** Nội dung câu hỏi khi `rootCause` còn chứa thêm thông tin khác. */
+  question?: string;
+  /** Đáp án đã chọn, dạng chữ để ghi lên Sheet. */
+  userAnswer?: string;
+  /** Chỉ lưu khi không tra lại được từ câu hỏi gốc (Phá Án). */
+  correctAnswer?: string;
 }
 
 /** Nguyên nhân mất điểm: hổng lý thuyết, dính bẫy, tính nhầm, hết giờ. */

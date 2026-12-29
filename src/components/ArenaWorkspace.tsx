@@ -166,8 +166,8 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
     loggedIds,
     onNotify,
     onOpenStudyLink,
-    onLogQuestion: (question, detail) => {
-      onRecordErrorLog(buildErrorLogInput(question, detail));
+    onLogQuestion: (question, detail, answer) => {
+      onRecordErrorLog(buildErrorLogInput(question, detail, answer));
       onNotify('Đã lưu câu vào Error Log, hẹn ôn lại theo lịch 1–3–7 ngày.');
     },
   };
@@ -218,10 +218,10 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
           onOpenFormulaForSubject={onOpenFormulaForSubject}
           onStartSolving={onStartSolving}
           onAddQuestions={onAddQuestions}
-          onGraded={(question, result, confidence) => {
+          onGraded={(question, result, answer, confidence) => {
             onAnswerRecorded(question.id, result.correct);
             if (!result.correct) {
-              onRecordErrorLog(buildErrorLogInput(question, result.detail, confidence));
+              onRecordErrorLog(buildErrorLogInput(question, result.detail, answer, confidence));
               onNotify('Chưa trọn điểm. Câu này đã vào Error Log và lịch ôn 1–3–7 ngày.');
             }
           }}
