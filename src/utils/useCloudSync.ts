@@ -1,10 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PersistentConfig } from '../types/b00';
-import { UnreadableCloudPayloadError } from './appsScript';
-import { pullFullPayload, pushFullPayload } from './cloudChunks';
+import { UnreadableCloudPayloadError, normalizeSyncAccount } from './appsScript';
+import {
+  hasChunkTrace,
+  pullFullPayload,
+  pushFullPayload,
+  readIndexChunk,
+  writeIndexChunk,
+} from './cloudChunks';
 import { mergeCloudPayload } from './cloudSync';
 import type { ExamDoc, ExamLibrary } from './examLibrary';
-import { readExamIndex, syncExams, type ExamSyncSummary } from './examSync';
+import {
+  coversIndex,
+  mergeExamIndexes,
+  readExamIndex,
+  syncExams,
+  type ExamIndex,
+  type ExamSyncSummary,
+} from './examSync';
+import { finishSyncLog, logSync, startSyncLog } from './syncLog';
 
 export type CloudSyncStatus = 'idle' | 'pending' | 'syncing' | 'synced' | 'error';
 
@@ -49,6 +63,12 @@ function describeBroken(titles: string[]): string {
   return `${titles.length} đề trên Cloud bị thiếu mảnh dữ liệu: ${names}${more}. Mở app trên máy đã nạp đề rồi bấm Force Sync để gửi lại.`;
 }
 
+function describeIndex(index: ExamIndex): string {
+  const titles = Object.values(index.sets).map((e) => `"${e.t || 'câu lẻ'}"${e.bad ? ' (hỏng)' : ''}`);
+  const removed = Object.keys(index.removed).length;
+  return `${titles.length} gói${titles.length > 0 ? `: ${titles.join(', ')}` : ''}; ${removed} đề đã xóa`;
+}
+
 interface UseCloudSyncOptions {
   config: PersistentConfig;
   getPayload: () => SyncPayload;
@@ -76,6 +96,7 @@ export function useCloudSync(options: UseCloudSyncOptions) {
   const [status, setStatus] = useState<CloudSyncStatus>(() => (readPending() ? 'pending' : 'idle'));
   const [error, setError] = useState('');
   const [examSummary, setExamSummary] = useState<ExamSyncSummary | null>(null);
+  const [diagnostics, setDiagnostics] = useState<string[]>([]);
   const summaryRef = useRef<ExamSyncSummary | null>(null);
   const [examProgress, setExamProgress] = useState('');
 
@@ -88,6 +109,8 @@ export function useCloudSync(options: UseCloudSyncOptions) {
   const runExclusive = useCallback((task: () => Promise<void>): Promise<void> => {
     const run = queueRef.current.then(async () => {
       setStatus('syncing');
+      startSyncLog();
+      logSync(`Tài khoản: "${normalizeSyncAccount(optionsRef.current.config.syncUser)}"`);
       try {
         await task();
         retryRef.current = 0;
@@ -95,11 +118,14 @@ export function useCloudSync(options: UseCloudSyncOptions) {
         setStatus(readPending() ? 'pending' : 'synced');
         optionsRef.current.onSynced();
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Lỗi đồng bộ B00_AppSync.');
+        const message = err instanceof Error ? err.message : 'Lỗi đồng bộ B00_AppSync.';
+        logSync(`LỖI: ${message}`);
+        setError(message);
         setStatus('error');
         throw err;
       } finally {
         setExamProgress('');
+        setDiagnostics(finishSyncLog());
         lastRunAtRef.current = Date.now();
       }
     });
@@ -118,33 +144,80 @@ export function useCloudSync(options: UseCloudSyncOptions) {
    */
   const runExams = useCallback(async (remote: SyncPayload | null, write: boolean) => {
     const { config, getExamLibrary, mergeExams } = optionsRef.current;
+    const mainIndex = readExamIndex(remote?.examSync);
+    const backup = readExamIndex(await readIndexChunk(config));
+    const index = mergeExamIndexes(mainIndex, backup);
+    logSync(
+      `Payload chính: ${!remote ? 'TRỐNG, Cloud chưa có dữ liệu của tài khoản này' : remote.examSync ? 'có examSync' : 'KHÔNG CÓ examSync'}`
+    );
+    logSync(`Danh sách trong payload chính: ${describeIndex(mainIndex)}`);
+    logSync(`Danh sách dự phòng: ${describeIndex(backup)}`);
     const result = await syncExams({
       config,
-      index: readExamIndex(remote?.examSync),
+      index,
       library: getExamLibrary(),
       write,
       onMerge: mergeExams,
       onProgress: setExamProgress,
     });
-    if (result.patchIndex) {
+    // Cloud của bản app cũ chưa có danh sách dự phòng: ghi bù
+    const backupStale = !coversIndex(backup, index);
+    const patchIndex = result.patchIndex ?? (write && backupStale ? (i: ExamIndex) => i : null);
+    if (patchIndex) {
       // Gửi đề có thể mất cả phút: đọc lại để không đè lên thay đổi máy khác vừa ghi
       const latest = await pullFullPayload(config);
+      const nextIndex = patchIndex(
+        mergeExamIndexes(
+          readExamIndex(latest?.examSync),
+          readExamIndex(await readIndexChunk(config))
+        )
+      );
+      await writeIndexChunk(config, nextIndex);
       const local = optionsRef.current.getPayload();
       const payload = latest ? mergeCloudPayload(local, latest).payload : local;
       await pushFullPayload(config, {
         ...payload,
-        examSync: result.patchIndex(readExamIndex(latest?.examSync)),
+        examSync: nextIndex,
       });
+      // Đọc lại để chắc máy khác sẽ thấy đề, thay vì tin là script đã lưu
+      const [savedMain, savedBackup] = await Promise.all([
+        pullFullPayload(config),
+        readIndexChunk(config),
+      ]);
+      const mainKept = coversIndex(readExamIndex(savedMain?.examSync), nextIndex);
+      const backupKept = coversIndex(readExamIndex(savedBackup), nextIndex);
+      logSync(
+        `Đọc lại sau khi ghi: payload chính ${mainKept ? 'ok' : 'KHÔNG GIỮ examSync'}, danh sách dự phòng ${backupKept ? 'ok' : 'KHÔNG KHỚP'}`
+      );
+      if (!mainKept && !backupKept) {
+        throw new Error('Đã gửi đề nhưng Cloud không giữ danh sách đề, máy khác sẽ không thấy đề. Hãy thử đồng bộ lại.');
+      }
       // Dọn rác không xong cũng không ảnh hưởng dữ liệu
       await result.cleanUp().catch(() => undefined);
     }
     summaryRef.current = result.summary;
     setExamSummary(result.summary);
     if (result.error) throw result.error;
-    const issue = [await optionsRef.current.whenSaved(), describeBroken(result.summary.broken)]
+    // Danh sách trống trong khi đã có máy từng gửi mảnh lên: đề còn trên Sheet mà không tìm ra được
+    const { localCount, cloudCount } = result.summary;
+    const lostIndex =
+      localCount === 0 &&
+      cloudCount === 0 &&
+      Object.keys(index.sets).length + Object.keys(index.removed).length === 0 &&
+      !remote?.overflow &&
+      (await hasChunkTrace(config));
+    if (lostIndex) logSync('Có dòng thử --b00x-probe nhưng không có danh sách đề nào');
+    logSync(`Kết quả: ${localCount} đề trên máy, ${cloudCount} đề trong danh sách Cloud`);
+    const issue = [
+      await optionsRef.current.whenSaved(),
+      describeBroken(result.summary.broken),
+      lostIndex
+        ? `Cloud của tài khoản "${normalizeSyncAccount(config.syncUser)}" có dữ liệu đề nhưng thiếu danh sách đề. Mở app bản mới trên máy đã nạp đề rồi bấm Force Sync, sau đó đồng bộ lại máy này.`
+        : '',
+    ]
       .filter(Boolean)
       .join(' ');
-    return { needsUpload: result.needsUpload, issue };
+    return { needsUpload: result.needsUpload || (!write && backupStale), issue };
   }, []);
 
   /** Đọc cloud -> trộn -> ghi. `overwriteUnreadable` chỉ dùng khi người học chủ động bấm. */
@@ -293,6 +366,7 @@ export function useCloudSync(options: UseCloudSyncOptions) {
     examSummary,
     /** Kết quả lượt vừa xong, đọc được ngay sau khi `syncNow` hoặc `pullAll` trả về. */
     getExamSummary,
+    diagnostics,
     examProgress,
     requestSync,
     syncNow,

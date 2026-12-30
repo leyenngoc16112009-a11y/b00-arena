@@ -1094,6 +1094,7 @@ export default function App() {
     error: cloudError,
     examSummary,
     getExamSummary,
+    diagnostics,
     examProgress,
     requestSync: triggerBackgroundCloudSync,
     syncNow,
@@ -1129,6 +1130,7 @@ export default function App() {
       summary={examSummary}
       progress={examProgress}
       error={syncError}
+      diagnostics={diagnostics}
     />
   );
 

@@ -49,6 +49,8 @@ interface ExamEntry {
   q: number;
   /** Tên đề, để báo lỗi khi chưa tải được nội dung. */
   t: string;
+  /** Lúc gửi lên, để chọn giữa hai bản danh sách; đề gửi từ bản app cũ không có. */
+  u?: number;
   /** Một máy đọc thấy thiếu mảnh; máy còn giữ đề sẽ gửi lại. */
   bad?: 1;
 }
@@ -119,6 +121,7 @@ export function readExamIndex(raw: unknown): ExamIndex {
         r: e.r,
         q: Number(e.q) || 0,
         t: String(e.t ?? ''),
+        ...(Number(e.u) > 0 ? { u: Number(e.u) } : {}),
         ...(e.bad ? { bad: 1 as const } : {}),
       };
     }
@@ -133,6 +136,31 @@ export function readExamIndex(raw: unknown): ExamIndex {
 const refKey = (ref: ChunkRef) => `${ref.h}.${ref.s}`;
 const docKey = (id: string) => `e${hashText(id)}`;
 const imageKey = (id: string) => `i${hashText(id)}`;
+
+/**
+ * Gộp danh sách trong payload chính với bản dự phòng. Payload chính được ưu tiên; bản dự phòng bù
+ * đề bị thiếu, hoặc thắng khi chắc chắn được gửi sau.
+ */
+export function mergeExamIndexes(main: ExamIndex, backup: ExamIndex): ExamIndex {
+  const removed = capRemoved({ ...backup.removed, ...main.removed });
+  const sets = { ...backup.sets, ...main.sets };
+  Object.entries(backup.sets).forEach(([id, entry]) => {
+    const mine = main.sets[id];
+    if (mine?.u && entry.u && entry.u > mine.u) sets[id] = entry;
+  });
+  return {
+    sets: Object.fromEntries(Object.entries(sets).filter(([id]) => !(id in removed))),
+    removed,
+  };
+}
+
+/** `copy` có đủ mọi đề của `index`, trỏ đúng cùng các gói. */
+export function coversIndex(copy: ExamIndex, index: ExamIndex): boolean {
+  return Object.entries(index.sets).every(([id, entry]) => {
+    const other = copy.sets[id];
+    return other && refKey(other.r) === refKey(entry.r) && other.bad === entry.bad;
+  });
+}
 
 function parseDoc(id: string, raw: Record<string, unknown>): {
   doc: ExamDoc;
@@ -338,7 +366,7 @@ export async function syncExams(options: ExamSyncOptions): Promise<ExamSyncResul
           questions: doc.questions,
           images,
         });
-        sets[doc.id] = { h, r, q: doc.questions.length, t: doc.meta?.title ?? '' };
+        sets[doc.id] = { h, r, q: doc.questions.length, t: doc.meta?.title ?? '', u: Date.now() };
         touched.add(doc.id);
         state.docs[doc.id] = { local: localHash, cloud: h };
       }

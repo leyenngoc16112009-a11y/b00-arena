@@ -8,10 +8,12 @@ import type { PersistentConfig } from '../types/b00';
 import {
   AppsScriptRejectedError,
   UnreadableCloudPayloadError,
+  normalizeSyncAccount,
   pullCloudPayload,
   pushCloudPayload,
 } from './appsScript';
 import { hashText } from './examLibrary';
+import { logSync } from './syncLog';
 
 /** Trần cho cả JSON của một ô, đã tính phần vỏ bọc quanh mảnh. */
 export const MAX_CELL_CHARS = 40_000;
@@ -39,7 +41,7 @@ export function isChunkRef(raw: unknown): raw is ChunkRef {
 }
 
 function partConfig(config: PersistentConfig, key: string, slot: number, part: number) {
-  return { ...config, syncUser: `${config.syncUser}--b00x-${key}-${slot}-${part}` };
+  return { ...config, syncUser: `${normalizeSyncAccount(config.syncUser)}--b00x-${key}-${slot}-${part}` };
 }
 
 /* ---------- Nén và mã hóa ---------- */
@@ -98,15 +100,19 @@ export async function readChunked(
       ...(await Promise.all(
         Array.from({ length: count }, async (_, j) => {
           const i = start + j;
+          const name = `Mảnh ${key}-${ref.s}-${i} (${i + 1}/${ref.n})`;
           const got = await pullCloudPayload(partConfig(config, key, ref.s, i)).catch(
             (err: unknown) => {
               if (err instanceof UnreadableCloudPayloadError) return null;
+              logSync(`${name}: LỖI ${err instanceof Error ? err.message : 'không rõ'}`);
               throw err;
             }
           );
           if (!got || got.k !== key || got.h !== ref.h || got.i !== i || typeof got.d !== 'string') {
+            logSync(`${name}: ${!got ? 'KHÔNG CÓ' : got.k ? 'SAI PHIÊN BẢN' : 'ĐÃ XÓA TRỐNG'}`);
             throw missing();
           }
+          logSync(`${name}: ok`);
           return got.d;
         })
       ))
@@ -144,6 +150,56 @@ export async function clearChunked(
   for (let i = 0; i < ref.n; i++) {
     await pushCloudPayload(partConfig(config, key, ref.s, i), { b00x: 1 });
   }
+}
+
+/* ---------- Danh sách đề ---------- */
+
+const INDEX_KEY = 'index';
+
+/**
+ * Bản thứ hai của danh sách đề, nằm ở dòng riêng ngoài payload chính. Script hoặc bản app cũ làm
+ * rơi trường `examSync` thì máy mới vẫn biết Cloud đang có những đề nào.
+ */
+export async function readIndexChunk(config: PersistentConfig): Promise<unknown> {
+  const got = await pullCloudPayload(partConfig(config, INDEX_KEY, 0, 0)).catch((err: unknown) => {
+    // Script chưa nâng cấp không đọc được dòng này
+    if (err instanceof AppsScriptRejectedError || err instanceof UnreadableCloudPayloadError) {
+      logSync(`Danh sách dự phòng: LỖI ${err.message}`);
+      return null;
+    }
+    throw err;
+  });
+  if (!got || got.k !== INDEX_KEY || typeof got.d !== 'string') return null;
+  requireCompression();
+  try {
+    const bytes = Uint8Array.from(atob(got.d), (c) => c.charCodeAt(0));
+    return JSON.parse(
+      new TextDecoder().decode(await pipe(bytes, new DecompressionStream('gzip')))
+    );
+  } catch {
+    logSync('Danh sách dự phòng: HỎNG, sẽ được ghi lại');
+    return null;
+  }
+}
+
+export async function writeIndexChunk(config: PersistentConfig, index: unknown): Promise<void> {
+  requireCompression();
+  await ensureChunkSupport(config);
+  const bytes = new TextEncoder().encode(JSON.stringify(index));
+  const d = toBase64(await pipe(bytes, new CompressionStream('gzip')));
+  if (d.length > CHUNK_DATA_CHARS) throw new Error('Danh sách đề quá dài. Hãy xóa bớt đề cũ.');
+  await pushCloudPayload(partConfig(config, INDEX_KEY, 0, 0), { b00x: 1, k: INDEX_KEY, d });
+}
+
+/** Tài khoản này từng có máy gửi mảnh lên: `ensureChunkSupport` luôn để lại dòng thử. */
+export async function hasChunkTrace(config: PersistentConfig): Promise<boolean> {
+  const probe = await pullCloudPayload(partConfig(config, 'probe', 0, 0)).catch((err: unknown) => {
+    if (err instanceof AppsScriptRejectedError || err instanceof UnreadableCloudPayloadError) {
+      return null;
+    }
+    throw err;
+  });
+  return probe?.b00x === 1;
 }
 
 /* ---------- Thử script trước khi ghi ---------- */

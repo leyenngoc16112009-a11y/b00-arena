@@ -220,6 +220,11 @@ export function mergeApiKeys(
   return merged;
 }
 
+/** Mọi máy phải gửi cùng một tên, dù người dùng gõ hoa hay thừa dấu cách. */
+export function normalizeSyncAccount(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
 /** Có dữ liệu trên cloud nhưng không đọc được (JSON bị cắt hoặc hỏng). */
 export class UnreadableCloudPayloadError extends Error {}
 
@@ -230,7 +235,7 @@ export async function pullCloudPayload(
   const res = await callB00AppsScript<{ status?: string; ok?: boolean; message?: string; payload?: unknown }>(
     config.appsScriptUrl,
     'getSyncData',
-    { account: config.syncUser, pin: config.syncPin }
+    { account: normalizeSyncAccount(config.syncUser), pin: config.syncPin }
   );
   if (res.ok === false) {
     throw new AppsScriptRejectedError(res.message || 'Apps Script từ chối đọc dữ liệu đồng bộ.');
@@ -259,7 +264,7 @@ export async function pushCloudPayload(
   const res = await callB00AppsScript<{ ok?: boolean; message?: string }>(
     config.appsScriptUrl,
     'saveSyncData',
-    { account: config.syncUser, pin: config.syncPin, payload }
+    { account: normalizeSyncAccount(config.syncUser), pin: config.syncPin, payload }
   );
   if (res.ok === false) {
     throw new AppsScriptRejectedError(res.message || 'Apps Script từ chối lưu dữ liệu đồng bộ.');

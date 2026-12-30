@@ -26,6 +26,8 @@ interface ExamSyncStatusProps {
   summary: ExamSyncSummary | null;
   progress: string;
   error: string;
+  /** Nhật ký của lượt đồng bộ gần nhất. */
+  diagnostics: string[];
 }
 
 function describeExamSync({ status, summary, progress, error }: ExamSyncStatusProps): string {
@@ -60,6 +62,16 @@ export const ExamSyncStatus: React.FC<ExamSyncStatusProps> = (props) => {
             {summary.noRoom} đề trên Cloud chưa tải về vì kho câu trên máy này đã đầy. Xóa bớt đề cũ
             rồi đồng bộ lại; lưu ý xóa đề là xóa trên mọi máy.
           </p>
+        )}
+        {props.diagnostics.length > 0 && (
+          <details>
+            <summary className="flex items-center min-h-[44px] text-ink-muted underline cursor-pointer">
+              Chi tiết chẩn đoán
+            </summary>
+            <pre className="max-h-64 overflow-auto rounded-md border border-line bg-canvas p-3 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {props.diagnostics.join('\n')}
+            </pre>
+          </details>
         )}
       </div>
     </div>
