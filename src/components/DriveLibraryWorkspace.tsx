@@ -34,6 +34,8 @@ import {
   APPS_SCRIPT_SNIPPET,
   buildGeminiProExtractPrompt,
   callB00AppsScript,
+  normalizeSyncAccount,
+  normalizeSyncPin,
   extractDriveFolderId,
   inferSubjectFromText,
   isValidAppsScriptUrl,
@@ -181,6 +183,10 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
     setSyncUserInput(config.syncUser);
     setSyncPinInput(config.syncPin);
   }, [config.appsScriptUrl, config.syncUser, config.syncPin]);
+  const unsavedAccount =
+    scriptUrlInput.trim() !== config.appsScriptUrl ||
+    normalizeSyncAccount(syncUserInput) !== config.syncUser ||
+    normalizeSyncPin(syncPinInput) !== config.syncPin;
 
   const [newFolderUrl, setNewFolderUrl] = useState('');
   const [newFolderLabel, setNewFolderLabel] = useState('');
@@ -430,8 +436,8 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
     onUpdateConfig({
       ...config,
       appsScriptUrl: cleaned,
-      syncUser: syncUserInput.trim().toLowerCase(),
-      syncPin: syncPinInput.trim(),
+      syncUser: normalizeSyncAccount(syncUserInput),
+      syncPin: normalizeSyncPin(syncPinInput),
     });
     onNotify('Đã lưu cấu hình Apps Script & B00_AppSync vào b00_persistent_config_v1.');
   };
@@ -720,6 +726,11 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                 />
               </div>
 
+              {unsavedAccount && (
+                <p role="status" className="text-sm text-warn-ink">
+                  Tài khoản hoặc PIN vừa sửa chưa được lưu. Bấm Lưu cấu hình trước khi đồng bộ.
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="submit"
@@ -730,7 +741,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={onSyncPush}
-                  disabled={syncBusy}
+                  disabled={syncBusy || unsavedAccount}
                   className="nb-btn nb-btn-soft px-3 py-2 text-xs disabled:opacity-50"
                 >
                   <CloudUpload className="w-3.5 h-3.5 text-primary-ink" />
@@ -739,7 +750,7 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={onSyncPull}
-                  disabled={syncBusy}
+                  disabled={syncBusy || unsavedAccount}
                   className="nb-btn nb-btn-soft px-3 py-2 text-xs disabled:opacity-50"
                 >
                   <CloudDownload className="w-3.5 h-3.5 text-primary-ink" />

@@ -9,6 +9,7 @@ import type {
 } from '../types/b00';
 import { buildErrorLogSheetRow } from './errorLogSheet';
 import { buildExamJsonExtractPrompt } from './examImport';
+import { logSync } from './syncLog';
 
 export const PERSISTENT_CONFIG_KEY = 'b00_persistent_config_v1';
 export const CLOUD_SYNC_KEY = 'B00_AppSync';
@@ -225,6 +226,41 @@ export function normalizeSyncAccount(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
+/** Cùng một cách cắt với ô nhập PIN, để mọi dòng trên Sheet khớp mã. */
+export function normalizeSyncPin(raw: string): string {
+  return raw.trim().slice(0, 8);
+}
+
+/** Dòng trên Sheet được tạo bằng PIN khác. Không phải lỗi script nên không được bỏ qua. */
+export class SyncPinError extends Error {}
+
+/** Mọi yêu cầu đọc/ghi B00_AppSync, kể cả từng mảnh, lấy tài khoản và PIN từ đây. */
+async function callSync<T extends { ok?: boolean; message?: string }>(
+  config: PersistentConfig,
+  action: 'getSyncData' | 'saveSyncData',
+  extra: Record<string, unknown> = {}
+): Promise<T> {
+  const account = normalizeSyncAccount(config.syncUser);
+  try {
+    const res = await callB00AppsScript<T>(config.appsScriptUrl, action, {
+      account,
+      pin: normalizeSyncPin(config.syncPin),
+      ...extra,
+    });
+    if (res.ok === false) {
+      throw new AppsScriptRejectedError(res.message || 'Apps Script từ chối yêu cầu đồng bộ.');
+    }
+    return res;
+  } catch (err: unknown) {
+    if (!(err instanceof AppsScriptRejectedError) || !/(?:mã|sai)\s+pin/i.test(err.message)) throw err;
+    const [owner, row] = account.split('--b00x-');
+    logSync(`${action} dòng ${row ? `--b00x-${row}` : 'chính'}: SAI PIN`);
+    throw new SyncPinError(
+      `PIN trên máy này khác PIN đã dùng để tạo dữ liệu của tài khoản "${owner}" trên Cloud. Nhập lại đúng PIN của máy đã nạp đề rồi bấm Lưu tài khoản. Dữ liệu trên Cloud vẫn còn nguyên.`
+    );
+  }
+}
+
 /** Có dữ liệu trên cloud nhưng không đọc được (JSON bị cắt hoặc hỏng). */
 export class UnreadableCloudPayloadError extends Error {}
 
@@ -232,14 +268,12 @@ export class UnreadableCloudPayloadError extends Error {}
 export async function pullCloudPayload(
   config: PersistentConfig
 ): Promise<Record<string, unknown> | null> {
-  const res = await callB00AppsScript<{ status?: string; ok?: boolean; message?: string; payload?: unknown }>(
-    config.appsScriptUrl,
-    'getSyncData',
-    { account: normalizeSyncAccount(config.syncUser), pin: config.syncPin }
-  );
-  if (res.ok === false) {
-    throw new AppsScriptRejectedError(res.message || 'Apps Script từ chối đọc dữ liệu đồng bộ.');
-  }
+  const res = await callSync<{
+    status?: string;
+    ok?: boolean;
+    message?: string;
+    payload?: unknown;
+  }>(config, 'getSyncData');
   if (res.status === 'empty' || !res.payload) return null;
   let parsed: unknown = res.payload;
   if (typeof parsed === 'string') {
@@ -261,14 +295,7 @@ export async function pushCloudPayload(
   config: PersistentConfig,
   payload: Record<string, unknown>
 ): Promise<void> {
-  const res = await callB00AppsScript<{ ok?: boolean; message?: string }>(
-    config.appsScriptUrl,
-    'saveSyncData',
-    { account: normalizeSyncAccount(config.syncUser), pin: config.syncPin, payload }
-  );
-  if (res.ok === false) {
-    throw new AppsScriptRejectedError(res.message || 'Apps Script từ chối lưu dữ liệu đồng bộ.');
-  }
+  await callSync(config, 'saveSyncData', { payload });
 }
 
 export function normalizeDriveFilesResponse(rawFiles: unknown[]): DriveFileItem[] {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PersistentConfig } from '../types/b00';
-import { UnreadableCloudPayloadError, normalizeSyncAccount } from './appsScript';
+import { SyncPinError, UnreadableCloudPayloadError, normalizeSyncAccount } from './appsScript';
 import {
   hasChunkTrace,
   pullFullPayload,
@@ -142,8 +142,13 @@ export function useCloudSync(options: UseCloudSyncOptions) {
    * Đồng bộ từng đề sau khi payload chính đã xong. `issue` khác rỗng nghĩa là máy này chưa có đủ
    * đề, nơi gọi phải báo lỗi thay vì "Đã đồng bộ".
    */
-  const runExams = useCallback(async (remote: SyncPayload | null, write: boolean) => {
-    const { config, getExamLibrary, mergeExams } = optionsRef.current;
+  const runExams = useCallback(async (
+    // Cấu hình lúc bắt đầu lượt: đổi PIN giữa chừng không được trộn hai PIN trong một lượt ghi
+    config: PersistentConfig,
+    remote: SyncPayload | null,
+    write: boolean
+  ) => {
+    const { getExamLibrary, mergeExams } = optionsRef.current;
     const mainIndex = readExamIndex(remote?.examSync);
     const backup = readExamIndex(await readIndexChunk(config));
     const index = mergeExamIndexes(mainIndex, backup);
@@ -238,7 +243,7 @@ export function useCloudSync(options: UseCloudSyncOptions) {
           payload = merged.payload;
         }
         await pushFullPayload(config, payload);
-        const { issue } = await runExams(remote, true);
+        const { issue } = await runExams(config, remote, true);
         if (editSeqRef.current === seqAtStart) writePending(false);
         if (issue) throw new SyncIncompleteError(issue);
       });
@@ -259,7 +264,7 @@ export function useCloudSync(options: UseCloudSyncOptions) {
             }
           },
           (err: unknown) => {
-            if (err instanceof SyncIncompleteError) return;
+            if (err instanceof SyncIncompleteError || err instanceof SyncPinError) return;
             const retryDelay = RETRY_DELAYS_MS[retryRef.current];
             retryRef.current += 1;
             if (retryDelay !== undefined && timerRef.current === null) schedule(retryDelay);
@@ -290,7 +295,7 @@ export function useCloudSync(options: UseCloudSyncOptions) {
         const { config, getPayload, applyPayload } = optionsRef.current;
         const remote = await pullFullPayload(config);
         if (remote) applyPayload(mergeCloudPayload(getPayload(), remote).patch);
-        const { needsUpload, issue } = await runExams(remote, false);
+        const { needsUpload, issue } = await runExams(config, remote, false);
         if (needsUpload) {
           writePending(true);
           if (timerRef.current === null) schedule(EDIT_DELAY_MS);
@@ -304,11 +309,12 @@ export function useCloudSync(options: UseCloudSyncOptions) {
   const pullAll = useCallback(async (): Promise<boolean> => {
     let found = false;
     await runExclusive(async () => {
-      const remote = await pullFullPayload(optionsRef.current.config);
+      const { config } = optionsRef.current;
+      const remote = await pullFullPayload(config);
       if (!remote) return;
       found = true;
       optionsRef.current.applyPayload(remote);
-      const { needsUpload, issue } = await runExams(remote, false);
+      const { needsUpload, issue } = await runExams(config, remote, false);
       if (needsUpload) {
         writePending(true);
         if (timerRef.current === null) schedule(EDIT_DELAY_MS);

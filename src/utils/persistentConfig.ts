@@ -3,6 +3,8 @@ import {
   PERSISTENT_CONFIG_KEY,
   extractDriveFolderId,
   isValidAppsScriptUrl,
+  normalizeSyncAccount,
+  normalizeSyncPin,
   readSyncedApiKeys,
   type SyncedApiKeys,
 } from './appsScript';
@@ -169,7 +171,7 @@ export function loadPersistentConfigWithMigration(): PersistentConfig {
     appsScriptUrl: safeAppsScriptUrl,
     xpsMasterSheetUrl: safeXpsMasterSheetUrl,
     syncUser: String(saved.syncUser || legacySyncUser || '').trim().toLowerCase(),
-    syncPin: String(saved.syncPin || legacySyncPin || '').trim().slice(0, 8),
+    syncPin: normalizeSyncPin(String(saved.syncPin || legacySyncPin || '')),
     driveFolders: mergedFolders,
     vsatDate: isValidIsoDate(saved.vsatDate) ? saved.vsatDate.trim() : '2026-05-17',
     thptDate: isValidIsoDate(saved.thptDate) ? saved.thptDate.trim() : '2026-06-25',
@@ -247,7 +249,12 @@ export function storeApiKey(
  */
 export function savePersistentConfig(config: PersistentConfig): void {
   const stored = readStoredApiKeys();
-  const next = { ...config, apiKeyStamps: { ...config.apiKeyStamps } };
+  const next = {
+    ...config,
+    syncUser: normalizeSyncAccount(config.syncUser),
+    syncPin: normalizeSyncPin(config.syncPin),
+    apiKeyStamps: { ...config.apiKeyStamps },
+  };
   (['geminiApiKey', 'youtubeApiKey'] as const).forEach((field) => {
     const storedStamp = stored.apiKeyStamps[field] ?? 0;
     if (!next[field] && stored[field] && storedStamp > (next.apiKeyStamps[field] ?? 0)) {
@@ -352,7 +359,7 @@ export function decodeConfigPackage(rawInput: string): Partial<PersistentConfig>
     patch.syncUser = parsed.syncUser.trim().toLowerCase().slice(0, 60);
   }
   if (typeof parsed.syncPin === 'string') {
-    patch.syncPin = parsed.syncPin.trim().slice(0, 8);
+    patch.syncPin = normalizeSyncPin(parsed.syncPin);
   }
   if (parsed.driveFolders !== undefined) {
     patch.driveFolders = normalizeDriveFoldersInput(parsed.driveFolders);

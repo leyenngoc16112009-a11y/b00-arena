@@ -19,6 +19,8 @@ import {
   APPS_SCRIPT_CHUNK_SNIPPET,
   APPS_SCRIPT_ERROR_LOG_SNIPPET,
   isValidAppsScriptUrl,
+  normalizeSyncAccount,
+  normalizeSyncPin,
 } from '../utils/appsScript';
 import { NAV_AREAS } from '../data/navigation';
 import {
@@ -770,14 +772,18 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     if (!open) return;
     setUser(config.syncUser || '');
     setPin(config.syncPin || '');
-  }, [open, config]);
+    // Không theo cả `config`: đồng bộ nền đổi lastSyncAt sẽ xóa PIN đang gõ dở
+  }, [open, config.syncUser, config.syncPin]);
 
   if (!open) return null;
 
+  const unsaved =
+    normalizeSyncAccount(user) !== config.syncUser || normalizeSyncPin(pin) !== config.syncPin;
+
   const handleSaveAccount = (e: React.FormEvent) => {
     e.preventDefault();
-    const u = user.trim().toLowerCase();
-    const p = pin.trim();
+    const u = normalizeSyncAccount(user);
+    const p = normalizeSyncPin(pin);
     if (!u || p.length < 4) {
       onNotify('Nhập tên tài khoản và mã PIN từ 4–8 ký tự nhé.');
       return;
@@ -875,7 +881,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               </button>
               <button
                 type="button"
-                disabled={syncBusy}
+                disabled={syncBusy || unsaved}
                 onClick={onSyncPush}
                 className="nb-btn nb-btn-soft px-3 py-2 disabled:opacity-50"
               >
@@ -888,7 +894,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               </button>
               <button
                 type="button"
-                disabled={syncBusy}
+                disabled={syncBusy || unsaved}
                 onClick={onSyncPull}
                 className="nb-btn nb-btn-soft px-3 py-2 disabled:opacity-50"
               >
@@ -896,6 +902,11 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 <span>Nạp lại từ Cloud</span>
               </button>
             </div>
+            {unsaved && (
+              <p role="status" className="text-warn-ink">
+                Tài khoản hoặc PIN vừa sửa chưa được lưu. Bấm Lưu tài khoản trước khi đồng bộ.
+              </p>
+            )}
           </form>
 
           <div className="p-4 rounded-2xl bg-surface border border-line space-y-2.5">
