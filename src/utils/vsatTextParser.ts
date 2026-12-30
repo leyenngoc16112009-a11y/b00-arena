@@ -5,10 +5,17 @@
  */
 import type { ArenaQuestionFormat } from '../types/b00';
 import { normalizeSearchText } from './textHelpers';
+import { formatTableRow } from './textTables';
 
 export type ExamLine =
   | { kind: 'text'; text: string }
-  | { kind: 'row'; table: number; cells: string[] };
+  | {
+      kind: 'row';
+      table: number;
+      cells: string[];
+      /** Có khi là bảng số liệu: đủ mọi cột, ô gộp ghi theo quy ước của textTables. */
+      grid?: string[];
+    };
 
 type TextField = 'explanation' | 'theory' | 'hack' | 'trap' | 'hint' | 'topic';
 type Field = 'stem' | 'answer' | TextField;
@@ -159,7 +166,7 @@ class ExamTextParser {
 
   parse(lines: ExamLine[]): Block[] {
     lines.forEach((line) => {
-      if (line.kind === 'row') this.row(line.table, line.cells);
+      if (line.kind === 'row') this.row(line.table, line.cells, line.grid);
       else this.text(cleanLine(line.text));
     });
     return this.blocks;
@@ -190,7 +197,7 @@ class ExamTextParser {
 
     const range = plain.match(RANGE_RE);
     if (range && RANGE_INTRO_RE.test(plain) && Number(range[2]) > Number(range[1]) && !this.inKey) {
-      const rest = plain.slice((range.index ?? 0) + range[0].length).replace(/^[\s.:;)\]–-]+/, '');
+      const rest = plain.slice((range.index ?? 0) + range[0].length).replace(/^[\s.,:;)\]–-]+/, '');
       this.passage = {
         key: `p${this.part}-${range[1]}`,
         from: Number(range[1]),
@@ -349,8 +356,12 @@ class ExamTextParser {
     return true;
   }
 
-  private row(table: number, rawCells: string[]): void {
+  private row(table: number, rawCells: string[], grid?: string[]): void {
     const cells = rawCells.map((c) => stripMarks(cleanLine(c)));
+    const asText = () =>
+      grid
+        ? formatTableRow(grid.map((c) => stripMarks(cleanLine(c))))
+        : cells.filter(Boolean).join(' | ');
     if (table !== this.table.id) {
       this.table = { id: table, trueCol: -1, falseCol: -1 };
       this.numberRow = null;
@@ -364,11 +375,11 @@ class ExamTextParser {
     }
     const b = this.current;
     if (!b) {
-      if (this.passage) this.passage.lines.push(cells.join(' | '));
+      if (this.passage) this.passage.lines.push(asText());
       return;
     }
     if (this.field !== 'stem') {
-      this.append(b, cells.filter(Boolean).join(' | '));
+      this.append(b, this.field === 'answer' ? cells.filter(Boolean).join(' | ') : asText());
       return;
     }
 
@@ -396,7 +407,7 @@ class ExamTextParser {
     if (b.hint === 'match' || b.lefts.length > 0 || filled.some((c) => /^cột\s/i.test(c))) {
       if (this.matchRow(b, cells)) return;
     }
-    b.stem.push(filled.join(' | '));
+    b.stem.push(asText());
   }
 
   private trueFalseRow(b: Block, cells: string[]): void {
@@ -816,7 +827,7 @@ export function scanDocumentImages(
 export function examLinesToText(lines: ExamLine[]): string {
   return lines
     .map((l) =>
-      stripMarks(l.kind === 'text' ? l.text : `| ${l.cells.map((c) => c.replace(/\n/g, ' <br> ')).join(' | ')} |`)
+      stripMarks(l.kind === 'text' ? l.text : formatTableRow(l.grid ?? l.cells))
     )
     .join('\n');
 }

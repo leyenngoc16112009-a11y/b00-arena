@@ -8,6 +8,7 @@ import { generateQuestionLayers, isMissingLayers } from '../../utils/questionLay
 import type { PlannerLink } from '../../utils/studyPlanner';
 import { downloadQuestionsAnkiTsv } from '../../utils/questionAnki';
 import { MathText } from '../MathText';
+import { RichText } from '../RichText';
 
 /** Thao tác trên một câu mà mọi màn hình giải đề đều cần. */
 export interface QuestionActions {
@@ -76,11 +77,11 @@ const ExplanationCardBody: React.FC<ExplanationCardProps> = ({
       className="nb-reading-zone !border !border-line rounded-lg overflow-hidden"
     >
       <Layer icon={<PenLine />} title="Lời giải chi tiết">
-        {!(noExplanation && aiLayers.detailedSolution) && <MathText text={question.explanation} />}
+        {!(noExplanation && aiLayers.detailedSolution) && <RichText text={question.explanation} />}
         {aiLayers.detailedSolution && (
           <>
             {!noExplanation && <hr className="my-3 border-line" />}
-            <MathText text={aiLayers.detailedSolution} />
+            <RichText text={aiLayers.detailedSolution} />
             <span className="block mt-1 text-xs text-ink-muted">
               Lời giải do AI viết, hãy đối chiếu với đáp án của đề.
             </span>
@@ -88,7 +89,7 @@ const ExplanationCardBody: React.FC<ExplanationCardProps> = ({
         )}
       </Layer>
       <Layer icon={<BookOpen />} title="Lý thuyết gốc">
-        {theoryCore ? <MathText text={theoryCore} /> : emptyNote}
+        {theoryCore ? <RichText text={theoryCore} /> : emptyNote}
       </Layer>
       <Layer icon={<Lightbulb />} title="Hack nhớ nhanh" tone="bg-warn-soft">
         {memoryHack ? <MathText text={memoryHack} /> : emptyNote}

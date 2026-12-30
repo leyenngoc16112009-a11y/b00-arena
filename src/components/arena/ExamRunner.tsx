@@ -8,7 +8,13 @@ import {
   getIncompleteNotice,
   gradeQuestion,
 } from '../../utils/arenaGrading';
-import { buildPartGroups, formatTimer, getPassageRange } from '../../utils/arenaHelpers';
+import {
+  buildPartGroups,
+  formatTimer,
+  getPassageRange,
+  isLongPassage,
+  splitPassage,
+} from '../../utils/arenaHelpers';
 import { resumeClock } from '../../utils/examDrafts';
 import { VSAT_POINTS_PER_QUESTION, formatPoints, scoreVsatQuestion } from '../../utils/vsatScoring';
 import { SubjectBadge } from '../SubjectBadge';
@@ -65,8 +71,12 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
   );
   const groups = useMemo(() => buildPartGroups(list), [list]);
   const passageRange = getPassageRange(list, idx);
-  const hasPassage = Boolean(question?.passage || question?.passageImageIds?.length);
-  const hasAside = hasPassage || Boolean(question?.imageIds?.length);
+  const passageBody = splitPassage(question?.passage).body;
+  const hasFigures = Boolean(question?.passageImageIds?.length || question?.imageIds?.length);
+  const hasPassage = Boolean(passageBody || question?.passageImageIds?.length);
+  const hasAside = hasPassage || hasFigures;
+  // Ngữ liệu ngắn nằm ngay trên câu hỏi, không chiếm nửa bề ngang
+  const splitable = hasFigures || isLongPassage(passageBody);
 
   const { pausedAt } = session;
   const remaining = Math.max(0, Math.ceil((session.deadline - (pausedAt ?? now)) / 1000));
@@ -311,24 +321,31 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
           </div>
 
           {question ? (
-            // Chia cột theo bề rộng thật của thẻ câu hỏi, vì bảng câu hỏi đã chiếm một phần màn hình
+            // Chia cột theo bề rộng thật của thẻ câu hỏi: iPad ngang còn sidebar và bảng câu hỏi nên
+            // luôn xếp dọc, chỉ màn hình rộng mới đủ chỗ cho hai cột
             <div className="@container">
-              <div className={hasAside ? 'grid grid-cols-1 @xl:grid-cols-2 gap-5 items-start' : ''}>
+              <div
+                className={
+                  hasAside
+                    ? `grid grid-cols-1 gap-5 items-start ${splitable ? '@4xl:grid-cols-2' : ''}`
+                    : ''
+                }
+              >
                 {hasAside && (
                   // key theo nhóm: đổi câu trong cùng ngữ liệu thì giữ nguyên chỗ đang cuộn
                   <section
                     key={`aside-${question.passageGroup ?? question.id}`}
                     aria-label={hasPassage ? 'Ngữ liệu và hình' : 'Hình của câu hỏi'}
                     tabIndex={0}
-                    className="min-w-0 space-y-3 @xl:sticky @xl:top-[150px] @xl:max-h-[calc(100dvh-260px)] @xl:overflow-y-auto"
+                    className="min-w-0 space-y-3 @4xl:sticky @4xl:top-[150px] @4xl:max-h-[calc(100dvh-260px)] @4xl:overflow-y-auto"
                   >
                     {hasPassage && (
-                      <div className="max-h-[42dvh] overflow-y-auto @xl:max-h-none @xl:overflow-visible">
+                      <div className="max-h-[42dvh] overflow-y-auto @4xl:max-h-none @4xl:overflow-visible">
                         <PassageBlock question={question} />
                       </div>
                     )}
                     {/* Khi xếp dọc, câu nhiều hình không được đẩy đề bài xuống quá xa */}
-                    <div className="max-h-[42dvh] overflow-y-auto @xl:max-h-none @xl:overflow-visible">
+                    <div className="max-h-[42dvh] overflow-y-auto @4xl:max-h-none @4xl:overflow-visible">
                       <QuestionFigures ids={question.imageIds} label="Hình của câu hỏi" />
                     </div>
                   </section>

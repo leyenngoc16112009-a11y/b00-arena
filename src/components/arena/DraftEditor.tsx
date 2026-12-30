@@ -4,7 +4,9 @@ import type { ArenaQuestion, B00Subject } from '../../types/b00';
 import { FORMAT_LABELS } from '../../data/arenaPresets';
 import { saveExamImage } from '../../utils/examImages';
 import { buildAcceptedShortAnswers, getDraftIssues, isImagePending, type ExamDraft } from '../../utils/examImport';
+import { flattenTables } from '../../utils/textTables';
 import { MathText } from '../MathText';
+import { RichText } from '../RichText';
 import { SubjectBadge } from '../SubjectBadge';
 import { QuestionFigures } from './QuestionFigures';
 
@@ -48,7 +50,7 @@ export const DraftEditor: React.FC<DraftEditorProps> = ({ index, draft, onChange
             )}
           </span>
           <span className="block text-sm text-ink line-clamp-3">
-            <MathText text={q.question} />
+            <MathText text={flattenTables(q.question)} />
           </span>
         </summary>
 
@@ -81,7 +83,7 @@ export const DraftEditor: React.FC<DraftEditorProps> = ({ index, draft, onChange
           </div>
 
           {q.passage !== undefined && (
-            <TextField label="Ngữ liệu" value={q.passage} onChange={(passage) => set({ passage })} />
+            <TextField label="Ngữ liệu" value={q.passage} onChange={(passage) => set({ passage })} preview />
           )}
           <TextField
             label="Câu hỏi"
@@ -345,10 +347,10 @@ const TextField: React.FC<{
         className={field}
       />
     </Field>
-    {preview && value.includes('$') && (
-      <p className="text-sm px-3 py-2 rounded-md bg-canvas whitespace-pre-line">
-        <MathText text={value} />
-      </p>
+    {preview && /[$|]/.test(value) && (
+      <div className="text-sm px-3 py-2 rounded-md bg-canvas">
+        <RichText text={value} />
+      </div>
     )}
   </div>
 );

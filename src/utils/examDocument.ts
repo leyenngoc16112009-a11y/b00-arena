@@ -1,6 +1,7 @@
 /** Đọc .docx và .md thành danh sách dòng chung cho bộ tách đề (vsatTextParser). */
 import { detectWebImage, rescueMissedImages } from './docxMedia';
 import { replaceOmmlWithLatex } from './ommlToLatex';
+import { isSeparatorRow, splitTableRow, toTableGrid } from './textTables';
 import type { ExamLine } from './vsatTextParser';
 
 const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -150,6 +151,27 @@ function pushTextLines(out: ExamLine[], text: string): void {
   });
 }
 
+const isImageOnly = (text: string) => text.replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim() === '';
+
+/** Bảng số liệu có hàng chứa từ hai ô chữ; còn lại là bảng dàn trang (chữ một bên, hình một bên). */
+function readTable(el: HTMLTableElement, table: number): ExamLine[] {
+  const rows = Array.from(el.rows, (row) =>
+    Array.from(row.cells, (cell) => ({
+      text: inlineText(cell).trim(),
+      rowSpan: cell.rowSpan,
+      colSpan: cell.colSpan,
+    }))
+  );
+  const isData = rows.some((row) => row.filter((c) => !isImageOnly(c.text)).length > 1);
+  const grid = isData ? toTableGrid(rows) : [];
+  return rows.map((row, i) => ({
+    kind: 'row',
+    table,
+    cells: row.map((c) => c.text),
+    ...(isData ? { grid: grid[i] } : {}),
+  }));
+}
+
 function htmlToLines(html: string): ExamLine[] {
   const body = new DOMParser().parseFromString(html, 'text/html').body;
   const out: ExamLine[] = [];
@@ -157,13 +179,7 @@ function htmlToLines(html: string): ExamLine[] {
   const visit = (el: Element) => {
     if (el.tagName === 'TABLE') {
       table += 1;
-      Array.from((el as HTMLTableElement).rows).forEach((row) => {
-        out.push({
-          kind: 'row',
-          table,
-          cells: Array.from(row.cells, (cell) => inlineText(cell).trim()),
-        });
-      });
+      out.push(...readTable(el as HTMLTableElement, table));
     } else if (el.tagName === 'OL' || el.tagName === 'UL') {
       Array.from(el.children).forEach(visit);
     } else {
@@ -237,26 +253,6 @@ export async function readDocx(file: Blob): Promise<ExamDocument> {
 
 /* ---------- Markdown ---------- */
 
-/** Tách ô của bảng Markdown, bỏ qua dấu | nằm trong $...$ hoặc đã escape. */
-function splitTableRow(line: string): string[] {
-  const cells = [''];
-  let inMath = false;
-  const body = line.trim().replace(/^\|/, '').replace(/\|$/, '');
-  for (let i = 0; i < body.length; i++) {
-    const ch = body[i];
-    if (ch === '\\' && body[i + 1] === '|' && !inMath) {
-      cells[cells.length - 1] += '|';
-      i += 1;
-    } else if (ch === '|' && !inMath) {
-      cells.push('');
-    } else {
-      if (ch === '$') inMath = !inMath;
-      cells[cells.length - 1] += ch;
-    }
-  }
-  return cells.map((c) => c.replace(/<br\s*\/?>/gi, '\n').trim());
-}
-
 export function readMarkdown(raw: string): ExamDocument {
   const images: string[] = [];
   const text = raw
@@ -278,7 +274,7 @@ export function readMarkdown(raw: string): ExamDocument {
       if (!inTable) table += 1;
       inTable = true;
       const cells = splitTableRow(line);
-      if (!cells.every((c) => /^:?-+:?$/.test(c))) lines.push({ kind: 'row', table, cells });
+      if (!isSeparatorRow(cells)) lines.push({ kind: 'row', table, cells, grid: cells });
       return;
     }
     inTable = false;

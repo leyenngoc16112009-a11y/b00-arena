@@ -3,8 +3,9 @@ import { CheckCircle2, XCircle } from 'lucide-react';
 import type { ArenaAnswer, ArenaQuestion } from '../../types/b00';
 import { MATCH_PAIR_STYLES } from '../../data/arenaPresets';
 import { countRightParts, getMatchRights, isMatchRight } from '../../utils/arenaGrading';
-import { getDeterministicShuffleOrder } from '../../utils/arenaHelpers';
+import { getDeterministicShuffleOrder, getStatementText, splitPassage } from '../../utils/arenaHelpers';
 import { MathText } from '../MathText';
+import { RichText } from '../RichText';
 import { QuestionFigures } from './QuestionFigures';
 
 interface QuestionAnswerFormProps {
@@ -22,29 +23,36 @@ interface QuestionAnswerFormProps {
   scoring?: 'vsat' | 'thpt';
 }
 
-export const PassageBlock: React.FC<{ question: ArenaQuestion }> = ({ question }) => (
-  <div className="space-y-3">
-    {question.passage && (
-      <div className="p-4 rounded-lg bg-canvas border border-line text-base leading-[1.68] whitespace-pre-line">
-        <MathText text={question.passage} />
-      </div>
-    )}
-    <QuestionFigures ids={question.passageImageIds} label="Hình của ngữ liệu" />
-  </div>
-);
+/** Ngữ liệu chung; lời dặn cách làm bài lẫn trong đó do `QuestionAnswerForm` hiện riêng. */
+export const PassageBlock: React.FC<{ question: ArenaQuestion }> = ({ question }) => {
+  const { body } = splitPassage(question.passage);
+  if (!body && !question.passageImageIds?.length) return null;
+  return (
+    <div className="space-y-3 max-w-[740px]">
+      {body && (
+        <div className="p-4 rounded-lg bg-canvas border border-line text-base leading-[1.68]">
+          <RichText text={body} />
+        </div>
+      )}
+      <QuestionFigures ids={question.passageImageIds} label="Hình của ngữ liệu" />
+    </div>
+  );
+};
 
 /** Ngữ liệu, câu hỏi và ô trả lời cho cả 4 dạng; dùng chung cho Luyện tập, Thi thử, Xem lại, Ôn lỗi. */
 export const QuestionAnswerForm: React.FC<QuestionAnswerFormProps> = (props) => {
   const { question } = props;
+  const { note } = splitPassage(question.passage);
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <div className="nb-reading-zone space-y-3">
-        {!props.hidePassage && (question.passage || question.passageImageIds?.length) && (
-          <PassageBlock question={question} />
-        )}
-        <h2 className="font-semibold text-[17px] sm:text-[19px] leading-[1.55] text-ink whitespace-pre-line">
-          <MathText text={question.question} />
-        </h2>
+        {!props.hidePassage && <PassageBlock question={question} />}
+        {note && <p className="text-sm leading-[1.55] text-ink-muted">{note}</p>}
+        <RichText
+          text={question.question}
+          as="h2"
+          textClassName="font-semibold text-[17px] sm:text-[19px] leading-[1.55] text-ink"
+        />
         {!props.hideFigures && (
           <QuestionFigures ids={question.imageIds} label="Hình của câu hỏi" />
         )}
@@ -162,10 +170,8 @@ const TrueFalseField: React.FC<QuestionAnswerFormProps> = ({
                   scope="row"
                   className="border border-line px-3 py-3 text-left font-normal leading-[1.6] whitespace-pre-line"
                 >
-                  {!/^[a-d][).]/i.test(st.text) && (
-                    <span className="font-semibold">{'abcd'[idx]}) </span>
-                  )}
-                  <MathText text={st.text} />
+                  <span className="font-semibold">{'abcd'[idx]}) </span>
+                  <MathText text={getStatementText(st.text, idx)} />
                   {revealed && (
                     <span className="block mt-1">
                       <Verdict ok={cur === st.answer}>

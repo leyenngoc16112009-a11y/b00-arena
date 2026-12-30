@@ -1,4 +1,5 @@
 import type { ArenaQuestion } from '../types/b00';
+import { flattenTables } from './textTables';
 import { buildLessonTag, slugifyAnkiTag } from './youtubeHelper';
 
 /** Anki đọc HTML và dùng \( \) cho MathJax, nên phải escape chữ và đổi dấu $. */
@@ -29,7 +30,7 @@ function describeAnswer(q: ArenaQuestion): string {
 }
 
 function describeFront(q: ArenaQuestion): string {
-  const parts = [q.passage, q.question];
+  const parts = [q.passage, q.question].map((t) => t && flattenTables(t));
   if (q.format === 'mcq4') parts.push(...(q.options ?? []).map((o, i) => `${'ABCD'[i]}. ${o}`));
   if (q.format === 'tf4') parts.push(...(q.statements ?? []).map((s) => s.text));
   if (q.format === 'match') parts.push(...(q.pairs ?? []).map((p) => p.left));
@@ -40,7 +41,7 @@ export function buildQuestionsAnkiTsv(questions: ArenaQuestion[]): string {
   const rows = questions.map((q) => {
     const back = [
       `Đáp án: ${describeAnswer(q)}`,
-      `Lời giải: ${q.explanation}`,
+      `Lời giải: ${flattenTables(q.explanation)}`,
       q.theoryCore && `Lý thuyết gốc: ${q.theoryCore}`,
       q.memoryHack && `Hack nhớ: ${q.memoryHack}`,
       q.trapAlert && `⚠️ Bẫy đề thi: ${q.trapAlert}`,

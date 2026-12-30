@@ -1,6 +1,7 @@
 import type { ArenaAnswer, ArenaQuestion, ErrorLogEntry } from '../types/b00';
 import { FORMAT_LABELS } from '../data/arenaPresets';
 import { normalizeShortAnswerValue } from './aiCache';
+import { flattenTables } from './textTables';
 
 export interface GradeResult {
   correct: boolean;
@@ -169,9 +170,9 @@ export function buildErrorLogInput(
     subject: q.subject,
     topic: q.topic,
     errorType: `${FORMAT_LABELS[q.format]} (${detail})`,
-    rootCause: q.question,
+    rootCause: flattenTables(q.question),
     confidence,
-    action: q.explanation,
+    action: flattenTables(q.explanation),
     questionId: q.id,
     format: q.format,
     examType: q.exam,

@@ -48,6 +48,50 @@ export function buildPartGroups(questions: (ArenaQuestion | undefined)[]): Palet
   return groups.length <= VSAT_PARTS.length ? groups : [];
 }
 
+const RANGE_NOTE = /^(?:(?:hãy\s+)?trả lời\s+(?:các\s+)?(?:c[âa]u(?:\s+hỏi)?\s+)?)?(?:từ\s+)?c[âa]u\s*\d+\s*(?:đến|tới|-|–)\s*(?:c[âa]u\s*)?\d+\W*$/iu;
+const HOW_TO_ANSWER =
+  /^(?:(?:hãy\s+)?(?:ghi|đánh)\s+dấu|(?:hãy\s+)?chọn\s+(?:đúng|một phương án|phương án)|(?:mỗi câu(?: hỏi)?,?\s+|trong mỗi [^,.]{1,40},\s+)?thí sinh\s+(?:hãy\s+|chỉ\s+|cần\s+)?(?:ghi|đánh|trả lời|chọn|làm|điền|viết|tô|khoanh|nối|ghép)|học sinh\s+(?:ghi|đánh) dấu)/iu;
+/** Dài hơn mức này thì có thể đã kèm dữ kiện của đề. */
+const MAX_NOTE_CHARS = 240;
+
+/** Tách lời dặn cách làm bài ("thí sinh ghi dấu X vào cột...") khỏi ngữ liệu thật. */
+export function splitPassage(passage: string | undefined): { note: string; body: string } {
+  const notes: string[] = [];
+  const body: string[] = [];
+  (passage ?? '')
+    .normalize('NFC')
+    // Phần cụt còn lại khi tách "Từ câu 1 đến câu 9, ..."
+    .replace(/^[\s,;:)\]]+/, '')
+    .split('\n')
+    .forEach((line) => {
+      const text = line.trim();
+      const isNote =
+        text.length <= MAX_NOTE_CHARS && (RANGE_NOTE.test(text) || HOW_TO_ANSWER.test(text));
+      (isNote ? notes : body).push(isNote ? text : line);
+    });
+  const note = notes.join(' ');
+  return { note: note.charAt(0).toUpperCase() + note.slice(1), body: body.join('\n').trim() };
+}
+
+const LONG_PASSAGE_CHARS = 280;
+
+/** Ngữ liệu đủ dài để đáng một cột riêng. */
+export function isLongPassage(body: string): boolean {
+  return body.length >= LONG_PASSAGE_CHARS || body.split('\n').length >= 5;
+}
+
+/**
+ * Nhãn "a)" luôn do giao diện viết. Bỏ nhãn và số thứ tự sẵn có trong đề ("a) 1. F1..."), nhưng
+ * không đụng tới số liệu như "2.10^3" hay "1,5 mol".
+ */
+export function getStatementText(text: string, idx: number): string {
+  const body = text.replace(/^\s*[a-d]\s*[).]\s*/i, '');
+  const m = body.match(/^\s*(\d{1,2})\s*[.)](\s*)(?=\S)/);
+  if (!m) return body;
+  const rest = body.slice(m[0].length);
+  return m[2] || (Number(m[1]) === idx + 1 && /^\p{L}/u.test(rest)) ? rest : body;
+}
+
 /** Dải câu liền nhau dùng chung ngữ liệu với câu ở vị trí idx; null nếu câu đứng riêng. */
 export function getPassageRange(
   questions: (ArenaQuestion | undefined)[],
@@ -55,6 +99,9 @@ export function getPassageRange(
 ): { from: number; to: number } | null {
   const group = questions[idx]?.passageGroup;
   if (!group) return null;
+  // Lời dặn chung của cả phần không phải ngữ liệu, các câu trong phần vẫn là câu riêng
+  const { passage, passageImageIds } = questions[idx] ?? {};
+  if (passage && !splitPassage(passage).body && !passageImageIds?.length) return null;
   let from = idx;
   let to = idx;
   while (questions[from - 1]?.passageGroup === group) from -= 1;

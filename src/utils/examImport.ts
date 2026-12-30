@@ -61,6 +61,7 @@ export const ITEM_RULES = [
   '- match: "pairs" đã ghép đúng, mỗi phần tử { "left", "right" }. Đề V-SAT có 4 mục trái và 6 mục phải (a–f): 2 mục phải còn dư ghi vào "distractors".',
   '- Nhiều câu dùng chung một đoạn ngữ liệu hoặc hình: chép "passage" vào từng câu và đặt cùng một "passage_group".',
   '- Giữ nguyên các ký hiệu ảnh dạng ![](img:0) ở đúng câu hoặc ngữ liệu chứa nó.',
+  '- Bảng số liệu: giữ nguyên từng dòng dạng | ô | ô |, kể cả các ô << và ^^ (ký hiệu ô gộp).',
   '- short: "answer" là đáp số ngắn gọn, không kèm đơn vị.',
   '- Nếu đề có sẵn đáp án thì dùng đúng đáp án đó và đặt "answer_from_source": true. Nếu không có, tự giải cẩn thận và đặt "answer_from_source": false.',
   '- Mỗi câu phải có đủ explanation, theory_core, memory_hack, trap_alert, viết bằng tiếng Việt.',
