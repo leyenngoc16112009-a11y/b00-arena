@@ -1388,7 +1388,7 @@ export default function App() {
 
   const handleSyncPush = useCallback(async () => {
     if (!hasCloudSyncAccount(persistentConfig)) {
-      showToast('Nhập Apps Script URL (⚙️ Cài đặt & Key), Tài khoản và PIN trước khi đồng bộ.');
+      showToast('Nhập Apps Script URL (⚙️ Cài đặt & Key) và Tài khoản trước khi đồng bộ.');
       return;
     }
     try {
@@ -1401,7 +1401,7 @@ export default function App() {
 
   const handleSyncPull = useCallback(async () => {
     if (!hasCloudSyncAccount(persistentConfig)) {
-      showToast('Nhập Apps Script URL (⚙️ Cài đặt & Key), Tài khoản và PIN trước khi Pull.');
+      showToast('Nhập Apps Script URL (⚙️ Cài đặt & Key) và Tài khoản trước khi Pull.');
       return;
     }
     try {

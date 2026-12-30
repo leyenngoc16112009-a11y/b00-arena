@@ -32,7 +32,7 @@ interface ExamSyncStatusProps {
 
 function describeExamSync({ status, summary, progress, error }: ExamSyncStatusProps): string {
   if (status === 'idle' && !summary) {
-    return 'Đề mới chỉ lưu trên máy này. Nhập Apps Script URL, tài khoản và PIN để đồng bộ.';
+    return 'Đề mới chỉ lưu trên máy này. Nhập Apps Script URL và tài khoản để đồng bộ.';
   }
   if (status === 'error') return `Chưa đồng bộ được đề: ${error}`;
   if (status === 'syncing') return `${progress || 'Đang đối chiếu đề với Cloud'}…`;

@@ -226,15 +226,10 @@ export function normalizeSyncAccount(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
-/** Cùng một cách cắt với ô nhập PIN, để mọi dòng trên Sheet khớp mã. */
-export function normalizeSyncPin(raw: string): string {
-  return raw.trim().slice(0, 8);
-}
-
-/** Dòng trên Sheet được tạo bằng PIN khác. Không phải lỗi script nên không được bỏ qua. */
+/** App không còn dùng PIN nhưng Apps Script đang chạy vẫn kiểm tra. */
 export class SyncPinError extends Error {}
 
-/** Mọi yêu cầu đọc/ghi B00_AppSync, kể cả từng mảnh, lấy tài khoản và PIN từ đây. */
+/** Mọi yêu cầu đọc/ghi B00_AppSync, kể cả từng mảnh, đi qua đây. */
 async function callSync<T extends { ok?: boolean; message?: string }>(
   config: PersistentConfig,
   action: 'getSyncData' | 'saveSyncData',
@@ -244,7 +239,8 @@ async function callSync<T extends { ok?: boolean; message?: string }>(
   try {
     const res = await callB00AppsScript<T>(config.appsScriptUrl, action, {
       account,
-      pin: normalizeSyncPin(config.syncPin),
+      // Script bản cũ vẫn đọc trường này
+      pin: '',
       ...extra,
     });
     if (res.ok === false) {
@@ -253,10 +249,10 @@ async function callSync<T extends { ok?: boolean; message?: string }>(
     return res;
   } catch (err: unknown) {
     if (!(err instanceof AppsScriptRejectedError) || !/(?:mã|sai)\s+pin/i.test(err.message)) throw err;
-    const [owner, row] = account.split('--b00x-');
-    logSync(`${action} dòng ${row ? `--b00x-${row}` : 'chính'}: SAI PIN`);
+    const row = account.split('--b00x-')[1];
+    logSync(`${action} dòng ${row ? `--b00x-${row}` : 'chính'}: script còn kiểm tra PIN`);
     throw new SyncPinError(
-      `PIN trên máy này khác PIN đã dùng để tạo dữ liệu của tài khoản "${owner}" trên Cloud. Nhập lại đúng PIN của máy đã nạp đề rồi bấm Lưu tài khoản. Dữ liệu trên Cloud vẫn còn nguyên.`
+      'Apps Script đang chạy vẫn kiểm tra PIN, trong khi app không dùng PIN nữa. Vào Cài đặt, bấm "Copy mã nâng cấp Apps Script", thay đoạn cũ rồi Deploy bản mới; nếu hàm doPost chính cũng kiểm tra PIN thì bỏ phần đó. Dữ liệu trên Cloud vẫn còn nguyên.'
     );
   }
 }
@@ -481,6 +477,8 @@ export const APPS_SCRIPT_CHUNK_SNIPPET = `// ===== NÂNG CẤP: lưu đề thi v
 //     var b00Chunk = handleB00Chunk_(e);
 //     if (b00Chunk) return b00Chunk;
 // Bước 3: Deploy > Manage deployments > Edit > Version: New version > Deploy (URL /exec giữ nguyên).
+// Đã dán bản cũ thì thay cả hàm handleB00Chunk_ cũ, đừng để hai hàm trùng tên. Dữ liệu trên Sheet giữ nguyên.
+// Không dùng PIN: ai có link /exec và tên tài khoản đều đọc được dữ liệu, nên đừng chia sẻ link.
 // Script không gắn với Google Sheet nào thì điền ID của Sheet vào dòng dưới.
 var B00_CHUNK_SPREADSHEET_ID = '';
 
@@ -505,15 +503,10 @@ function handleB00Chunk_(e) {
     var sheet = book.getSheetByName('B00_AppSync_Chunks');
     if (!sheet) {
       sheet = book.insertSheet('B00_AppSync_Chunks');
-      sheet.appendRow(['account', 'pinHash', 'payload', 'updatedAt']);
+      sheet.appendRow(['account', '', 'payload', 'updatedAt']);
     }
-    var pinHash = Utilities.base64Encode(Utilities.computeDigest(
-      Utilities.DigestAlgorithm.SHA_256, account + '|' + String(body.pin || '')));
     var cell = sheet.getRange('A:A').createTextFinder(account).matchEntireCell(true).findNext();
     var row = cell ? cell.getRow() : 0;
-    if (row && sheet.getRange(row, 2).getValue() !== pinHash) {
-      return reply({ status: 'error', message: 'Sai mã PIN đồng bộ.' });
-    }
 
     if (body.action === 'getSyncData') {
       if (!row) return reply({ status: 'empty' });
@@ -523,9 +516,13 @@ function handleB00Chunk_(e) {
     var payload = body.payload || {};
     var text = JSON.stringify(payload);
     if (text.length > 49000) return reply({ status: 'error', message: 'Mảnh dữ liệu vượt giới hạn một ô.' });
-    var values = [[account, pinHash, text, new Date()]];
-    if (row) sheet.getRange(row, 1, 1, 4).setValues(values);
-    else sheet.appendRow(values[0]);
+    if (!row) {
+      row = sheet.getLastRow() + 1;
+      if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 50);
+    }
+    // Cột A-C là chữ thuần, để Sheet không hiểu nội dung thành công thức hay số. Cột B bỏ trống
+    sheet.getRange(row, 1, 1, 3).setNumberFormat('@');
+    sheet.getRange(row, 1, 1, 4).setValues([[account, '', text, new Date()]]);
     return reply({ status: 'ok' });
   } catch (err) {
     return reply({ status: 'error', message: String((err && err.message) || err) });

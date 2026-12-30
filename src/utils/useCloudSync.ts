@@ -50,7 +50,7 @@ function writePending(pending: boolean): void {
 }
 
 export function hasCloudSyncAccount(config: PersistentConfig): boolean {
-  return Boolean(config.appsScriptUrl && config.syncUser && config.syncPin);
+  return Boolean(config.appsScriptUrl.trim() && config.syncUser.trim());
 }
 
 /** Đồng bộ chạy xong nhưng máy này còn thiếu đề hoặc chưa lưu được; thử lại ngay cũng vô ích. */
@@ -143,7 +143,7 @@ export function useCloudSync(options: UseCloudSyncOptions) {
    * đề, nơi gọi phải báo lỗi thay vì "Đã đồng bộ".
    */
   const runExams = useCallback(async (
-    // Cấu hình lúc bắt đầu lượt: đổi PIN giữa chừng không được trộn hai PIN trong một lượt ghi
+    // Cấu hình lúc bắt đầu lượt: đổi tài khoản giữa chừng không được ghi lẫn sang tài khoản mới
     config: PersistentConfig,
     remote: SyncPayload | null,
     write: boolean
@@ -326,7 +326,7 @@ export function useCloudSync(options: UseCloudSyncOptions) {
 
   // Mở app hoặc đổi tài khoản: lấy tiến độ mới nhất; còn thay đổi treo thì đẩy bù luôn
   const accountKey = enabled
-    ? `${options.config.appsScriptUrl}|${options.config.syncUser}|${options.config.syncPin}`
+    ? `${options.config.appsScriptUrl}|${options.config.syncUser}`
     : '';
   useEffect(() => {
     if (!accountKey) return;

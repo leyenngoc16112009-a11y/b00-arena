@@ -81,7 +81,8 @@ export interface PersistentConfig {
   appsScriptUrl: string;
   xpsMasterSheetUrl?: string;
   syncUser: string;
-  syncPin: string;
+  /** Không còn dùng; giữ giá trị đã lưu trên máy từ bản app cũ. */
+  syncPin?: string;
   driveFolders: DriveFolderConfig[];
   vsatDate?: string;
   thptDate?: string;

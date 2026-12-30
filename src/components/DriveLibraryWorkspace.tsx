@@ -35,7 +35,6 @@ import {
   buildGeminiProExtractPrompt,
   callB00AppsScript,
   normalizeSyncAccount,
-  normalizeSyncPin,
   extractDriveFolderId,
   inferSubjectFromText,
   isValidAppsScriptUrl,
@@ -176,17 +175,14 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
 
   const [scriptUrlInput, setScriptUrlInput] = useState(config.appsScriptUrl);
   const [syncUserInput, setSyncUserInput] = useState(config.syncUser);
-  const [syncPinInput, setSyncPinInput] = useState(config.syncPin);
 
   useEffect(() => {
     setScriptUrlInput(config.appsScriptUrl);
     setSyncUserInput(config.syncUser);
-    setSyncPinInput(config.syncPin);
-  }, [config.appsScriptUrl, config.syncUser, config.syncPin]);
+  }, [config.appsScriptUrl, config.syncUser]);
   const unsavedAccount =
     scriptUrlInput.trim() !== config.appsScriptUrl ||
-    normalizeSyncAccount(syncUserInput) !== config.syncUser ||
-    normalizeSyncPin(syncPinInput) !== config.syncPin;
+    normalizeSyncAccount(syncUserInput) !== config.syncUser;
 
   const [newFolderUrl, setNewFolderUrl] = useState('');
   const [newFolderLabel, setNewFolderLabel] = useState('');
@@ -437,7 +433,6 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
       ...config,
       appsScriptUrl: cleaned,
       syncUser: normalizeSyncAccount(syncUserInput),
-      syncPin: normalizeSyncPin(syncPinInput),
     });
     onNotify('Đã lưu cấu hình Apps Script & B00_AppSync vào b00_persistent_config_v1.');
   };
@@ -714,21 +709,13 @@ export const DriveLibraryWorkspace: React.FC<DriveLibraryWorkspaceProps> = ({
                   value={syncUserInput}
                   onChange={(e) => setSyncUserInput(e.target.value)}
                   placeholder="Tài khoản B00_AppSync (vd: ngoc-b00)"
-                  className="lg:col-span-3 px-3 py-2 rounded-xl surface-card border border-line text-xs"
-                />
-                <input
-                  type="password"
-                  maxLength={8}
-                  value={syncPinInput}
-                  onChange={(e) => setSyncPinInput(e.target.value)}
-                  placeholder="Mã PIN (4–8 số)"
-                  className="lg:col-span-3 px-3 py-2 rounded-xl surface-card border border-line font-mono text-xs"
+                  className="lg:col-span-6 px-3 py-2 rounded-xl surface-card border border-line text-xs"
                 />
               </div>
 
               {unsavedAccount && (
                 <p role="status" className="text-sm text-warn-ink">
-                  Tài khoản hoặc PIN vừa sửa chưa được lưu. Bấm Lưu cấu hình trước khi đồng bộ.
+                  Link hoặc tài khoản vừa sửa chưa được lưu. Bấm Lưu cấu hình trước khi đồng bộ.
                 </p>
               )}
               <div className="flex flex-wrap items-center gap-2">

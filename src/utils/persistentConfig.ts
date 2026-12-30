@@ -4,7 +4,6 @@ import {
   extractDriveFolderId,
   isValidAppsScriptUrl,
   normalizeSyncAccount,
-  normalizeSyncPin,
   readSyncedApiKeys,
   type SyncedApiKeys,
 } from './appsScript';
@@ -121,7 +120,6 @@ export function loadPersistentConfigWithMigration(): PersistentConfig {
     'appsScriptUrl',
   ]);
   const legacySyncUser = readLegacyString(['b00_sync_user', 'syncUser']);
-  const legacySyncPin = readLegacyString(['b00_sync_pin', 'syncPin']);
   const legacyDriveRaw = readLegacyString(['b00_drive_folders', 'driveFolders']);
   const legacyYoutubeKey = readLegacyString([
     'b00_youtube_api_key',
@@ -171,7 +169,7 @@ export function loadPersistentConfigWithMigration(): PersistentConfig {
     appsScriptUrl: safeAppsScriptUrl,
     xpsMasterSheetUrl: safeXpsMasterSheetUrl,
     syncUser: String(saved.syncUser || legacySyncUser || '').trim().toLowerCase(),
-    syncPin: normalizeSyncPin(String(saved.syncPin || legacySyncPin || '')),
+    ...(typeof saved.syncPin === 'string' ? { syncPin: saved.syncPin } : {}),
     driveFolders: mergedFolders,
     vsatDate: isValidIsoDate(saved.vsatDate) ? saved.vsatDate.trim() : '2026-05-17',
     thptDate: isValidIsoDate(saved.thptDate) ? saved.thptDate.trim() : '2026-06-25',
@@ -252,7 +250,6 @@ export function savePersistentConfig(config: PersistentConfig): void {
   const next = {
     ...config,
     syncUser: normalizeSyncAccount(config.syncUser),
-    syncPin: normalizeSyncPin(config.syncPin),
     apiKeyStamps: { ...config.apiKeyStamps },
   };
   (['geminiApiKey', 'youtubeApiKey'] as const).forEach((field) => {
@@ -272,7 +269,6 @@ export function encodeConfigPackage(config: PersistentConfig): string {
     appsScriptUrl: config.appsScriptUrl || '',
     xpsMasterSheetUrl: (config.xpsMasterSheetUrl || '').trim(),
     syncUser: config.syncUser || '',
-    syncPin: config.syncPin || '',
     driveFolders: config.driveFolders || [],
     vsatDate: config.vsatDate || '2026-05-17',
     thptDate: config.thptDate || '2026-06-25',
@@ -357,9 +353,6 @@ export function decodeConfigPackage(rawInput: string): Partial<PersistentConfig>
   }
   if (typeof parsed.syncUser === 'string') {
     patch.syncUser = parsed.syncUser.trim().toLowerCase().slice(0, 60);
-  }
-  if (typeof parsed.syncPin === 'string') {
-    patch.syncPin = normalizeSyncPin(parsed.syncPin);
   }
   if (parsed.driveFolders !== undefined) {
     patch.driveFolders = normalizeDriveFoldersInput(parsed.driveFolders);

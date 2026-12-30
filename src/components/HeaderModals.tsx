@@ -20,7 +20,6 @@ import {
   APPS_SCRIPT_ERROR_LOG_SNIPPET,
   isValidAppsScriptUrl,
   normalizeSyncAccount,
-  normalizeSyncPin,
 } from '../utils/appsScript';
 import { NAV_AREAS } from '../data/navigation';
 import {
@@ -765,30 +764,26 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   onNotify,
 }) => {
   const [user, setUser] = useState(config.syncUser || '');
-  const [pin, setPin] = useState(config.syncPin || '');
   const [instantCode, setInstantCode] = useState('');
 
   useEffect(() => {
     if (!open) return;
     setUser(config.syncUser || '');
-    setPin(config.syncPin || '');
-    // Không theo cả `config`: đồng bộ nền đổi lastSyncAt sẽ xóa PIN đang gõ dở
-  }, [open, config.syncUser, config.syncPin]);
+    // Không theo cả `config`: đồng bộ nền đổi lastSyncAt sẽ xóa tên đang gõ dở
+  }, [open, config.syncUser]);
 
   if (!open) return null;
 
-  const unsaved =
-    normalizeSyncAccount(user) !== config.syncUser || normalizeSyncPin(pin) !== config.syncPin;
+  const unsaved = normalizeSyncAccount(user) !== config.syncUser;
 
   const handleSaveAccount = (e: React.FormEvent) => {
     e.preventDefault();
     const u = normalizeSyncAccount(user);
-    const p = normalizeSyncPin(pin);
-    if (!u || p.length < 4) {
-      onNotify('Nhập tên tài khoản và mã PIN từ 4–8 ký tự nhé.');
+    if (!u) {
+      onNotify('Nhập tên tài khoản đồng bộ nhé.');
       return;
     }
-    onUpdateConfig({ ...config, syncUser: u, syncPin: p });
+    onUpdateConfig({ ...config, syncUser: u });
     onNotify(`Đã lưu thông tin đồng bộ @${u} cho B00_AppSync.`);
   };
 
@@ -854,23 +849,16 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             <div className="font-bold text-primary-ink">
               1. Tài khoản CloudSync (B00_AppSync)
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input
-                type="text"
-                value={user}
-                onChange={(e) => setUser(e.target.value)}
-                placeholder="Tài khoản (vd: ngoc-b00)"
-                className="sm:col-span-2 px-3 py-2 rounded-xl surface-soft border border-line text-xs font-semibold"
-              />
-              <input
-                type="password"
-                maxLength={8}
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                placeholder="PIN 4–8 số"
-                className="px-3 py-2 rounded-xl surface-soft border border-line font-mono text-xs"
-              />
-            </div>
+            <input
+              type="text"
+              value={user}
+              onChange={(e) => setUser(e.target.value)}
+              aria-label="Tài khoản đồng bộ"
+              autoCapitalize="none"
+              autoCorrect="off"
+              placeholder="Tài khoản (vd: ngoc-b00)"
+              className="w-full px-3 py-2 rounded-xl surface-soft border border-line text-xs font-semibold"
+            />
 
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -904,7 +892,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             </div>
             {unsaved && (
               <p role="status" className="text-warn-ink">
-                Tài khoản hoặc PIN vừa sửa chưa được lưu. Bấm Lưu tài khoản trước khi đồng bộ.
+                Tài khoản vừa sửa chưa được lưu. Bấm Lưu tài khoản trước khi đồng bộ.
               </p>
             )}
           </form>
