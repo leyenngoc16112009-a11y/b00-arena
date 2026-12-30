@@ -1,3 +1,4 @@
+import { saveLocal } from './localStore';
 import type {
   B00Subject,
   XpsCompletionRecord,
@@ -975,11 +976,7 @@ export function loadXpsPersistentState(): XpsPersistentState {
 }
 
 export function saveXpsPersistentState(state: XpsPersistentState): void {
-  try {
-    window.localStorage.setItem(XPS_STATE_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota errors
-  }
+  saveLocal(XPS_STATE_STORAGE_KEY, JSON.stringify(state));
 }
 
 /**

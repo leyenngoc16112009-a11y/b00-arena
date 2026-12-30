@@ -7,6 +7,7 @@ import {
   type SyncedApiKeys,
 } from './appsScript';
 import { parseGeminiKeys } from './geminiClient';
+import { saveLocal } from './localStore';
 
 export { PERSISTENT_CONFIG_KEY };
 export const CONFIG_PKG_PREFIX = 'B00_CFG::';
@@ -254,11 +255,7 @@ export function savePersistentConfig(config: PersistentConfig): void {
       next.apiKeyStamps[field] = storedStamp;
     }
   });
-  try {
-    window.localStorage.setItem(PERSISTENT_CONFIG_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage write errors
-  }
+  saveLocal(PERSISTENT_CONFIG_KEY, JSON.stringify(next));
 }
 
 export function encodeConfigPackage(config: PersistentConfig): string {

@@ -61,10 +61,14 @@ export interface ExamIndex {
 export interface ExamSyncSummary {
   /** Số bộ đề đang có trên Cloud. */
   cloudCount: number;
+  /** Số bộ đề dùng được trên máy này sau lượt đồng bộ. */
+  localCount: number;
+  /** Số bộ đề vừa tải về trong lượt này. */
+  downloaded: number;
   /** Đề chưa tải về vì kho câu trên máy này đã đầy. */
   noRoom: number;
-  /** Đề hoặc ảnh thiếu mảnh, chờ máy còn giữ gửi lại. */
-  broken: number;
+  /** Tên các đề mà máy này chưa có đủ chữ hoặc ảnh vì Cloud thiếu mảnh. */
+  broken: string[];
   at: number;
 }
 
@@ -210,7 +214,8 @@ export async function syncExams(options: ExamSyncOptions): Promise<ExamSyncResul
   const downloads = Object.entries(sets).filter(([id, entry]) => {
     if (id in index.removed || id in library.removed) return false;
     const local = before.get(id);
-    if (!local) return !entry.bad;
+    // Đề bị báo hỏng có khi chỉ thiếu một ảnh: máy chưa có đề thì vẫn thử tải phần đọc được
+    if (!local) return true;
     const h = hashDoc(local);
     const base = state.docs[id];
     if (h === entry.h) state.docs[id] = { local: h, cloud: h };
@@ -263,7 +268,7 @@ export async function syncExams(options: ExamSyncOptions): Promise<ExamSyncResul
       delete state.want[imgId];
       continue;
     }
-    if (sets[exam]?.bad) continue;
+    if (sets[exam]?.bad && !cloudDocs.has(exam)) continue;
     try {
       if (!(await loadExamImage(imgId))) {
         onProgress(`Đang tải ảnh ${i + 1}/${wanted.length} từ Cloud`);
@@ -350,6 +355,8 @@ export async function syncExams(options: ExamSyncOptions): Promise<ExamSyncResul
 
   const changed = touched.size > 0 || staleIds.length > 0 || removedChanged;
   const liveIds = Object.keys(sets).filter((id) => id !== LOOSE_DOC_ID);
+  const onDevice = new Set(localDocs().keys());
+  onDevice.delete(LOOSE_DOC_ID);
   return {
     patchIndex:
       write && changed
@@ -357,7 +364,12 @@ export async function syncExams(options: ExamSyncOptions): Promise<ExamSyncResul
             const all = capRemoved({ ...latest.removed, ...removed });
             const merged = { ...latest.sets };
             touched.forEach((id) => {
-              if (sets[id]) merged[id] = sets[id];
+              // Máy khác vừa gửi lại đề này thì nhận xét "hỏng" về bản cũ không còn đúng
+              const resent =
+                sets[id]?.bad &&
+                latest.sets[id] &&
+                refKey(latest.sets[id].r) !== refKey(sets[id].r);
+              if (sets[id] && !resent) merged[id] = sets[id];
             });
             return {
               sets: Object.fromEntries(Object.entries(merged).filter(([id]) => !(id in all))),
@@ -369,7 +381,15 @@ export async function syncExams(options: ExamSyncOptions): Promise<ExamSyncResul
     summary: {
       cloudCount: liveIds.length,
       noRoom,
-      broken: liveIds.filter((id) => sets[id].bad).length,
+      localCount: onDevice.size,
+      downloaded: [...cloudDocs.keys()].filter((id) => onDevice.has(id)).length,
+      broken: liveIds
+        .filter(
+          (id) =>
+            sets[id].bad &&
+            (!onDevice.has(id) || Object.values(state.want).some((w) => w.exam === id))
+        )
+        .map((id) => sets[id].t),
       at: Date.now(),
     },
     cleanUp: async () => {

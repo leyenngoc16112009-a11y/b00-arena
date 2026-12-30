@@ -14,6 +14,13 @@ export const SYNC_STATUS_VIEW: Record<
   error: { label: 'Lỗi đồng bộ', icon: CircleAlert, tone: 'text-danger-ink', dot: 'bg-danger' },
 };
 
+/** "Đã đồng bộ · 6 đề thi", kèm số đề vừa tải về nếu có. */
+export function describeSynced(summary: ExamSyncSummary | null): string {
+  if (!summary) return SYNC_STATUS_VIEW.synced.label;
+  const fresh = summary.downloaded > 0 ? ` (vừa tải về ${summary.downloaded} đề)` : '';
+  return `Đã đồng bộ · ${summary.localCount} đề thi${fresh}`;
+}
+
 interface ExamSyncStatusProps {
   status: CloudSyncStatus;
   summary: ExamSyncSummary | null;
@@ -33,7 +40,7 @@ function describeExamSync({ status, summary, progress, error }: ExamSyncStatusPr
     hour: '2-digit',
     minute: '2-digit',
   });
-  return `Đã đồng bộ ${summary.cloudCount} bộ đề lên Cloud lúc ${time}.`;
+  return `${describeSynced(summary)} lúc ${time}. Cloud đang có ${summary.cloudCount} đề.`;
 }
 
 /** Dòng trạng thái đồng bộ bộ đề, dùng ở Đấu Trường, Cài đặt và hộp Đồng bộ. */
@@ -54,11 +61,6 @@ export const ExamSyncStatus: React.FC<ExamSyncStatusProps> = (props) => {
             rồi đồng bộ lại; lưu ý xóa đề là xóa trên mọi máy.
           </p>
         )}
-        {summary !== null && summary.broken > 0 && (
-          <p className="text-warn-ink">
-            {summary.broken} đề trên Cloud bị thiếu dữ liệu. Mở app trên máy đã nạp đề đó để gửi lại.
-          </p>
-        )}
       </div>
     </div>
   );
@@ -67,6 +69,7 @@ export const ExamSyncStatus: React.FC<ExamSyncStatusProps> = (props) => {
 interface SyncStatusControlProps {
   status: CloudSyncStatus;
   lastSyncAt?: string;
+  examCount?: number;
   error: string;
   onOpenDetails: () => void;
   onForceSync: () => void;
@@ -76,6 +79,7 @@ interface SyncStatusControlProps {
 export const SyncStatusControl: React.FC<SyncStatusControlProps> = ({
   status,
   lastSyncAt,
+  examCount,
   error,
   onOpenDetails,
   onForceSync,
@@ -83,8 +87,11 @@ export const SyncStatusControl: React.FC<SyncStatusControlProps> = ({
   const view = SYNC_STATUS_VIEW[status];
   const Icon = view.icon;
   const busy = status === 'syncing';
-  const label =
-    status === 'synced' && lastSyncAt ? `${view.label} lúc ${lastSyncAt}` : view.label;
+  const text =
+    status === 'synced' && examCount !== undefined
+      ? `${view.label} · ${examCount} đề thi`
+      : view.label;
+  const label = status === 'synced' && lastSyncAt ? `${text} lúc ${lastSyncAt}` : text;
   const icon = (
     <Icon
       aria-hidden="true"
@@ -102,7 +109,7 @@ export const SyncStatusControl: React.FC<SyncStatusControlProps> = ({
         className="max-md:!hidden h-11 px-3 rounded-l-lg inline-flex items-center gap-2 text-sm font-medium whitespace-nowrap hover:bg-sunken cursor-pointer"
       >
         {icon}
-        <span className={view.tone}>{view.label}</span>
+        <span className={view.tone}>{text}</span>
         {status === 'synced' && lastSyncAt && (
           <span className="max-lg:hidden font-mono text-2xs tabular-nums text-ink-muted">
             {lastSyncAt}
@@ -121,7 +128,7 @@ export const SyncStatusControl: React.FC<SyncStatusControlProps> = ({
         <RefreshCw aria-hidden="true" className="w-4 h-4 max-md:hidden" />
       </button>
       <span role="status" className="sr-only">
-        {status === 'error' ? `${view.label}: ${error}` : view.label}
+        {status === 'error' ? `${view.label}: ${error}` : text}
       </span>
     </div>
   );

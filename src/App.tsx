@@ -59,6 +59,7 @@ import { hasCloudSyncAccount, useCloudSync } from './utils/useCloudSync';
 import {
   ExamSyncStatus,
   SYNC_STATUS_VIEW,
+  describeSynced,
   SyncStatusControl,
 } from './components/SyncStatusControl';
 import {
@@ -94,6 +95,12 @@ import {
 } from './utils/examDebrief';
 import { askFormulaExplanation } from './utils/geminiStudyTasks';
 import { deleteExamImages } from './utils/examImages';
+import {
+  getStoredExamLibrary,
+  saveExamLibrary,
+  whenExamStoreSettled,
+} from './utils/examStore';
+import { getStorageIssue, saveLocal, subscribeStorageIssue } from './utils/localStore';
 import {
   MAX_CUSTOM_QUESTIONS,
   addQuestions,
@@ -187,7 +194,6 @@ const STORAGE_KEYS = {
   completedLessons: 'b00_completed_lessons_v1',
   customHacks: 'b00_custom_hacks_v1',
   customHacksRemoved: 'b00_custom_hacks_removed_v1',
-  customArenaQuestions: 'b00_custom_arena_questions_v1',
   retestStreaks: 'b00_retest_streaks_v1',
   retestSchedule: 'b00_retest_schedule_v1',
   stats: 'b00_user_stats_v1',
@@ -197,8 +203,6 @@ const STORAGE_KEYS = {
   pdfState: PDF_STATE_STORAGE_KEY,
   examSchedule: EXAM_SCHEDULE_STORAGE_KEY,
   plannerProgress: PLANNER_PROGRESS_STORAGE_KEY,
-  examSets: 'b00_exam_sets_v1',
-  examSetsRemoved: 'b00_exam_sets_removed_v1',
   examJournal: EXAM_JOURNAL_STORAGE_KEY,
 } as const;
 
@@ -378,16 +382,11 @@ export default function App() {
   const [plannerProgress, setPlannerProgress] =
     useState<PlannerProgressState>(loadPlannerProgress);
   const [examLibrary, setExamLibrary] = useState<ExamLibrary>(() =>
-    normalizeLibrary({
-      questions: readLocalJson<ArenaQuestion[]>(STORAGE_KEYS.customArenaQuestions, []),
-      metas: readLocalJson<Record<string, ExamSetMeta>>(STORAGE_KEYS.examSets, {}),
-      removed: readLocalJson<Record<string, number>>(STORAGE_KEYS.examSetsRemoved, {}),
-    })
+    normalizeLibrary(getStoredExamLibrary())
   );
   const {
     questions: customArenaQuestions,
     metas: examMetas,
-    removed: removedExams,
   } = examLibrary;
   const [examAttempts, setExamAttempts] = useState<ExamAttemptState>(loadAttemptState);
   const [savedJournal, setExamJournal] = useState<ExamJournal>(loadExamJournal);
@@ -483,55 +482,39 @@ export default function App() {
   }, [driveFiles]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.customCases, JSON.stringify(customCases));
-    } catch { /* ignore */ }
+    saveLocal(STORAGE_KEYS.customCases, JSON.stringify(customCases));
   }, [customCases]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.errorLogs, JSON.stringify(errorLogs));
-    } catch { /* ignore */ }
+    saveLocal(STORAGE_KEYS.errorLogs, JSON.stringify(errorLogs));
   }, [errorLogs]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        STORAGE_KEYS.retestSchedule,
-        JSON.stringify(retestSchedule)
-      );
-    } catch { /* ignore */ }
+    saveLocal(
+      STORAGE_KEYS.retestSchedule,
+      JSON.stringify(retestSchedule)
+    );
   }, [retestSchedule]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.microVideos, JSON.stringify(microVideos));
-    } catch { /* ignore */ }
+    saveLocal(STORAGE_KEYS.microVideos, JSON.stringify(microVideos));
   }, [microVideos]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.microNotes, JSON.stringify(microNotes));
-    } catch { /* ignore */ }
+    saveLocal(STORAGE_KEYS.microNotes, JSON.stringify(microNotes));
   }, [microNotes]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.microQuestions, JSON.stringify(microQuestions));
-    } catch { /* ignore */ }
+    saveLocal(STORAGE_KEYS.microQuestions, JSON.stringify(microQuestions));
   }, [microQuestions]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.completedLessons, JSON.stringify(completedLessonIds));
-    } catch { /* ignore */ }
+    saveLocal(STORAGE_KEYS.completedLessons, JSON.stringify(completedLessonIds));
   }, [completedLessonIds]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.customHacksRemoved, JSON.stringify(removedHacks));
-      window.localStorage.setItem(STORAGE_KEYS.customHacks, JSON.stringify(customHacks));
-    } catch { /* ignore */ }
+    saveLocal(STORAGE_KEYS.customHacksRemoved, JSON.stringify(removedHacks));
+    saveLocal(STORAGE_KEYS.customHacks, JSON.stringify(customHacks));
   }, [customHacks, removedHacks]);
 
   useEffect(() => {
@@ -543,83 +526,47 @@ export default function App() {
   }, [pdfState]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.xpsNotes, JSON.stringify(xpsNotes));
-    } catch { /* ignore */ }
+    saveLocal(STORAGE_KEYS.xpsNotes, JSON.stringify(xpsNotes));
   }, [xpsNotes]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.examSchedule, JSON.stringify(examSchedule));
-    } catch { /* ignore */ }
+    saveLocal(STORAGE_KEYS.examSchedule, JSON.stringify(examSchedule));
   }, [examSchedule]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        STORAGE_KEYS.plannerProgress,
-        JSON.stringify(plannerProgress)
-      );
-    } catch { /* ignore */ }
+    saveLocal(
+      STORAGE_KEYS.plannerProgress,
+      JSON.stringify(plannerProgress)
+    );
   }, [plannerProgress]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.stats, JSON.stringify(stats));
-    } catch { /* ignore */ }
+    saveLocal(STORAGE_KEYS.stats, JSON.stringify(stats));
   }, [stats]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.customFormulas, JSON.stringify(customFormulas));
-    } catch { /* ignore */ }
+    saveLocal(STORAGE_KEYS.customFormulas, JSON.stringify(customFormulas));
   }, [customFormulas]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.pinnedIds, JSON.stringify(pinnedIds));
-    } catch { /* ignore */ }
+    saveLocal(STORAGE_KEYS.pinnedIds, JSON.stringify(pinnedIds));
   }, [pinnedIds]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.ankiCards, JSON.stringify(ankiCards));
-    } catch { /* ignore */ }
+    saveLocal(STORAGE_KEYS.ankiCards, JSON.stringify(ankiCards));
   }, [ankiCards]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        STORAGE_KEYS.customArenaQuestions,
-        JSON.stringify(customArenaQuestions)
-      );
-    } catch {
-      showToast('Bộ nhớ trình duyệt đã đầy, câu hỏi mới chưa được lưu. Hãy xóa bớt đề cũ.');
-    }
-  }, [customArenaQuestions, showToast]);
+    saveExamLibrary(examLibrary);
+  }, [examLibrary]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.examSetsRemoved, JSON.stringify(removedExams));
-      window.localStorage.setItem(STORAGE_KEYS.examSets, JSON.stringify(examMetas));
-    } catch { /* ignore */ }
-  }, [examMetas, removedExams]);
+    saveLocal(STORAGE_KEYS.examJournal, JSON.stringify(examJournal));
+  }, [examJournal]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.examJournal, JSON.stringify(examJournal));
-    } catch {
-      showToast('Bộ nhớ trình duyệt đã đầy, nhật ký đúc kết chưa được lưu.');
-    }
-  }, [examJournal, showToast]);
-
-  useEffect(() => {
-    try {
-      saveAttemptState(examAttempts);
-    } catch {
-      showToast('Bộ nhớ trình duyệt đã đầy, lịch sử làm bài chưa được lưu. Hãy xóa bớt đề cũ.');
-    }
-  }, [examAttempts, showToast]);
+    saveAttemptState(examAttempts);
+  }, [examAttempts]);
 
   useEffect(() => {
     saveFormulaExplanationsToCache(aiExplanations);
@@ -1134,10 +1081,19 @@ export default function App() {
     []
   );
 
+  const storageIssue = useSyncExternalStore(subscribeStorageIssue, getStorageIssue);
+  const whenSaved = useCallback(async () => {
+    // Đợi React chạy xong effect ghi kho đề của lần trộn cuối
+    await new Promise((resolve) => window.setTimeout(resolve, 100));
+    await whenExamStoreSettled();
+    return getStorageIssue();
+  }, []);
+
   const {
-    status: syncStatus,
-    error: syncError,
+    status: cloudStatus,
+    error: cloudError,
     examSummary,
+    getExamSummary,
     examProgress,
     requestSync: triggerBackgroundCloudSync,
     syncNow,
@@ -1148,8 +1104,24 @@ export default function App() {
     applyPayload: applySyncPayload,
     getExamLibrary: () => latestExamLibraryRef.current,
     mergeExams,
+    whenSaved,
     onSynced: markSynced,
   });
+  // Dữ liệu chưa nằm chắc trên máy thì không được hiện "Đã đồng bộ"
+  const syncStatus = storageIssue && cloudStatus !== 'syncing' ? 'error' : cloudStatus;
+  const syncError =
+    storageIssue && !cloudError.includes(storageIssue)
+      ? [storageIssue, cloudError].filter(Boolean).join(' ')
+      : cloudError;
+  const [dismissedError, setDismissedError] = useState('');
+  useEffect(() => {
+    if (!syncError) setDismissedError('');
+  }, [syncError]);
+  useEffect(() => {
+    if (examSummary && examSummary.downloaded > 0) {
+      showToast(`Vừa tải về ${examSummary.downloaded} đề thi từ Cloud.`);
+    }
+  }, [examSummary, showToast]);
   const syncBusy = syncStatus === 'syncing';
   const examSyncStatus = (
     <ExamSyncStatus
@@ -1419,11 +1391,11 @@ export default function App() {
     }
     try {
       await syncNow(true);
-      showToast('Đã trộn và lưu dữ liệu lên B00_AppSync.');
+      showToast(describeSynced(getExamSummary()));
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Lỗi đồng bộ B00_AppSync.');
     }
-  }, [persistentConfig, syncNow, showToast]);
+  }, [persistentConfig, syncNow, getExamSummary, showToast]);
 
   const handleSyncPull = useCallback(async () => {
     if (!hasCloudSyncAccount(persistentConfig)) {
@@ -1433,13 +1405,13 @@ export default function App() {
     try {
       showToast(
         (await pullAll())
-          ? 'Đã tải thành công toàn bộ tiến độ từ B00_AppSync.'
+          ? describeSynced(getExamSummary())
           : 'Chưa có dữ liệu trên B00_AppSync cho tài khoản này.'
       );
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Lỗi tải từ B00_AppSync.');
     }
-  }, [persistentConfig, pullAll, showToast]);
+  }, [persistentConfig, pullAll, getExamSummary, showToast]);
 
   const handleCopyInstantSyncCode = useCallback(async () => {
     const json = JSON.stringify(buildSyncPayload());
@@ -1782,6 +1754,7 @@ export default function App() {
             <SyncStatusControl
               status={syncStatus}
               lastSyncAt={persistentConfig.lastSyncAt}
+              examCount={examSummary?.localCount}
               error={syncError}
               onOpenDetails={() => setSyncOpen(true)}
               onForceSync={handleQuickCloudSync}
@@ -1820,6 +1793,37 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {syncError && syncError !== dismissedError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 border-b border-danger bg-danger-soft text-danger-ink text-sm"
+        >
+          <p className="flex-1 min-w-[min(100%,16rem)] [overflow-wrap:anywhere]">
+            <span className="font-bold">
+              {storageIssue ? 'Chưa lưu được dữ liệu:' : 'Đồng bộ chưa xong:'}
+            </span>{' '}
+            {syncError}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={syncBusy}
+              onClick={handleQuickCloudSync}
+              className="nb-btn nb-btn-soft min-h-[44px] px-3 text-sm disabled:opacity-50"
+            >
+              Đồng bộ lại
+            </button>
+            <button
+              type="button"
+              onClick={() => setDismissedError(syncError)}
+              className="nb-btn nb-btn-soft min-h-[44px] px-3 text-sm"
+            >
+              Ẩn
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 flex min-w-0">
         <aside
@@ -1899,7 +1903,8 @@ export default function App() {
                 <span className="min-w-0 truncate">
                   Đồng bộ{' '}
                   <span className="text-2xs text-ink-muted">
-                    {persistentConfig.lastSyncAt || 'chưa thiết lập'}
+                    {persistentConfig.lastSyncAt ||
+                      (hasCloudSyncAccount(persistentConfig) ? 'chưa xong' : 'chưa thiết lập')}
                   </span>
                 </span>
               )}

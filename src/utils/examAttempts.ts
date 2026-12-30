@@ -1,3 +1,4 @@
+import { saveLocal } from './localStore';
 import type {
   ArenaAnswer,
   ArenaQuestion,
@@ -287,10 +288,9 @@ export function loadAttemptState(): ExamAttemptState {
   });
 }
 
-/** Ném lỗi khi bộ nhớ đầy để nơi gọi báo cho người học. */
 export function saveAttemptState(state: ExamAttemptState): void {
-  window.localStorage.setItem(EXAM_ATTEMPTS_REMOVED_KEY, JSON.stringify(state.removed));
-  window.localStorage.setItem(EXAM_ATTEMPTS_STORAGE_KEY, JSON.stringify(state.items));
+  saveLocal(EXAM_ATTEMPTS_REMOVED_KEY, JSON.stringify(state.removed));
+  saveLocal(EXAM_ATTEMPTS_STORAGE_KEY, JSON.stringify(state.items));
 }
 
 export function addAttempt(state: ExamAttemptState, attempt: ExamAttempt): ExamAttemptState {

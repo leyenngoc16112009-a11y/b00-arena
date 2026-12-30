@@ -87,18 +87,19 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
   onStart,
 }) => {
   // Vào từ checklist có sẵn môn/dạng thì rút từ ngân hàng, còn lại mở đề mới nạp nhất
-  const [pickedTitle, setExamTitle] = useState(() => {
+  // null: máy chưa có đề nào lúc mở, chờ Cloud Sync tải về rồi tự chọn đề mới nhất
+  const [pickedTitle, setExamTitle] = useState<string | null>(() => {
     const focused = examSets.find((s) => getSetId(s) === focusDraftId);
     if (focused) return focused.title;
     if (focusDraftId === BANK_EXAM_ID) return '';
     if (preset?.retake) return RETAKE_SOURCE;
-    return preset ? (preset.examTitle ?? '') : (examSets[0]?.title ?? '');
+    return preset ? (preset.examTitle ?? '') : (examSets[0]?.title ?? null);
   });
   // Đề đang chọn có thể vừa bị xóa, ở đây hoặc trên máy khác
   const examTitle =
-    !pickedTitle ||
+    pickedTitle === '' ||
     pickedTitle === RETAKE_SOURCE ||
-    examSets.some((s) => s.title === pickedTitle)
+    (pickedTitle !== null && examSets.some((s) => s.title === pickedTitle))
       ? pickedTitle
       : (examSets[0]?.title ?? '');
   const deleteDialogRef = useRef<HTMLDialogElement>(null);

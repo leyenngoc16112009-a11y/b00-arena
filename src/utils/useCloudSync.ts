@@ -39,6 +39,16 @@ export function hasCloudSyncAccount(config: PersistentConfig): boolean {
   return Boolean(config.appsScriptUrl && config.syncUser && config.syncPin);
 }
 
+/** Đồng bộ chạy xong nhưng máy này còn thiếu đề hoặc chưa lưu được; thử lại ngay cũng vô ích. */
+class SyncIncompleteError extends Error {}
+
+function describeBroken(titles: string[]): string {
+  if (titles.length === 0) return '';
+  const names = titles.slice(0, 3).map((t) => `"${t}"`).join(', ');
+  const more = titles.length > 3 ? ` và ${titles.length - 3} đề khác` : '';
+  return `${titles.length} đề trên Cloud bị thiếu mảnh dữ liệu: ${names}${more}. Mở app trên máy đã nạp đề rồi bấm Force Sync để gửi lại.`;
+}
+
 interface UseCloudSyncOptions {
   config: PersistentConfig;
   getPayload: () => SyncPayload;
@@ -47,6 +57,8 @@ interface UseCloudSyncOptions {
   getExamLibrary: () => ExamLibrary;
   /** Trộn đề tải từ cloud vào kho đề của app. */
   mergeExams: (docs: ExamDoc[], removed: Record<string, number>) => void;
+  /** Chờ dữ liệu vừa tải ghi xong xuống máy; trả về lỗi lưu trữ, rỗng khi đã lưu đủ. */
+  whenSaved: () => Promise<string>;
   onSynced: () => void;
 }
 
@@ -64,6 +76,7 @@ export function useCloudSync(options: UseCloudSyncOptions) {
   const [status, setStatus] = useState<CloudSyncStatus>(() => (readPending() ? 'pending' : 'idle'));
   const [error, setError] = useState('');
   const [examSummary, setExamSummary] = useState<ExamSyncSummary | null>(null);
+  const summaryRef = useRef<ExamSyncSummary | null>(null);
   const [examProgress, setExamProgress] = useState('');
 
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
@@ -99,7 +112,10 @@ export function useCloudSync(options: UseCloudSyncOptions) {
     timerRef.current = null;
   }, []);
 
-  /** Đồng bộ từng đề sau khi payload chính đã xong. Trả về true nếu còn đề cần gửi lên. */
+  /**
+   * Đồng bộ từng đề sau khi payload chính đã xong. `issue` khác rỗng nghĩa là máy này chưa có đủ
+   * đề, nơi gọi phải báo lỗi thay vì "Đã đồng bộ".
+   */
   const runExams = useCallback(async (remote: SyncPayload | null, write: boolean) => {
     const { config, getExamLibrary, mergeExams } = optionsRef.current;
     const result = await syncExams({
@@ -122,9 +138,13 @@ export function useCloudSync(options: UseCloudSyncOptions) {
       // Dọn rác không xong cũng không ảnh hưởng dữ liệu
       await result.cleanUp().catch(() => undefined);
     }
+    summaryRef.current = result.summary;
     setExamSummary(result.summary);
     if (result.error) throw result.error;
-    return result.needsUpload;
+    const issue = [await optionsRef.current.whenSaved(), describeBroken(result.summary.broken)]
+      .filter(Boolean)
+      .join(' ');
+    return { needsUpload: result.needsUpload, issue };
   }, []);
 
   /** Đọc cloud -> trộn -> ghi. `overwriteUnreadable` chỉ dùng khi người học chủ động bấm. */
@@ -145,8 +165,9 @@ export function useCloudSync(options: UseCloudSyncOptions) {
           payload = merged.payload;
         }
         await pushFullPayload(config, payload);
-        await runExams(remote, true);
+        const { issue } = await runExams(remote, true);
         if (editSeqRef.current === seqAtStart) writePending(false);
+        if (issue) throw new SyncIncompleteError(issue);
       });
     },
     [clearTimer, runExams, runExclusive]
@@ -164,7 +185,8 @@ export function useCloudSync(options: UseCloudSyncOptions) {
               schedule(MIN_BACKGROUND_GAP_MS);
             }
           },
-          () => {
+          (err: unknown) => {
+            if (err instanceof SyncIncompleteError) return;
             const retryDelay = RETRY_DELAYS_MS[retryRef.current];
             retryRef.current += 1;
             if (retryDelay !== undefined && timerRef.current === null) schedule(retryDelay);
@@ -195,10 +217,12 @@ export function useCloudSync(options: UseCloudSyncOptions) {
         const { config, getPayload, applyPayload } = optionsRef.current;
         const remote = await pullFullPayload(config);
         if (remote) applyPayload(mergeCloudPayload(getPayload(), remote).patch);
-        if (await runExams(remote, false)) {
+        const { needsUpload, issue } = await runExams(remote, false);
+        if (needsUpload) {
           writePending(true);
           if (timerRef.current === null) schedule(EDIT_DELAY_MS);
         }
+        if (issue) throw new SyncIncompleteError(issue);
       }),
     [runExams, runExclusive, schedule]
   );
@@ -211,10 +235,12 @@ export function useCloudSync(options: UseCloudSyncOptions) {
       if (!remote) return;
       found = true;
       optionsRef.current.applyPayload(remote);
-      if (await runExams(remote, false)) {
+      const { needsUpload, issue } = await runExams(remote, false);
+      if (needsUpload) {
         writePending(true);
         if (timerRef.current === null) schedule(EDIT_DELAY_MS);
       }
+      if (issue) throw new SyncIncompleteError(issue);
     });
     return found;
   }, [runExams, runExclusive, schedule]);
@@ -259,11 +285,14 @@ export function useCloudSync(options: UseCloudSyncOptions) {
   }, [enabled, refresh, schedule]);
 
   useEffect(() => clearTimer, [clearTimer]);
+  const getExamSummary = useCallback(() => summaryRef.current, []);
 
   return {
     status: enabled ? status : ('idle' as const),
     error,
     examSummary,
+    /** Kết quả lượt vừa xong, đọc được ngay sau khi `syncNow` hoặc `pullAll` trả về. */
+    getExamSummary,
     examProgress,
     requestSync,
     syncNow,

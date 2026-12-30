@@ -44,6 +44,13 @@ function partConfig(config: PersistentConfig, key: string, slot: number, part: n
 
 /* ---------- Nén và mã hóa ---------- */
 
+/** Safari trước 16.4 không có hai lớp nén này. */
+function requireCompression(): void {
+  if (typeof CompressionStream === 'undefined' || typeof DecompressionStream === 'undefined') {
+    throw new Error('Trình duyệt này quá cũ để đồng bộ đề thi. Hãy cập nhật iPadOS lên 16.4 trở lên.');
+  }
+}
+
 async function pipe(bytes: Uint8Array, stream: GenericTransformStream): Promise<Uint8Array> {
   const out = new Blob([bytes as BlobPart]).stream().pipeThrough(stream as ReadableWritablePair);
   return new Uint8Array(await new Response(out).arrayBuffer());
@@ -65,6 +72,7 @@ export async function writeChunked(
   slot: number,
   bytes: Uint8Array
 ): Promise<ChunkRef> {
+  requireCompression();
   const text = toBase64(await pipe(bytes, new CompressionStream('gzip')));
   const h = hashText(text);
   const n = Math.ceil(text.length / CHUNK_DATA_CHARS);
@@ -81,6 +89,7 @@ export async function readChunked(
   key: string,
   ref: ChunkRef
 ): Promise<Uint8Array> {
+  requireCompression();
   const missing = () => new ChunkMissingError('Dữ liệu trên Cloud bị thiếu mảnh.');
   const parts: string[] = [];
   for (let start = 0; start < ref.n; start += PARALLEL_READS) {

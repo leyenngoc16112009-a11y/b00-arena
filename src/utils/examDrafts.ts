@@ -1,4 +1,5 @@
 /** Bản nháp bài thi làm dở: mỗi đề giữ tối đa một bản, đi theo Cloud Sync để làm tiếp ở máy khác. */
+import { saveLocal } from './localStore';
 import { useSyncExternalStore } from 'react';
 import type { ArenaAnswer, ArenaQuestion, ExamDraft, ExamDraftState, ExamSession } from '../types/b00';
 import { countAnsweredParts, countRequiredParts } from './arenaGrading';
@@ -199,12 +200,7 @@ function publish(next: ExamDraftState): void {
 /** Trả về false khi trình duyệt không cho ghi (hết bộ nhớ); nháp khi đó chỉ còn trong phiên này. */
 function commit(next: ExamDraftState): boolean {
   publish(next);
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    return true;
-  } catch {
-    return false;
-  }
+  return saveLocal(STORAGE_KEY, JSON.stringify(next));
 }
 
 window.addEventListener('storage', (e) => {

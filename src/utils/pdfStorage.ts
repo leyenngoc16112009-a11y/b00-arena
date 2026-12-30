@@ -6,6 +6,7 @@ import type {
   PdfReadingRecord,
 } from '../types/b00';
 import { callB00AppsScript, isValidAppsScriptUrl, sanitizeGoogleDriveUrl } from './appsScript';
+import { saveLocal } from './localStore';
 
 export const PDF_STATE_STORAGE_KEY = 'b00_pdf_state_v1';
 export const PDF_BLOBS_DB_NAME = 'b00_pdf_blobs_v1';
@@ -261,17 +262,13 @@ export function buildPdfSyncMetadata(state: PdfPersistentState): PdfPersistentSt
 }
 
 export function savePdfPersistentState(state: PdfPersistentState): void {
-  try {
-    window.localStorage.setItem(
-      PDF_STATE_STORAGE_KEY,
-      JSON.stringify({
-        records: keepRecentRecords(state.records),
-        updatedAt: state.updatedAt || Date.now(),
-      })
-    );
-  } catch {
-    // Ignore storage quota errors
-  }
+  saveLocal(
+    PDF_STATE_STORAGE_KEY,
+    JSON.stringify({
+      records: keepRecentRecords(state.records),
+      updatedAt: state.updatedAt || Date.now(),
+    })
+  );
 }
 
 /**
