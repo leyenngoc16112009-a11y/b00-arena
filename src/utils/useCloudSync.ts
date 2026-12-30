@@ -9,6 +9,8 @@ import {
   writeIndexChunk,
 } from './cloudChunks';
 import { mergeCloudPayload } from './cloudSync';
+import { normalizeAttemptState } from './examAttempts';
+import { normalizeDraftState } from './examDrafts';
 import type { ExamDoc, ExamLibrary } from './examLibrary';
 import {
   coversIndex,
@@ -18,6 +20,7 @@ import {
   type ExamIndex,
   type ExamSyncSummary,
 } from './examSync';
+import { syncProgress, type ProgressState } from './progressSync';
 import { finishSyncLog, logSync, startSyncLog } from './syncLog';
 
 export type CloudSyncStatus = 'idle' | 'pending' | 'syncing' | 'synced' | 'error';
@@ -31,18 +34,25 @@ const EDIT_DELAY_MS = 1_500;
 const MIN_BACKGROUND_GAP_MS = 10_000;
 const REFRESH_AFTER_HIDDEN_MS = 30_000;
 const RETRY_DELAYS_MS = [15_000, 60_000, 180_000];
+/** Đang làm bài: gửi sau khi ngừng thao tác một nhịp, nhưng không hoãn quá lâu khi làm liên tục. */
+const PROGRESS_DELAY_MS = 2_500;
+const PROGRESS_MAX_WAIT_MS = 8_000;
 
-function readPending(): boolean {
+/** `progress`: chỉ bài làm dở và lịch sử còn chờ gửi. */
+type PendingKind = 'all' | 'progress' | null;
+
+function readPending(): PendingKind {
   try {
-    return window.localStorage.getItem(PENDING_KEY) === '1';
+    const raw = window.localStorage.getItem(PENDING_KEY);
+    return raw === '1' ? 'all' : raw === 'p' ? 'progress' : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-function writePending(pending: boolean): void {
+function writePending(pending: PendingKind): void {
   try {
-    if (pending) window.localStorage.setItem(PENDING_KEY, '1');
+    if (pending) window.localStorage.setItem(PENDING_KEY, pending === 'all' ? '1' : 'p');
     else window.localStorage.removeItem(PENDING_KEY);
   } catch {
     // Bộ nhớ đầy: phiên này vẫn sync bình thường, chỉ mất khả năng đẩy bù
@@ -74,6 +84,9 @@ interface UseCloudSyncOptions {
   getPayload: () => SyncPayload;
   /** Áp dữ liệu từ cloud vào state của app. */
   applyPayload: (payload: SyncPayload) => void;
+  /** Bài làm dở và lịch sử trên máy này, đọc đúng lúc gọi. */
+  getProgress: () => ProgressState;
+  applyProgress: (state: ProgressState) => void;
   getExamLibrary: () => ExamLibrary;
   /** Trộn đề tải từ cloud vào kho đề của app. */
   mergeExams: (docs: ExamDoc[], removed: Record<string, number>) => void;
@@ -105,28 +118,42 @@ export function useCloudSync(options: UseCloudSyncOptions) {
   const timerRef = useRef<number | null>(null);
   const lastRunAtRef = useRef(0);
   const retryRef = useRef(0);
+  const progressTimerRef = useRef<number | null>(null);
+  /** Lần thao tác đầu tiên chưa gửi, để giới hạn thời gian hoãn. */
+  const progressSinceRef = useRef(0);
+  const progressQueuedRef = useRef(false);
+  /** Lỗi của lượt đầy đủ gần nhất: lượt chỉ gửi tiến trình không được xóa nó đi. */
+  const fullErrorRef = useRef('');
 
-  const runExclusive = useCallback((task: () => Promise<void>): Promise<void> => {
+  const runExclusive = useCallback((task: () => Promise<void>, full = true): Promise<void> => {
     const run = queueRef.current.then(async () => {
       setStatus('syncing');
       startSyncLog();
+      let failed = false;
       logSync(`Tài khoản: "${normalizeSyncAccount(optionsRef.current.config.syncUser)}"`);
       try {
         await task();
-        retryRef.current = 0;
-        setError('');
-        setStatus(readPending() ? 'pending' : 'synced');
+        if (full) {
+          retryRef.current = 0;
+          fullErrorRef.current = '';
+        }
+        setError(fullErrorRef.current);
+        setStatus(fullErrorRef.current ? 'error' : readPending() ? 'pending' : 'synced');
         optionsRef.current.onSynced();
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : 'Lỗi đồng bộ B00_AppSync.';
+        failed = true;
         logSync(`LỖI: ${message}`);
+        if (full) fullErrorRef.current = message;
         setError(message);
         setStatus('error');
         throw err;
       } finally {
         setExamProgress('');
-        setDiagnostics(finishSyncLog());
-        lastRunAtRef.current = Date.now();
+        const lines = finishSyncLog();
+        // Lượt gửi tiến trình êm xuôi thì giữ nhật ký của lượt đầy đủ
+        if (full || failed) setDiagnostics(lines);
+        if (full) lastRunAtRef.current = Date.now();
       }
     });
     queueRef.current = run.catch(() => undefined);
@@ -137,6 +164,34 @@ export function useCloudSync(options: UseCloudSyncOptions) {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     timerRef.current = null;
   }, []);
+
+  /** Trả về true khi máy này còn tiến trình chưa gửi. */
+  const runProgress = useCallback(
+    async (config: PersistentConfig, write: boolean, remote?: SyncPayload | null) => {
+      try {
+        return await syncProgress({
+          config,
+          write,
+          getLocal: () => optionsRef.current.getProgress(),
+          onMerge: (state) => optionsRef.current.applyProgress(state),
+          ...(remote
+            ? {
+                legacy: {
+                  drafts: normalizeDraftState(remote.examDrafts),
+                  attempts: normalizeAttemptState(remote.examAttempts),
+                },
+              }
+            : {}),
+        });
+      } catch (err: unknown) {
+        if (err instanceof SyncPinError) throw err;
+        throw new Error(
+          `Bài làm dở và lịch sử làm bài chưa đồng bộ: ${err instanceof Error ? err.message : 'lỗi không rõ'}`
+        );
+      }
+    },
+    []
+  );
 
   /**
    * Đồng bộ từng đề sau khi payload chính đã xong. `issue` khác rỗng nghĩa là máy này chưa có đủ
@@ -242,13 +297,19 @@ export function useCloudSync(options: UseCloudSyncOptions) {
           optionsRef.current.applyPayload(merged.patch);
           payload = merged.payload;
         }
+        // Dòng tiến trình độc lập với payload chính: gửi trước, và phần này lỗi không chặn phần kia
+        const progressError = await runProgress(config, true, remote).then(
+          () => null,
+          (err: unknown) => err
+        );
         await pushFullPayload(config, payload);
         const { issue } = await runExams(config, remote, true);
-        if (editSeqRef.current === seqAtStart) writePending(false);
+        if (progressError) throw progressError;
+        if (editSeqRef.current === seqAtStart) writePending(null);
         if (issue) throw new SyncIncompleteError(issue);
       });
     },
-    [clearTimer, runExams, runExclusive]
+    [clearTimer, runExams, runExclusive, runProgress]
   );
 
   const schedule = useCallback(
@@ -275,10 +336,45 @@ export function useCloudSync(options: UseCloudSyncOptions) {
     [clearTimer, syncNow]
   );
 
+  const pushProgress = useCallback(() => {
+    if (progressTimerRef.current !== null) window.clearTimeout(progressTimerRef.current);
+    progressTimerRef.current = null;
+    progressSinceRef.current = 0;
+    // Lượt đang chờ sẽ đọc bản mới nhất khi tới phiên
+    if (progressQueuedRef.current) return;
+    progressQueuedRef.current = true;
+    runExclusive(async () => {
+      progressQueuedRef.current = false;
+      const seqAtStart = editSeqRef.current;
+      await runProgress(optionsRef.current.config, true);
+      if (editSeqRef.current === seqAtStart && readPending() === 'progress') writePending(null);
+    }, false).catch((err: unknown) => {
+      if (err instanceof SyncPinError) return;
+      const retryDelay = RETRY_DELAYS_MS[retryRef.current];
+      retryRef.current += 1;
+      if (retryDelay !== undefined && timerRef.current === null) schedule(retryDelay);
+    });
+  }, [runExclusive, runProgress, schedule]);
+
+  /** Gọi sau mỗi thao tác trong bài thi: chỉ gửi bài làm dở và lịch sử. */
+  const requestProgressSync = useCallback(() => {
+    editSeqRef.current += 1;
+    if (readPending() !== 'all') writePending('progress');
+    if (!hasCloudSyncAccount(optionsRef.current.config)) return;
+    setStatus((prev) => (prev === 'syncing' ? prev : 'pending'));
+    const now = Date.now();
+    progressSinceRef.current ||= now;
+    if (progressTimerRef.current !== null) window.clearTimeout(progressTimerRef.current);
+    progressTimerRef.current = window.setTimeout(
+      pushProgress,
+      Math.max(0, Math.min(PROGRESS_DELAY_MS, progressSinceRef.current + PROGRESS_MAX_WAIT_MS - now))
+    );
+  }, [pushProgress]);
+
   /** Gọi sau mỗi thay đổi cần đồng bộ; nhiều lần gọi gần nhau được gộp thành một lượt. */
   const requestSync = useCallback(() => {
     editSeqRef.current += 1;
-    writePending(true);
+    writePending('all');
     if (!hasCloudSyncAccount(optionsRef.current.config)) return;
     setStatus((prev) => (prev === 'syncing' ? prev : 'pending'));
     if (timerRef.current !== null && retryRef.current === 0) return;
@@ -288,6 +384,24 @@ export function useCloudSync(options: UseCloudSyncOptions) {
     );
   }, [schedule]);
 
+  /** Phần sau của hai kiểu chỉ tải về: tiến trình làm bài rồi tới đề. */
+  const finishPull = useCallback(
+    async (config: PersistentConfig, remote: SyncPayload | null) => {
+      const progress = await runProgress(config, false, remote).then(
+        (needsUpload) => ({ needsUpload, error: null as unknown }),
+        (error: unknown) => ({ needsUpload: false, error })
+      );
+      const { needsUpload, issue } = await runExams(config, remote, false);
+      if (needsUpload) {
+        writePending('all');
+        if (timerRef.current === null) schedule(EDIT_DELAY_MS);
+      } else if (progress.needsUpload) requestProgressSync();
+      if (progress.error) throw progress.error;
+      if (issue) throw new SyncIncompleteError(issue);
+    },
+    [requestProgressSync, runExams, runProgress, schedule]
+  );
+
   /** Chỉ đọc cloud và trộn vào máy này; có đề chưa lên cloud thì hẹn một lượt ghi. */
   const refresh = useCallback(
     () =>
@@ -295,14 +409,9 @@ export function useCloudSync(options: UseCloudSyncOptions) {
         const { config, getPayload, applyPayload } = optionsRef.current;
         const remote = await pullFullPayload(config);
         if (remote) applyPayload(mergeCloudPayload(getPayload(), remote).patch);
-        const { needsUpload, issue } = await runExams(config, remote, false);
-        if (needsUpload) {
-          writePending(true);
-          if (timerRef.current === null) schedule(EDIT_DELAY_MS);
-        }
-        if (issue) throw new SyncIncompleteError(issue);
+        await finishPull(config, remote);
       }),
-    [runExams, runExclusive, schedule]
+    [finishPull, runExclusive]
   );
 
   /** Nạp nguyên bản trên cloud (nút Pull). Trả về false khi cloud còn trống. */
@@ -314,15 +423,10 @@ export function useCloudSync(options: UseCloudSyncOptions) {
       if (!remote) return;
       found = true;
       optionsRef.current.applyPayload(remote);
-      const { needsUpload, issue } = await runExams(config, remote, false);
-      if (needsUpload) {
-        writePending(true);
-        if (timerRef.current === null) schedule(EDIT_DELAY_MS);
-      }
-      if (issue) throw new SyncIncompleteError(issue);
+      await finishPull(config, remote);
     });
     return found;
-  }, [runExams, runExclusive, schedule]);
+  }, [finishPull, runExclusive]);
 
   // Mở app hoặc đổi tài khoản: lấy tiến độ mới nhất; còn thay đổi treo thì đẩy bù luôn
   const accountKey = enabled
@@ -340,17 +444,21 @@ export function useCloudSync(options: UseCloudSyncOptions) {
   useEffect(() => {
     if (!enabled) return;
     let hiddenAt = 0;
+    const flush = () => {
+      const pending = readPending();
+      if (pending === 'all') schedule(0);
+      // Chỉ vài yêu cầu nhỏ, kịp xong trước khi iPad ngưng tab
+      if (progressTimerRef.current !== null || pending === 'progress') pushProgress();
+      return pending !== null;
+    };
     const resume = () => {
-      if (readPending()) schedule(0);
-      else refresh().catch(() => undefined);
+      if (!flush()) refresh().catch(() => undefined);
     };
     const handleVisibility = () => {
       if (document.visibilityState === 'hidden') {
         hiddenAt = Date.now();
         // Chờ một nhịp để trình đọc PDF ghi xong trang cuối vào state
-        window.setTimeout(() => {
-          if (readPending()) schedule(0);
-        }, 120);
+        window.setTimeout(flush, 120);
       } else if (hiddenAt && Date.now() - hiddenAt > REFRESH_AFTER_HIDDEN_MS) {
         resume();
       }
@@ -361,9 +469,15 @@ export function useCloudSync(options: UseCloudSyncOptions) {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('online', resume);
     };
-  }, [enabled, refresh, schedule]);
+  }, [enabled, pushProgress, refresh, schedule]);
 
-  useEffect(() => clearTimer, [clearTimer]);
+  useEffect(
+    () => () => {
+      clearTimer();
+      if (progressTimerRef.current !== null) window.clearTimeout(progressTimerRef.current);
+    },
+    [clearTimer]
+  );
   const getExamSummary = useCallback(() => summaryRef.current, []);
 
   return {
@@ -375,6 +489,7 @@ export function useCloudSync(options: UseCloudSyncOptions) {
     diagnostics,
     examProgress,
     requestSync,
+    requestProgressSync,
     syncNow,
     pullAll,
   };

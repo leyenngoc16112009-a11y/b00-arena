@@ -431,7 +431,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({
               onSelect={() => setTimed(false)}
               icon={<Hourglass />}
               title="Không bấm giờ (Tự luyện)"
-              note="Đếm xuôi, ẩn được đồng hồ, không tự nộp bài."
+              note="Đếm xuôi khi đang mở bài, ẩn tab thì dừng. Ẩn được đồng hồ, không tự nộp bài."
             />
           </div>
           {timed && (

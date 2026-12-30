@@ -110,7 +110,9 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   useEffect(() => {
     if (!active || !activeId || done) return;
     const timer = window.setInterval(
-      () => patch(activeId, (prev) => ({ ...prev, seconds: prev.seconds + 1 })),
+      () => {
+        if (!document.hidden) patch(activeId, (prev) => ({ ...prev, seconds: prev.seconds + 1 }));
+      },
       1000
     );
     return () => window.clearInterval(timer);

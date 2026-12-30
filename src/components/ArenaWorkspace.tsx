@@ -56,7 +56,7 @@ interface ArenaWorkspaceProps extends DebriefActions {
   /** Dòng trạng thái đồng bộ đề lên Cloud. */
   syncStatus: React.ReactNode;
   /** Hẹn một lượt Cloud Sync sau khi lưu hoặc xóa bài làm dở. */
-  onRequestSync: () => void;
+  onProgressChange: () => void;
   /** Thẻ đang có trong Cheat Sheet Hub, để Knowledge Pack không nạp trùng. */
   hacks: MemoryHack[];
   onSaveKnowledge: (hacks: MemoryHack[]) => void;
@@ -86,7 +86,7 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
   onSaveExam,
   onDeleteExam,
   syncStatus,
-  onRequestSync,
+  onProgressChange,
   hacks,
   onSaveKnowledge,
   onOpenFormulaForSubject,
@@ -260,7 +260,7 @@ export const ArenaWorkspace: React.FC<ArenaWorkspaceProps> = ({
           onAttachImages={attachExamImages}
           onSaveAttempt={onSaveAttempt}
           onOpenHistory={() => onSectionChange('history')}
-          onRequestSync={onRequestSync}
+          onProgressChange={onProgressChange}
           onExamLockChange={handleLockChange}
           onStartSolving={onStartSolving}
           onAnswerRecorded={onAnswerRecorded}

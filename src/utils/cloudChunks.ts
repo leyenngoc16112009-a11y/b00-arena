@@ -66,6 +66,44 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+/** JSON -> gzip -> base64. */
+export async function packJson(value: unknown): Promise<string> {
+  requireCompression();
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  return toBase64(await pipe(bytes, new CompressionStream('gzip')));
+}
+
+export async function unpackJson(text: string): Promise<unknown> {
+  requireCompression();
+  const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(await pipe(bytes, new DecompressionStream('gzip'))));
+}
+
+/* ---------- Dòng đơn có tên cố định ---------- */
+
+/** `broken`: dòng có trên Sheet nhưng JSON hỏng. */
+export async function readRow(
+  config: PersistentConfig,
+  key: string
+): Promise<{ row: Record<string, unknown> | null; broken: boolean }> {
+  try {
+    const row = await pullCloudPayload(partConfig(config, key, 0, 0));
+    return { row: row?.k === key ? row : null, broken: false };
+  } catch (err: unknown) {
+    if (!(err instanceof UnreadableCloudPayloadError)) throw err;
+    logSync(`Dòng ${key}: HỎNG`);
+    return { row: null, broken: true };
+  }
+}
+
+export async function writeRow(
+  config: PersistentConfig,
+  key: string,
+  fields: Record<string, unknown>
+): Promise<void> {
+  await pushCloudPayload(partConfig(config, key, 0, 0), { b00x: 1, k: key, ...fields });
+}
+
 /* ---------- Ghi và đọc một gói ---------- */
 
 export async function writeChunked(
@@ -172,10 +210,7 @@ export async function readIndexChunk(config: PersistentConfig): Promise<unknown>
   if (!got || got.k !== INDEX_KEY || typeof got.d !== 'string') return null;
   requireCompression();
   try {
-    const bytes = Uint8Array.from(atob(got.d), (c) => c.charCodeAt(0));
-    return JSON.parse(
-      new TextDecoder().decode(await pipe(bytes, new DecompressionStream('gzip')))
-    );
+    return await unpackJson(got.d);
   } catch {
     logSync('Danh sách dự phòng: HỎNG, sẽ được ghi lại');
     return null;
@@ -183,12 +218,10 @@ export async function readIndexChunk(config: PersistentConfig): Promise<unknown>
 }
 
 export async function writeIndexChunk(config: PersistentConfig, index: unknown): Promise<void> {
-  requireCompression();
   await ensureChunkSupport(config);
-  const bytes = new TextEncoder().encode(JSON.stringify(index));
-  const d = toBase64(await pipe(bytes, new CompressionStream('gzip')));
+  const d = await packJson(index);
   if (d.length > CHUNK_DATA_CHARS) throw new Error('Danh sách đề quá dài. Hãy xóa bớt đề cũ.');
-  await pushCloudPayload(partConfig(config, INDEX_KEY, 0, 0), { b00x: 1, k: INDEX_KEY, d });
+  await writeRow(config, INDEX_KEY, { d });
 }
 
 /** Tài khoản này từng có máy gửi mảnh lên: `ensureChunkSupport` luôn để lại dòng thử. */

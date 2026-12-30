@@ -485,6 +485,12 @@ export interface ExamSession {
   checked?: string[];
   /** Đồng hồ đếm ngược đang tạm dừng từ mốc này để đọc lời giải. */
   pausedAt?: number;
+  /** Lần cuối người học trả lời, cắm cờ hay chuyển câu; để so với bản nháp từ máy khác. */
+  updatedAt?: number;
+  /** `secondsById` chỉ gồm lúc đang mở bài. Bài mở từ bản app cũ không có trường này. */
+  activeClock?: boolean;
+  /** Chung cho mọi lần dừng rồi làm tiếp của một lượt làm, kể cả trên máy khác. */
+  runId?: string;
 }
 
 /** Bài làm dở đã lưu, đủ để làm tiếp ở máy này hoặc máy khác. */
@@ -502,8 +508,13 @@ export interface ExamDraft {
   currentQuestionIndex: number;
   secondsById: Record<string, number>;
   allowCheck: boolean;
-  /** ISO 8601 theo giờ UTC+7. */
+  /** Lần thao tác cuối của người học, ISO 8601 theo giờ UTC+7. */
   updatedAt: string;
+  runId?: string;
+  /** Dấu nội dung từng câu theo `questionIds`, để nhận ra câu khi đề được nạp lại với id khác. */
+  questionKeys?: string[];
+  /** Thời gian chỉ gồm lúc đang mở bài. Nháp của bản app cũ không có trường này. */
+  activeClock?: boolean;
 }
 
 export interface ExamDraftState {

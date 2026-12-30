@@ -119,8 +119,9 @@ import {
   type HackState,
 } from './utils/hackSync';
 import { collectImageIds } from './utils/examImportFiles';
-import { applyIncomingDrafts, getDraftState, removeDraft } from './utils/examDrafts';
+import { applyIncomingDrafts, getDraftState, removeDraft, useDraftCount } from './utils/examDrafts';
 import { loadExamSession } from './utils/examSession';
+import { hasAllAttempts, type ProgressState } from './utils/progressSync';
 import { useTodayIso } from './utils/useTodayIso';
 import {
   SPACED_REVIEW_DAYS,
@@ -1081,6 +1082,19 @@ export default function App() {
     []
   );
 
+  const latestAttemptsRef = useRef(examAttempts);
+  useEffect(() => {
+    latestAttemptsRef.current = examAttempts;
+  }, [examAttempts]);
+  const applyProgress = useCallback((state: ProgressState) => {
+    applyIncomingDrafts(state.drafts);
+    setExamAttempts((prev) =>
+      hasAllAttempts(prev, state.attempts) ? prev : mergeAttemptStates(prev, state.attempts)
+    );
+  }, []);
+  const draftCount = useDraftCount();
+  const progressCounts = { drafts: draftCount, attempts: examAttempts.items.length };
+
   const storageIssue = useSyncExternalStore(subscribeStorageIssue, getStorageIssue);
   const whenSaved = useCallback(async () => {
     // Đợi React chạy xong effect ghi kho đề của lần trộn cuối
@@ -1097,12 +1111,15 @@ export default function App() {
     diagnostics,
     examProgress,
     requestSync: triggerBackgroundCloudSync,
+    requestProgressSync,
     syncNow,
     pullAll,
   } = useCloudSync({
     config: persistentConfig,
     getPayload: () => buildSyncPayloadRef.current(),
     applyPayload: applySyncPayload,
+    getProgress: () => ({ drafts: getDraftState(), attempts: latestAttemptsRef.current }),
+    applyProgress,
     getExamLibrary: () => latestExamLibraryRef.current,
     mergeExams,
     whenSaved,
@@ -1128,6 +1145,7 @@ export default function App() {
     <ExamSyncStatus
       status={syncStatus}
       summary={examSummary}
+      counts={progressCounts}
       progress={examProgress}
       error={syncError}
       diagnostics={diagnostics}
@@ -1291,10 +1309,11 @@ export default function App() {
   const handleDeleteAttempt = useCallback(
     (id: string) => {
       setExamAttempts((prev) => removeAttempt(prev, id));
+      requestProgressSync();
       triggerBackgroundCloudSync();
       showToast('Đã xóa lượt làm bài.');
     },
-    [showToast, triggerBackgroundCloudSync]
+    [requestProgressSync, showToast, triggerBackgroundCloudSync]
   );
 
   /** Thẻ Knowledge Pack nằm chung kho với mẹo tự thêm nên đi theo Cloud Sync sẵn có. */
@@ -1757,6 +1776,7 @@ export default function App() {
               status={syncStatus}
               lastSyncAt={persistentConfig.lastSyncAt}
               examCount={examSummary?.localCount}
+              counts={progressCounts}
               error={syncError}
               onOpenDetails={() => setSyncOpen(true)}
               onForceSync={handleQuickCloudSync}
@@ -2087,7 +2107,7 @@ export default function App() {
             onSaveKnowledge={handleSaveKnowledge}
             onDeleteExam={handleDeleteExam}
             syncStatus={examSyncStatus}
-            onRequestSync={triggerBackgroundCloudSync}
+            onProgressChange={requestProgressSync}
             onOpenFormulaForSubject={handleOpenFormulaForSubject}
             onExamLockChange={setArenaExamLocked}
             onStartSolving={handleArenaStartSolving}

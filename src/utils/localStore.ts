@@ -59,6 +59,16 @@ export function saveLocal(key: string, value: string): boolean {
   return false;
 }
 
+/** Xóa hẳn một mục, kể cả bản đang chờ ghi bù. */
+export function removeLocal(key: string): void {
+  if (failed.delete(key) && failed.size === 0) setStorageIssue('local', '');
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Trình duyệt chặn storage thì cũng không có gì để xóa
+  }
+}
+
 /** Ghi bù các mục đã lỗi; còn mục nào chưa ghi được thì hiện cảnh báo. */
 export function retryFailedWrites(): void {
   failed.forEach((value, key) => {

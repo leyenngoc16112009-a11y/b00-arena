@@ -20,6 +20,8 @@ import { QuestionPalette, type PaletteStatus } from './QuestionPalette';
 const URGENT_SEC = 5 * 60;
 /** Ghi thời gian đang ở câu hiện tại đều đặn, để rời tab giữa chừng không mất. */
 const FLUSH_MS = 10_000;
+/** Nhịp đồng hồ dài hơn mức này nghĩa là máy đã ngủ, phần dư không tính vào giờ làm. */
+const MAX_TICK_MS = 5_000;
 
 interface ExamRunnerProps {
   session: ExamSession;
@@ -47,6 +49,8 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
 }) => {
   const [now, setNow] = useState(Date.now);
   const enteredAtRef = useRef(Date.now());
+  const lastTickRef = useRef(Date.now());
+  const wasHiddenRef = useRef(document.hidden);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const articleRef = useRef<HTMLElement | null>(null);
 
@@ -70,26 +74,48 @@ export const ExamRunner: React.FC<ExamRunnerProps> = ({
     Object.values(session.secondsById).reduce((sum, s) => sum + s, 0) +
     Math.max(0, Math.floor((now - enteredAtRef.current) / 1000));
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 500);
-    return () => window.clearInterval(timer);
+  /** Bỏ quãng tab bị ẩn hoặc máy ngủ khỏi thời gian ở câu hiện tại. */
+  const skipIdle = useCallback(() => {
+    const at = Date.now();
+    const delta = Math.max(0, at - lastTickRef.current);
+    const idle = wasHiddenRef.current ? delta : Math.max(0, delta - MAX_TICK_MS);
+    lastTickRef.current = at;
+    wasHiddenRef.current = document.hidden;
+    enteredAtRef.current += idle;
   }, []);
 
   /** Số giây trọn vẹn đã ở câu hiện tại kể từ lần ghi trước; phần lẻ giữ cho lần sau. */
   const takeElapsed = useCallback(() => {
+    skipIdle();
     const at = Math.min(pausedAt ?? Date.now(), session.deadline);
     const seconds = Math.max(0, Math.floor((at - enteredAtRef.current) / 1000));
     enteredAtRef.current += seconds * 1000;
     return seconds;
-  }, [session.deadline, pausedAt]);
+  }, [pausedAt, session.deadline, skipIdle]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
+    const flush = () => {
       const seconds = takeElapsed();
       onChange((prev) => prev && addSeconds(prev, id, seconds));
-    }, FLUSH_MS);
-    return () => window.clearInterval(timer);
-  }, [id, onChange, takeElapsed]);
+    };
+    const tick = () => {
+      skipIdle();
+      setNow(Date.now());
+    };
+    const handleVisibility = () => {
+      // Ẩn tab: lưu ngay số giây đã làm. Mở lại: bỏ quãng ẩn trước khi vẽ đồng hồ
+      flush();
+      setNow(Date.now());
+    };
+    const ticker = window.setInterval(tick, 500);
+    const saver = window.setInterval(flush, FLUSH_MS);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(ticker);
+      window.clearInterval(saver);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [id, onChange, skipIdle, takeElapsed]);
 
   useEffect(() => {
     if (timed && remaining === 0) onFinish(session);

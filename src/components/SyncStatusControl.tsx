@@ -14,6 +14,19 @@ export const SYNC_STATUS_VIEW: Record<
   error: { label: 'Lỗi đồng bộ', icon: CircleAlert, tone: 'text-danger-ink', dot: 'bg-danger' },
 };
 
+interface ProgressCounts {
+  drafts: number;
+  attempts: number;
+}
+
+/** " · 2 nháp · 5 bài đã làm"; phần nào bằng 0 thì bỏ. */
+function describeCounts({ drafts, attempts }: ProgressCounts): string {
+  return [
+    drafts > 0 ? ` · ${drafts} nháp` : '',
+    attempts > 0 ? ` · ${attempts} bài đã làm` : '',
+  ].join('');
+}
+
 /** "Đã đồng bộ · 6 đề thi", kèm số đề vừa tải về nếu có. */
 export function describeSynced(summary: ExamSyncSummary | null): string {
   if (!summary) return SYNC_STATUS_VIEW.synced.label;
@@ -24,25 +37,26 @@ export function describeSynced(summary: ExamSyncSummary | null): string {
 interface ExamSyncStatusProps {
   status: CloudSyncStatus;
   summary: ExamSyncSummary | null;
+  counts: ProgressCounts;
   progress: string;
   error: string;
   /** Nhật ký của lượt đồng bộ gần nhất. */
   diagnostics: string[];
 }
 
-function describeExamSync({ status, summary, progress, error }: ExamSyncStatusProps): string {
+function describeExamSync({ status, summary, counts, progress, error }: ExamSyncStatusProps): string {
   if (status === 'idle' && !summary) {
     return 'Đề mới chỉ lưu trên máy này. Nhập Apps Script URL và tài khoản để đồng bộ.';
   }
-  if (status === 'error') return `Chưa đồng bộ được đề: ${error}`;
-  if (status === 'syncing') return `${progress || 'Đang đối chiếu đề với Cloud'}…`;
+  if (status === 'error') return `Chưa đồng bộ xong: ${error}`;
+  if (status === 'syncing') return `${progress || 'Đang đối chiếu với Cloud'}…`;
   if (status === 'pending') return 'Có thay đổi chưa đồng bộ, app sẽ tự gửi lên Cloud sau ít giây.';
   if (!summary) return 'Đang chờ đối chiếu đề với Cloud.';
   const time = new Date(summary.at).toLocaleTimeString('vi-VN', {
     hour: '2-digit',
     minute: '2-digit',
   });
-  return `${describeSynced(summary)} lúc ${time}. Cloud đang có ${summary.cloudCount} đề.`;
+  return `${describeSynced(summary)}${describeCounts(counts)} lúc ${time}. Cloud đang có ${summary.cloudCount} đề.`;
 }
 
 /** Dòng trạng thái đồng bộ bộ đề, dùng ở Đấu Trường, Cài đặt và hộp Đồng bộ. */
@@ -82,6 +96,7 @@ interface SyncStatusControlProps {
   status: CloudSyncStatus;
   lastSyncAt?: string;
   examCount?: number;
+  counts: ProgressCounts;
   error: string;
   onOpenDetails: () => void;
   onForceSync: () => void;
@@ -92,6 +107,7 @@ export const SyncStatusControl: React.FC<SyncStatusControlProps> = ({
   status,
   lastSyncAt,
   examCount,
+  counts,
   error,
   onOpenDetails,
   onForceSync,
@@ -101,9 +117,11 @@ export const SyncStatusControl: React.FC<SyncStatusControlProps> = ({
   const busy = status === 'syncing';
   const text =
     status === 'synced' && examCount !== undefined
-      ? `${view.label} · ${examCount} đề thi`
+      ? `${view.label} · ${examCount} đề thi${counts.drafts > 0 ? ` · ${counts.drafts} nháp` : ''}`
       : view.label;
-  const label = status === 'synced' && lastSyncAt ? `${text} lúc ${lastSyncAt}` : text;
+  const label = status === 'synced' && examCount !== undefined
+      ? `${view.label} · ${examCount} đề thi${describeCounts(counts)}${lastSyncAt ? ` lúc ${lastSyncAt}` : ''}`
+      : text;
   const icon = (
     <Icon
       aria-hidden="true"
